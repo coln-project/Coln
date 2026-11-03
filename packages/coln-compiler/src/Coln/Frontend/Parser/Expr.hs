@@ -29,6 +29,50 @@ import Coln.Frontend.Diagnostics
 
 type ParserEnv = DiagnosticEnv ParserCode
 
+definition :: ParserEnv -> Ntn -> IO (Ntn, Ntn)
+definition _ (N.Infix n0 (N.Keyword ":=" _) n1) = pure (n0, n1)
+definition e n = unexpectedNotation e n "notation of the form `<head> := <body>`"
+
+annot :: ParserEnv -> Ntn -> IO (Ntn, Ntn)
+annot _ (N.Infix n0 (N.Keyword ":" _) n1) = pure (n0, n1)
+annot e n = unexpectedNotation e n "type-annotated expression, e.g. `<pattern> : <type>`"
+
+argBindings :: ParserEnv -> Ntn -> IO (Span, Mode, [AbsEntry], Typ N)
+argBindings e n@(N.Infix n0 (N.Keyword ":" _) n1) = do
+  (m, xs) <- modalIdents e Conjunctive n0
+  a <- typ e n1
+  pure (N.span n, m, xs, a)
+argBindings e n = unexpectedNotation e n "argument binding of the form `<names> : <type>`"
+
+unpackArgs :: ParserEnv -> Ntn -> IO (Name, [(Span, Mode, [AbsEntry], Typ N)])
+unpackArgs e (N.Group (xN :| argsN)) = do
+  x <- ident e xN
+  args <- mapM (argBindings e) argsN
+  pure (x, args)
+
+withArgs :: (V.HasEvaluation c) => [(Span, Mode, [AbsEntry], Typ N)] -> (Typ N, Chk c) -> (Typ N, Chk c)
+withArgs args base = foldr go base args
+ where
+  go :: (V.HasEvaluation c) => (Span, Mode, [AbsEntry], Typ N) -> (Typ N, Chk c) -> (Typ N, Chk c)
+  go (sp, m, names, a) (t, c) =
+    ( Function.formation sp (Function.Binder names m a) t
+    , foldr (introArg sp) c names
+    )
+
+  introArg :: (V.HasEvaluation c) => Span -> AbsEntry -> Chk c -> Chk c
+  introArg sp (Named name) = Function.intro sp name
+  introArg sp Anonymous = Function.intro sp "_"
+
+def :: ParserEnv -> Ntn -> IO (Name, Typ N, Chk D)
+def e n = do
+  (head_n, body_n) <- definition e n
+  (pat_n, ty_n) <- annot e head_n
+  (name, args) <- unpackArgs e pat_n
+  returnTyp <- typ e ty_n
+  body <- chk e body_n
+  let (ty, tm) = withArgs args (returnTyp, body)
+  pure (name, ty, tm)
+
 debugCommand :: ParserEnv -> Span -> Name -> Ntn -> IO DebugCommand
 debugCommand e _ "showtype" n = do
   s <- syn e "argument to showtype" n
@@ -76,9 +120,14 @@ fieldDecl :: ParserEnv -> Ntn -> IO Record.FieldDeclaration
 fieldDecl e (N.Infix (N.Group xs) (N.Keyword ":" _) n) = do
   names <- traverse (fieldIdent e) (toList xs)
   Record.FieldDeclaration names <$> typ e n
+fieldDecl e (N.Decl "def" n _) = do
+  (x, t, c) <- def e n
+  pure $ Record.FieldDeclarationDefinition x t c
+fieldDecl e (N.MDecl _ "def" _ sp) =
+  failWith e sp UnknownModifiers "definitions inherit the enclosing mode and do not accept modifiers"
 fieldDecl e (N.Decl c n sp) =
   Record.FieldDeclarationDebug <$> debugCommand e sp c n
-fieldDecl e n = unexpectedNotation e n "field declaration of the form `<fieldname> : <type>`"
+fieldDecl e n = unexpectedNotation e n "field declaration `<fieldname> : <type>` or definition `def <name> : <type> := <body>`"
 
 fieldSetting :: (V.HasEvaluation c) => ParserEnv -> Ntn -> IO (Record.FieldSetting c)
 fieldSetting e (N.Infix (N.Ident x sp) (N.Keyword ":=" _) body) =

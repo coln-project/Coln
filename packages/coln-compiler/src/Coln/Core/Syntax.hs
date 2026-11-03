@@ -58,6 +58,19 @@ data FunctionType ty = FunctionType
 
 deriving instance (Show (ty N)) => Show (FunctionType ty)
 
+data RecordEntry el ty
+  = Fields [Name] (ty N)
+  | Definition Name Mode (RecordDefinition el ty)
+
+deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordEntry el ty)
+
+data RecordDefinition el ty = RecordDefinition
+  { typ :: ty N
+  , body :: el D
+  }
+
+deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordDefinition el ty)
+
 data RecordType ty = RecordType
   { level :: Level
   , fieldTypes :: MultiDict (ty N)

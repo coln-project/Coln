@@ -7,7 +7,6 @@ module Coln.Frontend.Parser.Top where
 import Control.Exception (try)
 import Data.Foldable (foldlM, forM_)
 import Data.Functor.Contravariant (contramap)
-import Data.List.NonEmpty (NonEmpty (..))
 
 import Data.Map.Ordered qualified as OMap
 import FNotation (Ntn)
@@ -22,44 +21,9 @@ import Coln.Core.Value qualified as V
 import Coln.Diagnostics
 import Coln.Elaborator.Environment as Environment
 import Coln.Elaborator.Judgment
-import Coln.Elaborator.Rules.Function qualified as Function
 import Coln.Frontend.Diagnostics
 import Coln.Frontend.Notation
 import Coln.Frontend.Parser.Expr
-
-definition :: ParserEnv -> Ntn -> IO (Ntn, Ntn)
-definition _ (N.Infix n0 (N.Keyword ":=" _) n1) = pure (n0, n1)
-definition e n = unexpectedNotation e n "notation of the form `<head> := <body>`"
-
-annot :: ParserEnv -> Ntn -> IO (Ntn, Ntn)
-annot _ (N.Infix n0 (N.Keyword ":" _) n1) = pure (n0, n1)
-annot e n = unexpectedNotation e n "type-annotated expression, e.g. `<pattern> : <type>`"
-
-argBindings :: ParserEnv -> Ntn -> IO (Span, Mode, [AbsEntry], Typ N)
-argBindings e n@(N.Infix n0 (N.Keyword ":" _) n1) = do
-  (m, xs) <- modalIdents e Conjunctive n0
-  a <- typ e n1
-  pure (N.span n, m, xs, a)
-argBindings e n = unexpectedNotation e n "argument binding of the form `<names> : <type>`"
-
-unpackArgs :: ParserEnv -> Ntn -> IO (Name, [(Span, Mode, [AbsEntry], Typ N)])
-unpackArgs e (N.Group (xN :| argsN)) = do
-  x <- ident e xN
-  args <- mapM (argBindings e) argsN
-  pure (x, args)
-
-withArgs :: (V.HasEvaluation c) => [(Span, Mode, [AbsEntry], Typ N)] -> (Typ N, Chk c) -> (Typ N, Chk c)
-withArgs args base = foldr go base args
- where
-  go :: (V.HasEvaluation c) => (Span, Mode, [AbsEntry], Typ N) -> (Typ N, Chk c) -> (Typ N, Chk c)
-  go (sp, m, names, a) (t, c) =
-    ( Function.formation sp (Function.Binder names m a) t
-    , foldr (introArg sp) c names
-    )
-
-  introArg :: (V.HasEvaluation c) => Span -> AbsEntry -> Chk c -> Chk c
-  introArg sp (Named name) = Function.intro sp name
-  introArg sp Anonymous = Function.intro sp "_"
 
 theory :: ParserEnv -> Ntn -> IO (Name, Typ N, Chk D)
 theory e n = do
@@ -68,16 +32,6 @@ theory e n = do
   body <- chk e body_n
   let (ty, tm) = withArgs args (Typ $ \_ -> pure $ M.univ TheoryU, body)
   pure $ (name, ty, tm)
-
-def :: ParserEnv -> Ntn -> IO (Name, Typ N, Chk D)
-def e n = do
-  (head_n, body_n) <- definition e n
-  (pat_n, ty_n) <- annot e head_n
-  (name, args) <- unpackArgs e pat_n
-  returnTyp <- typ e ty_n
-  body <- chk e body_n
-  let (ty, tm) = withArgs args (returnTyp, body)
-  pure (name, ty, tm)
 
 elabDefinition :: DiagnosticEnv ElaboratorCode -> Globals -> Mode -> (Name, Typ N, Chk D) -> IO (Definition Global)
 elabDefinition e g m (x, ty, tm) = do

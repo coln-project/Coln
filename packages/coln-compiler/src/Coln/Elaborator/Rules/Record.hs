@@ -15,6 +15,7 @@ import Control.Monad (unless)
 
 data FieldDeclaration
   = FieldDeclaration {name :: [Name], typ :: Typ N}
+  | FieldDeclarationDefinition Name (Typ N) (Chk D)
   | FieldDeclarationDebug DebugCommand
 
 formation :: [FieldDeclaration] -> Typ D
