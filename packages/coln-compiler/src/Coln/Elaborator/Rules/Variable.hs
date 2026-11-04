@@ -16,7 +16,7 @@ import Coln.Elaborator.Judgment
 find :: Span -> Name -> Syn N
 find sp x = Syn \e -> do
   (ty, tm, m) <- case lookup e.scope x of
-    Just (i, v, ty, m) -> pure (ty, localVar i v, m)
+    Just (tm, ty, m) -> pure (ty, tm, m)
     Nothing -> case lookup e.globals x of
       Just ge -> pure (ge.ty, globalVar x ge.reflected, ge.mode)
       Nothing -> do

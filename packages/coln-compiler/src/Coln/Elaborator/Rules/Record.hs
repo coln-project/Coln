@@ -30,7 +30,7 @@ formation fieldTyps = Typ $ \e -> do
         go e' rest
   (l, fields) <- go (e{target = TargetAnonymous}) fieldTyps
   let rt = S.RecordType l (fromList fields)
-  pure $ record e.scope.locals rt
+  pure $ record (scopeLocals e.scope) rt
 
 data FieldSetting c = FieldSetting
   { name :: Name

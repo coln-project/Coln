@@ -9,74 +9,72 @@ import Coln.Core hiding (Definition (..))
 import Coln.Core.Value qualified as BN (BareNeutral (..))
 import Coln.Core.Value qualified as V
 import Coln.Elaborator.Diagnostics
-import Data.Vector.Strict qualified as Vector
 
 -- * Scope
 
 data Scope = Scope
   { len :: Int
-  , names :: Bwd Name
-  , locals :: V.Locals
-  , ctx :: Bwd (V.Ty N, Mode)
+  , ctx :: Bwd (AbsEntry, ScopeEntry)
   , mode :: Mode
   }
 
+data ScopeEntry = ScopeEntry
+  { value :: V.El N
+  , typ :: V.Ty N
+  , bindingMode :: Mode
+  , isDefinition :: Bool -- i.e. do not abstract this entry as a parameter for helpers
+  }
+
 lock :: Scope -> Scope
-lock sc = sc{mode = Conjunctive, ctx = fmap (\(a, _) -> (a, Inductive)) sc.ctx}
+lock sc = sc{mode = Conjunctive, ctx = fmap (\(x, b) -> (x, b{bindingMode = Inductive})) sc.ctx}
 
 unlock :: Scope -> Scope
 unlock sc = sc{mode = Inductive}
 
 emptyScope :: Mode -> Scope
-emptyScope = Scope 0 BwdNil V.LNil BwdNil
+emptyScope m = Scope 0 BwdNil m
+
+-- Anonymous entries are internal Core parameters, invisible to source lookup.
+binderName :: AbsEntry -> Name
+binderName (Named x) = x
+binderName Anonymous = "x"
+
+scopeLocals :: Scope -> V.Locals
+scopeLocals sc = foldl (\vs (_, b) -> V.LSnoc vs b.value) V.LNil (toList sc.ctx)
 
 instance HasShape Scope where
   shape :: Scope -> CtxShape
-  shape c = CtxShape c.len c.names
+  shape sc = CtxShape sc.len (fmap (binderName . fst) sc.ctx)
+
+extendScope :: AbsEntry -> Bool -> V.El N -> V.Ty N -> Mode -> Scope -> Scope
+extendScope x isDefinition v a m sc =
+  sc
+    { len = sc.len + 1
+    , ctx = sc.ctx :> (x, ScopeEntry v a m isDefinition)
+    }
 
 bind :: Name -> V.Ty N -> Mode -> Scope -> Scope
-bind x a m c = do
-  let v = V.local (FId c.len) a
-  let_ x v a m c
-
--- bindMany :: [AbsEntry] -> V.Ty N -> Mode -> Scope -> Scope
--- bindMany xs a m c = foldr (\x s -> case x of
---                               Named x -> bind x a m s
---                               Anonymous -> s) c xs
+bind x a m sc = let_ x (V.local (FId sc.len) a) a m sc
 
 bindMany :: [Name] -> V.Ty N -> Mode -> Scope -> Scope
-bindMany xs a m c = foldl (\s x -> bind x a m s) c xs
+bindMany xs a m sc = foldl (\env x -> bind x a m env) sc xs
 
 let_ :: Name -> V.El N -> V.Ty N -> Mode -> Scope -> Scope
-let_ x v a m c =
-  Scope
-    (c.len + 1)
-    (c.names :> x)
-    (V.LSnoc c.locals v)
-    (c.ctx :> (a, m))
-    c.mode
+let_ x = extendScope (Named x) False
 
 withBound :: Name -> V.Ty N -> Mode -> Scope -> (V.El N -> Scope -> a) -> a
-withBound x a m c body = do
-  let v = V.local (FId c.len) a
-  let c' = let_ x v a m c
-  body v c'
+withBound x a m sc body = do
+  let v = V.local (FId sc.len) a
+  body v (let_ x v a m sc)
 
-instance Lookup Scope Name (BId, V.El N, V.Ty N, Mode) where
-  lookup sc x = go sc.len sc.len sc.names sc.locals sc.ctx 0
+instance Lookup Scope Name (El N, V.Ty N, Mode) where
+  lookup sc x = go 0 sc.ctx
    where
-    go :: Int -> Int -> Bwd Name -> V.Locals -> Bwd (V.Ty N, Mode) -> Int -> Maybe (BId, V.El N, V.Ty N, Mode)
-    go 0 0 BwdNil V.LNil BwdNil _ = Nothing
-    go 0 0 BwdNil (V.LSnocChunk vs chunk) BwdNil i
-      | Vector.length chunk == 0 = go 0 0 BwdNil vs BwdNil i
-    go n _ (xs :> x') (V.LSnoc vs v) (ts :> (t, m)) i
-      | x' == x = Just (BId i, v, t, m)
-      | otherwise = go (n - 1) (n - 1) xs vs ts (i + 1)
-    go n n' xs@(xs' :> x') vs@(V.LSnocChunk vs' chunk) ts@(ts' :> (t, m)) i
-      | n' - n == Vector.length chunk = go n n xs vs' ts i
-      | x' == x = Just (BId i, chunk Vector.! (Vector.length chunk + n - n' - 1), t, m)
-      | otherwise = go n n' xs' vs ts' (i + 1)
-    go _ _ _ _ _ _ = panic "misaligned local variable details"
+    go _ BwdNil = Nothing
+    go i (rest :> (Named y, b))
+      | x == y = Just (localVar (BId i) b.value, b.typ, b.bindingMode)
+      | otherwise = go (i + 1) rest
+    go i (rest :> (Anonymous, _)) = go (i + 1) rest
 
 -- * Target
 
