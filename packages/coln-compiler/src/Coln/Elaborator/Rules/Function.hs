@@ -12,8 +12,8 @@ import Coln.Elaborator.Judgment
 
 variantFor :: Mode -> Ty N -> Ty N -> Span -> ElabEnv c -> IO FunctionVariant
 variantFor m dom cod sp e =
-  case functionMLevelFor (levelOf dom).mlevel (levelOf cod).mlevel of
-    Just l -> pure (FunctionVariant l (levelOf cod).hlevel m)
+  case functionVariantFor m (levelOf dom) (levelOf cod) of
+    Just v -> pure v
     Nothing -> do
       let msg = "higher-order theories are not supported"
       failWith e.diagEnv sp FunctionDomainTooLarge msg
