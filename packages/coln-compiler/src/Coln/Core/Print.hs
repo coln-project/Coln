@@ -13,6 +13,7 @@ import Coln.Core.Memoed (Memoed (..))
 import Coln.Core.Params
 import Coln.Core.Readback
 import Coln.Core.Syntax
+import Coln.Core.Value qualified as V
 import Coln.Frontend.Notation
 import Data.Maybe (mapMaybe)
 import Data.String (fromString)
@@ -46,7 +47,12 @@ instance ToNotation TableName where
 instance ToNotation (El e) where
   toNotation xs = \case
     LocalVar i -> toNotation xs i
-    GlobalVar mg -> N.Ident mg.name ()
+    GlobalVar mg ->
+      let path = case mg.identity of
+            DeclarationId names -> names
+       in case toList path of
+            [] -> panic "global declaration has an empty path"
+            name : names -> foldl (\target field -> N.Juxt target (N.Field field ())) (N.Ident name ()) names
     Code _ ty -> toNotation xs ty
     App _ f t -> N.Juxt (toNotation xs f) (toNotation xs t)
     Lam _ _ (Abs (Named x) t) ->

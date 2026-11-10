@@ -43,7 +43,7 @@ interpGlobals g = foldl go OMap.empty $ OMap.assocs g.definitions
   interp' acc _ def = case interp acc BwdNil def.body.stx of
     Pair l v -> Pair l (descriptionToNominative v)
   go :: V.Globals -> (Name, Core.Definition Global) -> V.Globals
-  go acc (x, def) = acc OMap.>| (x, interp' acc x def)
+  go acc (x, def) = acc OMap.>| (DeclarationId (BwdNil :> x), interp' acc x def)
 
 coreToMIR :: V.Globals -> Core.Realm -> MIR.Realm
 coreToMIR g r = do

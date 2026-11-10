@@ -24,7 +24,7 @@ data Definition (s :: DefinitionScope) = Definition
 
 mkDefinition :: Name -> V.Ty N -> M.El D -> Mode -> Definition s
 mkDefinition x ty tm m = do
-  let neu = V.reflect (V.GlobalVar x neu) V.Id ty (Just tm.val)
+  let neu = V.reflect (V.GlobalVar (V.namedGlobal x neu)) V.Id ty (Just tm.val)
   Definition tm ty neu m []
 
 -- Global environment

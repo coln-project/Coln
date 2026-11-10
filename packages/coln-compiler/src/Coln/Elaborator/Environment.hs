@@ -108,9 +108,9 @@ instance HasShape (ElabEnv c) where
 
 emptyElabEnvFor :: DiagnosticEnv ElaboratorCode -> Globals -> Mode -> Name -> V.Ty N -> ElabEnv D
 emptyElabEnvFor diagEnv globals m x ty = do
-  let v = V.reflect (V.GlobalVar x v) V.Id ty Nothing
+  let v = V.reflect (V.GlobalVar (V.namedGlobal x v)) V.Id ty Nothing
   ElabEnv
-    { target = (TargetNamed (V.BareNeutral (V.GlobalVar x v) V.Id))
+    { target = (TargetNamed (V.BareNeutral (V.GlobalVar (V.namedGlobal x v)) V.Id))
     , scope = emptyScope m
     , globals = globals
     , diagEnv = diagEnv

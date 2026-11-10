@@ -11,6 +11,7 @@ import Prelude hiding (lookup)
 import Coln.Common
 import Coln.Core.Params
 import Coln.Core.Syntax qualified as S
+import Coln.Core.Value (MemoedGlobal (identity))
 import Coln.MIR.Params
 import Coln.MIR.Value qualified as V
 import Data.Map.Ordered qualified as OMap
@@ -27,9 +28,9 @@ interpAt l0 g e t = case interp g e t of
 instance Interp S.El V.El where
   interp @c g e = \case
     S.LocalVar i -> elemAt e i
-    S.GlobalVar mg -> case lookup g mg.name of
+    S.GlobalVar mg -> case lookup g mg.identity of
       Just v -> v
-      Nothing -> panic $ "no such global variable " ++ show mg.name ++ " in " ++ show (fst <$> OMap.assocs g)
+      Nothing -> panic $ "no such global variable " ++ show mg.identity ++ " in " ++ show (fst <$> OMap.assocs g)
     S.Code u a -> withUniverse u $ \su -> do
       let (l0, l1) = (sDecodesInto su, sCodesInto su)
       case V.scase @c of

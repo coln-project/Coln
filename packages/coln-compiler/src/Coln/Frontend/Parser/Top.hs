@@ -39,7 +39,7 @@ elabDefinition e g m (x, ty, tm) = do
   a <- ty.elab tyE
   let tmE = emptyElabEnvFor e g m x a.val
   t <- tm.elab tmE a.val
-  let v = V.reflect (V.GlobalVar x v) V.Id a.val (Just t.val)
+  let v = V.reflect (V.GlobalVar (V.namedGlobal x v)) V.Id a.val (Just t.val)
   let entry = Definition t a.val v m []
   pure entry
 

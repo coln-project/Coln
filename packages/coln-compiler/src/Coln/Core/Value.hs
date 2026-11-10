@@ -87,9 +87,21 @@ composeSpines s Id = s
 composeSpines s (App fv s' v) = App fv (composeSpines s s') v
 composeSpines s (Proj l s' x) = Proj l (composeSpines s s') x
 
+-- Syntax and semantic heads share the cached declaration reference.
+data MemoedGlobal = MemoedGlobal
+  { identity :: DeclarationId
+  , value :: ~(El N)
+  }
+
+instance Show MemoedGlobal where
+  show mg = show mg.identity
+
+namedGlobal :: Name -> El N -> MemoedGlobal
+namedGlobal name = MemoedGlobal (DeclarationId (BwdNil :> name))
+
 data Head
   = LocalVar FId
-  | GlobalVar Name ~(El N)
+  | GlobalVar MemoedGlobal
 
 data Expansion
   = IntoCons (Dict (El N))

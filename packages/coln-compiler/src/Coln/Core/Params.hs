@@ -231,3 +231,6 @@ instance DPretty Attr where
 --------------------------------------------------------------------------------
 
 type data DefinitionScope = Local | Global
+
+newtype DeclarationId = DeclarationId Path
+  deriving (Eq, Ord, Show)

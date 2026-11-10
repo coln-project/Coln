@@ -26,19 +26,11 @@ data MultiAbs (f :: Case -> Type) (c :: Case) = MultiAbs
 
 deriving instance (Show (f c)) => Show (MultiAbs f c)
 
-data MemoedGlobal = MemoedGlobal
-  { name :: Name
-  , value :: V.El N
-  }
-
-instance Show MemoedGlobal where
-  show mg = show mg.name
-
 -- * Elements and types
 
 data El :: Case -> Type where
   LocalVar :: BId -> El N
-  GlobalVar :: MemoedGlobal -> El N
+  GlobalVar :: V.MemoedGlobal -> El N
   Code :: Universe -> Ty c -> El c
   Lam :: FunctionVariant -> Ty N -> Abs El c -> El c
   App :: FunctionVariant -> El N -> El N -> El N
