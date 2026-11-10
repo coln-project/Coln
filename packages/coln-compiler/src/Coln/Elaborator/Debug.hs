@@ -15,7 +15,7 @@ data DebugCommand
   | ShowLevel Span (Typ N)
   | Expand Span (Syn N)
 
-runDebug :: ElabEnv N -> DebugCommand -> IO ()
+runDebug :: ElabEnv N -> DebugCommand -> Elab ()
 runDebug e (ShowType sp s) = do
   (a, m) <- s.elab e
   report e.diagEnv sp DebugMisc ("value" <+> prtIn e m.val <+> "has type" <+> prtIn e a)

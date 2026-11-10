@@ -11,7 +11,7 @@ import Coln.Core.Params (CtxShape (..), DefinitionScope (..), Mode (..), N)
 import Coln.Core.Print (DPrettyWithNames (dprettyWithNames), prtIn)
 import Coln.Diagnostics
 import Coln.Elaborator.Environment (emptyElabEnv)
-import Coln.Elaborator.Judgment (Syn (..))
+import Coln.Elaborator.Judgment (Syn (..), runElab, runElabGlobals)
 import Coln.Frontend.Notation
 import Coln.Frontend.Parser (decl, syn)
 import Control.Monad
@@ -81,7 +81,7 @@ eval file = do
     case ntn of
       -- register declaration
       Decl name _ _ -> do
-        put =<< liftIO (decl diagEnv ge ntn)
+        put =<< liftIO (runElabGlobals $ decl diagEnv ge ntn)
         tell [name]
       -- ignore realms
       Block "realm" _ _ _ -> pure ()
@@ -89,8 +89,9 @@ eval file = do
       _ ->
         liftIO do
           let elabEnv = emptyElabEnv (envFor ElaboratorCode) ge Conjunctive
-          ntnSyn <- (syn @N) (contramap ParserCode diagEnv) "" ntn
-          (t, m) <- ntnSyn.elab elabEnv
+          ((t, m), _) <- runElab do
+            ntnSyn <- (syn @N) (contramap ParserCode diagEnv) "" ntn
+            ntnSyn.elab elabEnv
           putDoc $ prtIn elabEnv m <+> ":" <+> prtIn elabEnv t <+> "\n"
 
   when (not $ null newDeclNames) $ liftIO $ putStrLn $ show (length newDeclNames) <> " declarations added."

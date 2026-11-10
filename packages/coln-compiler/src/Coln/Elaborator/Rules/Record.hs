@@ -40,7 +40,7 @@ data FieldSetting c = FieldSetting
 
 intro :: (V.HasEvaluation c) => Span -> [FieldSetting c] -> Chk c
 intro @c sp fieldSettings = Chk \e a -> do
-  let goinner :: Level -> (Name, FieldSetting c) -> V.Ty N -> IO (Name, El c, V.El N)
+  let goinner :: Level -> (Name, FieldSetting c) -> V.Ty N -> Elab (Name, El c, V.El N)
       goinner lvl (x, fs) fieldTy
         | fs.name == x = do
             let target' = projTarget lvl e.target x
@@ -50,7 +50,7 @@ intro @c sp fieldSettings = Chk \e a -> do
         | otherwise = do
             let msg = "expected record field" <+> dpretty x <+> "got: " <+> dpretty fs.name
             failWith e.diagEnv fs.span MismatchedRecordField msg
-      go :: Level -> V.Locals -> [([Name], V.Locals -> V.Ty N)] -> [FieldSetting c] -> IO [(Name, El c)]
+      go :: Level -> V.Locals -> [([Name], V.Locals -> V.Ty N)] -> [FieldSetting c] -> Elab [(Name, El c)]
       go _ _ [] _ = pure []
       go lvl vs ((names, fieldTyC) : rest) settings = do
         let (groupSettings, restSettings) = splitAt (length names) settings

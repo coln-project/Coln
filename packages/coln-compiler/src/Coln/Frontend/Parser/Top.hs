@@ -5,6 +5,7 @@
 module Coln.Frontend.Parser.Top where
 
 import Control.Exception (try)
+import Control.Monad.IO.Class (MonadIO)
 import Data.Foldable (foldlM, forM_)
 import Data.Functor.Contravariant (contramap)
 
@@ -25,7 +26,7 @@ import Coln.Frontend.Diagnostics
 import Coln.Frontend.Notation
 import Coln.Frontend.Parser.Expr
 
-theory :: ParserEnv -> Ntn -> IO (Name, Typ N, Chk D)
+theory :: ParserEnv -> Ntn -> Elab (Name, Typ N, Chk D)
 theory e n = do
   (pat_n, body_n) <- definition e n
   (name, args) <- unpackArgs e pat_n
@@ -33,7 +34,7 @@ theory e n = do
   let (ty, tm) = withArgs args (Typ $ \_ -> pure $ M.univ TheoryU, body)
   pure $ (name, ty, tm)
 
-elabDefinition :: DiagnosticEnv ElaboratorCode -> Globals -> Mode -> (Name, Typ N, Chk D) -> IO (Definition Global)
+elabDefinition :: DiagnosticEnv ElaboratorCode -> Globals -> Mode -> (Name, Typ N, Chk D) -> Elab (Definition Global)
 elabDefinition e g m (x, ty, tm) = do
   let tyE = emptyElabEnv e g m
   a <- ty.elab tyE
@@ -43,20 +44,20 @@ elabDefinition e g m (x, ty, tm) = do
   let entry = Definition t a.val v m []
   pure entry
 
-mode :: ParserEnv -> Span -> [Name] -> IO Mode
+mode :: (MonadIO m) => ParserEnv -> Span -> [Name] -> m Mode
 mode _ _ [] = pure Conjunctive
 mode _ _ ["ind"] = pure Inductive
 mode e sp ms = do
   let msg = "unknown modifiers" <+> hsep (dpretty <$> ms)
   failWith e sp UnknownModifiers msg
 
-attr :: ParserEnv -> Span -> Ntn -> IO Attr
+attr :: (MonadIO m) => ParserEnv -> Span -> Ntn -> m Attr
 attr e sp (N.Juxt (N.Ident (Name [] "expected-error") _) (N.String s _)) = pure $ AttrExpectedError s
 attr e sp ntn = do
   let msg = "invalid attr" <+> dpretty ntn
   failWith e sp UnexpectedNotation msg
 
-decl :: DiagnosticEnv ColnCode -> Globals -> Ntn -> IO Globals
+decl :: DiagnosticEnv ColnCode -> Globals -> Ntn -> Elab Globals
 decl e g (N.MDecl ms "theory" n sp) = do
   m <- mode (contramap ParserCode e) sp ms
   (x, t, c) <- theory (contramap ParserCode e) n
@@ -70,16 +71,16 @@ decl e g (N.MDecl ms "def" n sp) = do
 decl e g (N.Block "realm" (Just head) body _) = do
   (x, r) <- realm e g head body
   pure $ addRealm x r g
-decl e g (N.MDecl ms "attr" n sp) = do
+decl e g (N.MDecl _ "attr" n sp) = do
   x <- attr (contramap ParserCode e) sp n
   pure $ pushAttr x g
 decl e _ n = unexpectedNotation (contramap ParserCode e) n "top-level declaration"
 
-realmHead :: ParserEnv -> Ntn -> IO (Name, Ntn)
+realmHead :: (MonadIO m) => ParserEnv -> Ntn -> m (Name, Ntn)
 realmHead _ (N.Infix (N.Ident x _) (N.Keyword "@" _) n) = pure (x, n)
 realmHead e n = unexpectedNotation e n "realm head"
 
-realm :: DiagnosticEnv ColnCode -> Globals -> Ntn -> [Ntn] -> IO (Name, Realm)
+realm :: DiagnosticEnv ColnCode -> Globals -> Ntn -> [Ntn] -> Elab (Name, Realm)
 realm e g head def_ns = do
   (x, theory_n) <- realmHead (contramap ParserCode e) head
   theory_typ <- typ (contramap ParserCode e) theory_n
@@ -87,7 +88,7 @@ realm e g head def_ns = do
   defs <- realmDecls e g theory.val def_ns
   pure (x, Realm theory defs)
 
-elabRealmDefinition :: ElabEnv N -> Mode -> (Typ N, Chk D) -> IO (Definition Local)
+elabRealmDefinition :: ElabEnv N -> Mode -> (Typ N, Chk D) -> Elab (Definition Local)
 elabRealmDefinition e m (ty, tm) = do
   let e' = e{scope = e.scope{Environment.mode = m}}
   a <- ty.elab e'
@@ -97,7 +98,7 @@ elabRealmDefinition e m (ty, tm) = do
   let v = V.reflect var V.Id a.val (Just t.val)
   pure $ Definition t a.val v m []
 
-realmDecl :: DiagnosticEnv ColnCode -> ElabEnv N -> Ntn -> IO (Name, Definition Local)
+realmDecl :: DiagnosticEnv ColnCode -> ElabEnv N -> Ntn -> Elab (Name, Definition Local)
 realmDecl de e (N.MDecl ms "def" n sp) = do
   m <- mode (contramap ParserCode de) sp ms
   (x, t, c) <- def (contramap ParserCode de) n
@@ -105,7 +106,7 @@ realmDecl de e (N.MDecl ms "def" n sp) = do
   pure (x, d)
 realmDecl de _ n = unexpectedNotation (contramap ParserCode de) n "realm declaration"
 
-realmDecls :: DiagnosticEnv ColnCode -> Globals -> V.Ty N -> [Ntn] -> IO (OMap Name (Definition Local))
+realmDecls :: DiagnosticEnv ColnCode -> Globals -> V.Ty N -> [Ntn] -> Elab (OMap Name (Definition Local))
 realmDecls de g theory ns = do
   let e0 = emptyElabEnv (contramap ElaboratorCode de) g Conjunctive
   let e = e0{scope = bind "root" theory Conjunctive e0.scope}
@@ -120,7 +121,7 @@ realmDecls de g theory ns = do
 
 tryDecl :: DiagnosticEnv ColnCode -> Globals -> Ntn -> IO Globals
 tryDecl e g n@(N.MDecl _ "attr" _ _) = do
-  try (decl e g n) >>= \case
+  try (runElabGlobals $ decl e g n) >>= \case
     Right g' -> pure g'
     Left (_ :: FailException) -> pure g
 tryDecl e g n = do
@@ -133,7 +134,7 @@ tryDecl e g n = do
         let matched = Just actual == fmap (\code -> "error[" <> code <> "]") expected
         reportTo e.reporter (if matched then fmap ExpectedError d else d)
 
-  result <- try (decl e{reporter = reporter} g n)
+  result <- try (runElabGlobals $ decl e{reporter = reporter} g n)
 
   case result of
     Right g' -> do

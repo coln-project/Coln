@@ -9,7 +9,9 @@ import Data.Map.Ordered qualified as OMap
 import Coln.Common
 import Coln.Core.Memoed qualified as M
 import Coln.Core.Params
+import Coln.Core.Syntax qualified as S
 import Coln.Core.Value qualified as V
+import Data.Map.Strict qualified as Map
 
 -- Definitions
 --------------------------------------------------------------------------------
@@ -39,10 +41,11 @@ data Globals = Globals
   { definitions :: OMap Name (Definition Global)
   , realms :: OMap Name Realm
   , attrStack :: [Attr]
+  , declarations :: Map DeclarationId S.Declaration
   }
 
 emptyGlobals :: Globals
-emptyGlobals = Globals OMap.empty OMap.empty []
+emptyGlobals = Globals OMap.empty OMap.empty [] Map.empty
 
 addDefinition :: Name -> Definition Global -> Globals -> Globals
 addDefinition n e g = g{definitions = g.definitions OMap.>| (n, e{attrs = g.attrStack}), attrStack = []}

@@ -5,6 +5,7 @@
 module Coln.Util.Report where
 
 import Control.Exception (Exception, throwIO)
+import Control.Monad.IO.Class (MonadIO, liftIO)
 import Data.Functor.Contravariant (Contravariant (contramap))
 import Diagnostician
 
@@ -16,13 +17,13 @@ data DiagnosticEnv c = DiagnosticEnv
 instance Contravariant DiagnosticEnv where
   contramap f d = d{reporter = contramap f d.reporter}
 
-reportNote :: DiagnosticEnv c -> Span -> c -> DDoc -> Maybe DDoc -> IO ()
-reportNote dc s c m n = do
+reportNote :: (MonadIO m) => DiagnosticEnv c -> Span -> c -> DDoc -> Maybe DDoc -> m ()
+reportNote dc s c m n = liftIO do
   let n' = Note (Just $ SourceLoc dc.file s) n
   let d = Diagnostic c m [n']
   reportTo dc.reporter d
 
-report :: DiagnosticEnv c -> Span -> c -> DDoc -> IO ()
+report :: (MonadIO m) => DiagnosticEnv c -> Span -> c -> DDoc -> m ()
 report dc s c m = reportNote dc s c m Nothing
 
 data FailException = GiveUp
@@ -30,10 +31,10 @@ data FailException = GiveUp
 
 instance Exception FailException
 
-failWithNote :: DiagnosticEnv c -> Span -> c -> DDoc -> Maybe DDoc -> IO a
+failWithNote :: (MonadIO m) => DiagnosticEnv c -> Span -> c -> DDoc -> Maybe DDoc -> m a
 failWithNote e s c m n = do
   reportNote e s c m n
-  throwIO GiveUp
+  liftIO $ throwIO GiveUp
 
-failWith :: DiagnosticEnv c -> Span -> c -> DDoc -> IO a
+failWith :: (MonadIO m) => DiagnosticEnv c -> Span -> c -> DDoc -> m a
 failWith e s c m = failWithNote e s c m Nothing

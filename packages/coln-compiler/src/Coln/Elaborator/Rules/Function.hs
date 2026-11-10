@@ -10,7 +10,7 @@ import Coln.Core.Syntax qualified as S
 import Coln.Core.Value qualified as V
 import Coln.Elaborator.Judgment
 
-variantFor :: Mode -> Ty N -> Ty N -> Span -> ElabEnv c -> IO FunctionVariant
+variantFor :: Mode -> Ty N -> Ty N -> Span -> ElabEnv c -> Elab FunctionVariant
 variantFor m dom cod sp e =
   case functionVariantFor m (levelOf dom) (levelOf cod) of
     Just v -> pure v

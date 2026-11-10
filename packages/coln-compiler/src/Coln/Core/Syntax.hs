@@ -96,3 +96,9 @@ data TypeBehavior
   | LikeInductive (El N)
   | LikeBuiltinTy BuiltinTy
   | NoRules
+
+data Declaration = Declaration
+  { typ :: Ty N
+  , body :: El D
+  }
+  deriving (Show)

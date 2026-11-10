@@ -6,6 +6,10 @@
 module Coln.Elaborator.Judgment (
   module Coln.Elaborator.Diagnostics,
   module Coln.Elaborator.Environment,
+  Elab,
+  runElab,
+  runElabGlobals,
+  emitDeclaration,
   Typ (..),
   Syn (..),
   Chk (..),
@@ -14,6 +18,10 @@ module Coln.Elaborator.Judgment (
 )
 where
 
+import Coln.Core.Syntax qualified as S
+import Control.Monad.Writer.Strict (WriterT, runWriterT, tell)
+import Data.Map.Strict qualified as Map
+
 import Coln.Common
 import Coln.Core
 import Coln.Core.Memoed qualified as M
@@ -21,11 +29,24 @@ import Coln.Core.Value qualified as V
 import Coln.Elaborator.Diagnostics
 import Coln.Elaborator.Environment
 
-newtype Typ c = Typ {elab :: ElabEnv c -> IO (M.Ty c)}
+type Elab = WriterT (Map DeclarationId S.Declaration) IO
 
-newtype Syn c = Syn {elab :: ElabEnv c -> IO (V.Ty N, M.El c)}
+runElab :: Elab a -> IO (a, Map DeclarationId S.Declaration)
+runElab = runWriterT
 
-newtype Chk c = Chk {elab :: ElabEnv c -> V.Ty N -> IO (M.El c)}
+runElabGlobals :: Elab Globals -> IO Globals
+runElabGlobals action = do
+  (globals, declarations) <- runElab action
+  pure globals{declarations = Map.union declarations globals.declarations}
+
+emitDeclaration :: DeclarationId -> S.Declaration -> Elab ()
+emitDeclaration identity declaration = tell (Map.singleton identity declaration)
+
+newtype Typ c = Typ {elab :: ElabEnv c -> Elab (M.Ty c)}
+
+newtype Syn c = Syn {elab :: ElabEnv c -> Elab (V.Ty N, M.El c)}
+
+newtype Chk c = Chk {elab :: ElabEnv c -> V.Ty N -> Elab (M.El c)}
 
 data Judgment c where
   FromTyp :: Typ c -> Judgment c
