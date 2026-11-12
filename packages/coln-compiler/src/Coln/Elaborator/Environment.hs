@@ -18,11 +18,15 @@ data Scope = Scope
   , mode :: Mode
   }
 
+data BindingRole
+  = ParameterBinding Mode
+  | DefinitionBinding
+
 data ScopeEntry = ScopeEntry
   { value :: V.El N
   , typ :: V.Ty N
   , bindingMode :: Mode
-  , isDefinition :: Bool -- i.e. do not abstract this entry as a parameter for helpers
+  , role :: BindingRole
   }
 
 lock :: Scope -> Scope
@@ -46,26 +50,27 @@ instance HasShape Scope where
   shape :: Scope -> CtxShape
   shape sc = CtxShape sc.len (fmap (binderName . fst) sc.ctx)
 
-extendScope :: AbsEntry -> Bool -> V.El N -> V.Ty N -> Mode -> Scope -> Scope
-extendScope x isDefinition v a m sc =
-  sc
-    { len = sc.len + 1
-    , ctx = sc.ctx :> (x, ScopeEntry v a m isDefinition)
+extendScope :: AbsEntry -> BindingRole -> V.El N -> V.Ty N -> Mode -> Scope -> Scope
+extendScope name role value typ mode scope =
+  scope
+    { len = scope.len + 1
+    , ctx = scope.ctx :> (name, ScopeEntry value typ mode role)
     }
 
 bind :: Name -> V.Ty N -> Mode -> Scope -> Scope
-bind x a m sc = let_ x (V.local (FId sc.len) a) a m sc
+bind x a m sc =
+  extendScope (Named x) (ParameterBinding m) (V.local (FId sc.len) a) a m sc
 
 bindMany :: [Name] -> V.Ty N -> Mode -> Scope -> Scope
 bindMany xs a m sc = foldl (\env x -> bind x a m env) sc xs
 
 let_ :: Name -> V.El N -> V.Ty N -> Mode -> Scope -> Scope
-let_ x = extendScope (Named x) False
+let_ x = extendScope (Named x) DefinitionBinding
 
 withBound :: Name -> V.Ty N -> Mode -> Scope -> (V.El N -> Scope -> a) -> a
 withBound x a m sc body = do
   let v = V.local (FId sc.len) a
-  body v (let_ x v a m sc)
+  body v (bind x a m sc)
 
 instance Lookup Scope Name (El N, V.Ty N, Mode) where
   lookup sc x = go 0 sc.ctx
