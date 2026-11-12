@@ -71,23 +71,18 @@ instance Readback V.FunctionType (S.FunctionType S.Ty) where
       , S.cod = readbMultiClo n f.dom f.cod
       }
 
-instance Readback V.RecordType (S.RecordType S.Ty) where
-  readb n r =
-    S.RecordType
-      { S.level = r.level
-      , S.fieldTypes =
-          MultiDict
-            { head = r.fieldTypes.head
-            , values = Vector.fromList $ go n r.capture (toList r.fieldTypes)
-            }
-      }
+instance Readback V.RecordType (S.RecordType S.El S.Ty) where
+  readb n r = S.RecordType r.level (go n r.capture r.entries)
    where
     go _ _ [] = []
-    go i ls ((names, fieldTy) : rest) = do
-      let ty = fieldTy ls
-      let count = length names
-      let locals = Vector.generate count $ \j -> V.local (FId (i + j)) ty
-      readb i ty : go (i + count) (V.LSnocChunk ls locals) rest
+    go i locals (V.Fields names fieldTy : rest) =
+      let ty = fieldTy locals
+          fresh = Vector.generate (length names) $ \j -> V.local (FId (i + j)) ty
+       in S.Fields names (readb i ty) : go (i + length names) (V.LSnocChunk locals fresh) rest
+    go i locals (V.Member name mode member : rest) =
+      let m = member locals
+          entry = S.Definition name mode (S.RecordDefinition (readb i m.typ) (readb i m.body) (readb i m.value))
+       in entry : go (i + 1) (V.LSnoc locals m.value) rest
 
 instance Readback V.EqualityType (S.EqualityType S.El S.Ty) where
   readb n eq =

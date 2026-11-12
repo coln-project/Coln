@@ -62,10 +62,12 @@ compileFunctionType ft = do
   let k_cod = compileMultiAbs ft.cod
   \vs -> V.FunctionType ft.variant (k_dom vs) (k_cod vs)
 
-compileRecordType :: S.RecordType S.Ty -> V.Locals -> V.RecordType
-compileRecordType rt = do
-  let k_fieldTypes = compile <$> rt.fieldTypes
-  \vs -> V.RecordType rt.level vs k_fieldTypes
+compileRecordType :: S.RecordType S.El S.Ty -> V.Locals -> V.RecordType
+compileRecordType rt = \vs -> V.RecordType rt.level vs (fmap entry rt.entries)
+ where
+  entry (S.Fields names ty) = V.Fields names (compile ty)
+  entry (S.Definition name mode member) = V.Member name mode $ \locals ->
+    V.RecordMember (eval locals member.typ) (eval locals member.body) (eval locals member.value)
 
 compileEqualityType :: S.EqualityType S.El S.Ty -> V.Locals -> V.EqualityType
 compileEqualityType eq = do

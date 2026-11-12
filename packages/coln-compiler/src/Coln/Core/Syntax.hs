@@ -59,16 +59,17 @@ deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordEntry e
 data RecordDefinition el ty = RecordDefinition
   { typ :: ty N
   , body :: el D
+  , value :: el N
   }
 
 deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordDefinition el ty)
 
-data RecordType ty = RecordType
+data RecordType el ty = RecordType
   { level :: Level
-  , fieldTypes :: MultiDict (ty N)
+  , entries :: [RecordEntry el ty]
   }
 
-deriving instance (Show (ty N)) => Show (RecordType ty)
+deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordType el ty)
 
 data EqualityType el ty = EqualityType
   { at :: ty N
@@ -82,7 +83,7 @@ data Ty :: Case -> Type where
   U :: Universe -> Ty N
   Decode :: Universe -> El N -> Ty N
   Function :: FunctionType Ty -> Ty N
-  Record :: RecordType Ty -> Ty D
+  Record :: RecordType El Ty -> Ty D
   Eq :: EqualityType El Ty -> Ty N
   BuiltinTy :: BuiltinTy -> Ty N
   IsTy :: Ty N -> Ty D
@@ -92,7 +93,7 @@ deriving instance Show (Ty c)
 data TypeBehavior
   = LikeU Universe
   | LikeFunction (FunctionType Ty)
-  | LikeRecord (RecordType Ty)
+  | LikeRecord (RecordType El Ty)
   | LikeInductive (El N)
   | LikeBuiltinTy BuiltinTy
   | NoRules

@@ -13,6 +13,7 @@ import Coln.Core.Memoed (Memoed (..))
 import Coln.Core.Params
 import Coln.Core.Readback
 import Coln.Core.Syntax
+import Coln.Core.Syntax qualified as S
 import Coln.Core.Value qualified as V
 import Coln.Frontend.Notation
 import Data.Maybe (mapMaybe)
@@ -99,11 +100,18 @@ instance ToNotation (Ty e) where
         names = flip mapMaybe ns \case
           Anonymous -> Nothing
           Named n -> Just n
-    Record r -> N.Block "sig" Nothing (go xs $ toList r.fieldTypes) ()
+    Record r -> N.Block "sig" Nothing (go xs r.entries) ()
      where
       go _ [] = []
-      go xs' ((ys, a) : pairs') =
+      go xs' (Fields ys a : pairs') =
         multibinding (fmap Named ys) (toNotation xs' a) : go (xs' <> fromList ys) pairs'
+      go xs' (S.Definition name _ member : rest) =
+        N.MDecl
+          []
+          "def"
+          (N.Infix (nbinding name (toNotation xs' member.typ)) (N.Keyword ":=" ()) (toNotation xs' member.body))
+          ()
+          : go (xs' :> name) rest
     Eq eq ->
       N.Infix
         (toNotation xs eq.lhs)

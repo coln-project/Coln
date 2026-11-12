@@ -77,15 +77,32 @@ instance Interp S.Ty V.Ty where
              in V.Function (V.FunctionType variant dom cod)
       Pair c (go e ft.cod.bindings)
     S.Record rt -> withLevel rt.level.mlevel $ \sl -> do
-      let weakenTy fieldTy (vs :> _) = fieldTy vs
-          weakenTy _ BwdNil = panic "missing grouped record field"
+      let dropSlots :: Int -> Bwd a -> Bwd a
+          dropSlots 0 vs = vs
+          dropSlots n (vs :> _) = dropSlots (n - 1) vs
+          dropSlots _ BwdNil = panic "missing record slots"
+
           expandGroup _ [] = []
-          expandGroup fieldTy (x : xs) = (x, fieldTy) : expandGroup (weakenTy fieldTy) xs
-          fieldTypes =
-            fromList $
-              concatMap
-                (\(xs, ty) -> expandGroup (flip (interpAt sl g) ty) xs)
-                (toList rt.fieldTypes)
+          expandGroup fieldTy (x : xs) = (x, fieldTy) : expandGroup (fieldTy . dropSlots 1) xs
+
+          -- V.RecordType closures are only handed the actually stored
+          -- fields. We have to rebuild the Core scope by inserting
+          -- the definitions between those fields.
+          entries _ [] = []
+          entries rebuild (S.Definition _ _ member : rest) =
+            entries (\vs -> let locals = rebuild vs in locals :> interp g locals member.value) rest
+          entries rebuild (S.Fields names ty : rest) =
+            expandGroup (\vs -> interpAt sl g (rebuild vs) ty) names
+              ++ entries
+                ( \vs ->
+                    let count = length names
+                        base = rebuild (dropSlots count vs)
+                        values = [elemAt vs (BId i) | i <- reverse [0 .. count - 1]]
+                     in foldl (:>) base values
+                )
+                rest
+
+          fieldTypes = fromList (entries id rt.entries)
       let rt' = V.RecordType rt.level.hlevel e fieldTypes
       Pair sl (V.Become $ V.Record rt')
     S.Eq et -> do
