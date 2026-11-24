@@ -77,7 +77,7 @@ prettyRealm ge (x, r) = do
 prettyDecls :: Globals -> DDoc
 prettyDecls ge =
   vsep $
-    (prettyEntry <$> OMap.assocs ge.definitions)
+    (prettyEntry <$> toList ge)
       ++ (prettyRealm ge <$> OMap.assocs ge.realms)
 
 loadGlobals :: FilePath -> IO (Globals, Text)

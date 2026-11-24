@@ -19,7 +19,7 @@ import Control.Monad.State.Strict
 import Control.Monad.Writer
 import Data.Bifunctor
 import Data.Char
-import Data.Foldable
+import Data.Foldable (for_)
 import Data.Function
 import Data.Functor
 import Data.Functor.Contravariant
@@ -59,7 +59,7 @@ runRepl =
   completer =
     Prefix
       ( wordCompleter \s -> do
-          names <- gets $ fmap fst . OMap.assocs . (.definitions)
+          names <- gets $ map fst . toList
           let nameStrings = map (\n -> mconcat ((<> "/") . T.unpack <$> n.init) <> T.unpack n.last) names
           pure $ filter (s `isPrefixOf`) $ cmdStrings <> nameStrings
       )
@@ -119,5 +119,5 @@ prettyRealm (x, r) =
 prettyDecls :: Globals -> DDoc
 prettyDecls ge =
   vsep $
-    (prettyEntry <$> OMap.assocs ge.definitions)
+    (prettyEntry <$> toList ge)
       ++ (prettyRealm <$> OMap.assocs ge.realms)

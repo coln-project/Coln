@@ -20,7 +20,6 @@ where
 
 import Coln.Core.Syntax qualified as S
 import Control.Monad.State.Strict (StateT, execStateT, modify', runStateT)
-import Data.Map.Strict qualified as Map
 
 import Coln.Common
 import Coln.Core
@@ -38,7 +37,7 @@ execElab :: Elab a -> Globals -> IO Globals
 execElab = execStateT
 
 emitHelper :: DefinitionId -> S.ClosedDefinition -> Elab ()
-emitHelper identity helper = modify' (\g -> g{declarations = Map.insert identity helper g.declarations})
+emitHelper identity helper = modify' (addGeneratedHelper identity helper)
 
 newtype Typ c = Typ {elab :: ElabEnv c -> Elab (M.Ty c)}
 

@@ -37,13 +37,11 @@ toNominative = \case
   V.Cons fields -> V.Cons $ descriptionToNominative <$> fields
 
 interpGlobals :: Core.Globals -> V.Globals
-interpGlobals g = foldl go OMap.empty $ OMap.assocs g.definitions
+interpGlobals g = globals
  where
-  interp' :: V.Globals -> Name -> Core.Definition Global -> Match SMLevel (V.El N)
-  interp' acc _ def = case interp acc BwdNil def.body.stx of
-    Pair l v -> Pair l (descriptionToNominative v)
-  go :: V.Globals -> (Name, Core.Definition Global) -> V.Globals
-  go acc (x, def) = acc OMap.>| (DefinitionId (BwdNil :> x), interp' acc x def)
+  globals = fmap (interpret . Core.globalBody) g.entries
+  interpret body = case interp globals BwdNil body of
+    Pair level value -> Pair level (descriptionToNominative value)
 
 coreToMIR :: V.Globals -> Core.Realm -> MIR.Realm
 coreToMIR g r = do
