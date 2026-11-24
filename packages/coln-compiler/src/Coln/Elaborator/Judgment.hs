@@ -8,7 +8,7 @@ module Coln.Elaborator.Judgment (
   module Coln.Elaborator.Environment,
   Elab,
   runElab,
-  runElabGlobals,
+  execElab,
   emitHelper,
   Typ (..),
   Syn (..),
@@ -19,7 +19,7 @@ module Coln.Elaborator.Judgment (
 where
 
 import Coln.Core.Syntax qualified as S
-import Control.Monad.Writer.Strict (WriterT, runWriterT, tell)
+import Control.Monad.State.Strict (StateT, execStateT, modify', runStateT)
 import Data.Map.Strict qualified as Map
 
 import Coln.Common
@@ -29,18 +29,16 @@ import Coln.Core.Value qualified as V
 import Coln.Elaborator.Diagnostics
 import Coln.Elaborator.Environment
 
-type Elab = WriterT (Map DefinitionId S.ClosedDefinition) IO
+type Elab = StateT Globals IO
 
-runElab :: Elab a -> IO (a, Map DefinitionId S.ClosedDefinition)
-runElab = runWriterT
+runElab :: Elab a -> Globals -> IO (a, Globals)
+runElab = runStateT
 
-runElabGlobals :: Elab Globals -> IO Globals
-runElabGlobals action = do
-  (globals, declarations) <- runElab action
-  pure globals{declarations = Map.union declarations globals.declarations}
+execElab :: Elab a -> Globals -> IO Globals
+execElab = execStateT
 
 emitHelper :: DefinitionId -> S.ClosedDefinition -> Elab ()
-emitHelper identity helper = tell (Map.singleton identity helper)
+emitHelper identity helper = modify' (\g -> g{declarations = Map.insert identity helper g.declarations})
 
 newtype Typ c = Typ {elab :: ElabEnv c -> Elab (M.Ty c)}
 

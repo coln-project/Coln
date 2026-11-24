@@ -104,28 +104,25 @@ reflectTarget (TargetNamed n) t v = V.reflect n.head n.spine t (Just v)
 data ElabEnv c = ElabEnv
   { target :: Target c
   , scope :: Scope
-  , globals :: Globals
   , diagEnv :: DiagnosticEnv ElaboratorCode
   }
 
 instance HasShape (ElabEnv c) where
   shape e = shape e.scope
 
-emptyElabEnvFor :: DiagnosticEnv ElaboratorCode -> Globals -> Mode -> Name -> V.Ty N -> ElabEnv D
-emptyElabEnvFor diagEnv globals m x ty = do
+emptyElabEnvFor :: DiagnosticEnv ElaboratorCode -> Mode -> Name -> V.Ty N -> ElabEnv D
+emptyElabEnvFor diagEnv m x ty = do
   let v = V.reflect (V.GlobalVar (V.namedGlobal x v)) V.Id ty Nothing
   ElabEnv
     { target = (TargetNamed (V.BareNeutral (V.GlobalVar (V.namedGlobal x v)) V.Id))
     , scope = emptyScope m
-    , globals = globals
     , diagEnv = diagEnv
     }
 
-emptyElabEnv :: DiagnosticEnv ElaboratorCode -> Globals -> Mode -> ElabEnv N
-emptyElabEnv diagEnv globals m =
+emptyElabEnv :: DiagnosticEnv ElaboratorCode -> Mode -> ElabEnv N
+emptyElabEnv diagEnv m =
   ElabEnv
     { target = TargetAnonymous
     , scope = emptyScope m
-    , globals = globals
     , diagEnv = diagEnv
     }
