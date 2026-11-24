@@ -90,7 +90,7 @@ instance Interp S.Ty V.Ty where
           -- the definitions between those fields.
           entries _ [] = []
           entries rebuild (S.Definition _ _ member : rest) =
-            entries (\vs -> let locals = rebuild vs in locals :> interp g locals member.value) rest
+            entries (\vs -> let locals = rebuild vs in locals :> interp g locals member.helperApplication) rest
           entries rebuild (S.Fields names ty : rest) =
             expandGroup (\vs -> interpAt sl g (rebuild vs) ty) names
               ++ entries

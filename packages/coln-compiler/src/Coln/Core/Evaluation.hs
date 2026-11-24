@@ -67,7 +67,7 @@ compileRecordType rt = \vs -> V.RecordType rt.level vs (fmap entry rt.entries)
  where
   entry (S.Fields names ty) = V.Fields names (compile ty)
   entry (S.Definition name mode member) = V.Member name mode $ \locals ->
-    V.RecordMember (eval locals member.typ) (eval locals member.body) (eval locals member.value)
+    V.RecordMember (eval locals member.typ) (eval locals member.rhs) (eval locals member.helperApplication)
 
 compileEqualityType :: S.EqualityType S.El S.Ty -> V.Locals -> V.EqualityType
 compileEqualityType eq = do

@@ -9,7 +9,7 @@ module Coln.Elaborator.Judgment (
   Elab,
   runElab,
   runElabGlobals,
-  emitDeclaration,
+  emitHelper,
   Typ (..),
   Syn (..),
   Chk (..),
@@ -29,9 +29,9 @@ import Coln.Core.Value qualified as V
 import Coln.Elaborator.Diagnostics
 import Coln.Elaborator.Environment
 
-type Elab = WriterT (Map DeclarationId S.Declaration) IO
+type Elab = WriterT (Map DefinitionId S.ClosedDefinition) IO
 
-runElab :: Elab a -> IO (a, Map DeclarationId S.Declaration)
+runElab :: Elab a -> IO (a, Map DefinitionId S.ClosedDefinition)
 runElab = runWriterT
 
 runElabGlobals :: Elab Globals -> IO Globals
@@ -39,8 +39,8 @@ runElabGlobals action = do
   (globals, declarations) <- runElab action
   pure globals{declarations = Map.union declarations globals.declarations}
 
-emitDeclaration :: DeclarationId -> S.Declaration -> Elab ()
-emitDeclaration identity declaration = tell (Map.singleton identity declaration)
+emitHelper :: DefinitionId -> S.ClosedDefinition -> Elab ()
+emitHelper identity helper = tell (Map.singleton identity helper)
 
 newtype Typ c = Typ {elab :: ElabEnv c -> Elab (M.Ty c)}
 

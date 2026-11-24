@@ -58,8 +58,8 @@ deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordEntry e
 
 data RecordDefinition el ty = RecordDefinition
   { typ :: ty N
-  , body :: el D
-  , value :: el N
+  , rhs :: el D
+  , helperApplication :: el N
   }
 
 deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordDefinition el ty)
@@ -98,7 +98,7 @@ data TypeBehavior
   | LikeBuiltinTy BuiltinTy
   | NoRules
 
-data Declaration = Declaration
+data ClosedDefinition = ClosedDefinition
   { typ :: Ty N
   , body :: El D
   }

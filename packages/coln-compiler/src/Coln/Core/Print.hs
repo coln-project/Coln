@@ -50,7 +50,7 @@ instance ToNotation (El e) where
     LocalVar i -> toNotation xs i
     GlobalVar mg ->
       let path = case mg.identity of
-            DeclarationId names -> names
+            DefinitionId names -> names
        in case toList path of
             [] -> panic "global declaration has an empty path"
             name : names -> foldl (\target field -> N.Juxt target (N.Field field ())) (N.Ident name ()) names
@@ -109,7 +109,7 @@ instance ToNotation (Ty e) where
         N.MDecl
           []
           "def"
-          (N.Infix (nbinding name (toNotation xs' member.typ)) (N.Keyword ":=" ()) (toNotation xs' member.body))
+          (N.Infix (nbinding name (toNotation xs' member.typ)) (N.Keyword ":=" ()) (toNotation xs' member.rhs))
           ()
           : go (xs' :> name) rest
     Eq eq ->

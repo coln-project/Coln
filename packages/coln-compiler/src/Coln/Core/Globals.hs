@@ -41,7 +41,7 @@ data Globals = Globals
   { definitions :: OMap Name (Definition Global)
   , realms :: OMap Name Realm
   , attrStack :: [Attr]
-  , declarations :: Map DeclarationId S.Declaration
+  , declarations :: Map DefinitionId S.ClosedDefinition
   }
 
 emptyGlobals :: Globals
