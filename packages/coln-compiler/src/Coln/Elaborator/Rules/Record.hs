@@ -7,30 +7,40 @@ module Coln.Elaborator.Rules.Record where
 
 import Coln.Common
 import Coln.Core
+import Coln.Core.Evaluation (compileRecordType)
 import Coln.Core.Syntax qualified as S
 import Coln.Core.Value qualified as V
 import Coln.Elaborator.Debug
 import Coln.Elaborator.Judgment
+import Coln.Elaborator.RecordDefinition (elaborateRecordDefinition)
 import Control.Monad (unless)
 
-data FieldDeclaration
+data RecordDeclaration
   = FieldDeclaration {name :: [Name], typ :: Typ N}
-  | FieldDeclarationDefinition Name (Typ N) (Chk D)
-  | FieldDeclarationDebug DebugCommand
+  | MemberDefinition Span Name (Typ N) (Chk D)
+  | RecordDebug DebugCommand
 
-formation :: [FieldDeclaration] -> Typ D
-formation fieldTyps = Typ $ \e -> do
-  let go _ [] = pure (Level Set HUnit, [])
-      go e' ((FieldDeclaration xs typ) : rest) = do
-        ty <- typ.elab e'
-        (l, fieldTys) <- go (e'{scope = bindMany xs ty.val Conjunctive e'.scope}) rest
-        pure (maxLevel l (levelOf ty), (xs, ty) : fieldTys)
-      go e' ((FieldDeclarationDebug ds) : rest) = do
-        runDebug e' ds
-        go e' rest
-  (l, fields) <- go (e{target = TargetAnonymous}) fieldTyps
-  let rt = S.RecordType l (map (uncurry S.Fields) fields)
-  pure $ record (scopeLocals e.scope) rt
+formation :: [RecordDeclaration] -> Typ D
+formation declarations = Typ $ \e -> do
+  let go _ level entries [] = pure $ S.RecordType level (toList entries)
+      go scope level entries (FieldDeclaration names typ : rest) = do
+        let path = case names of [] -> e.currentPath; name : _ -> e.currentPath :> name
+            fieldEnv = e{scope = scope, currentPath = path, target = TargetAnonymous}
+        ty <- typ.elab fieldEnv
+        let scope' = bindMany names ty.val Conjunctive scope
+        go scope' (maxLevel level (levelOf ty)) (entries :> S.Fields names ty.stx) rest
+      go scope level entries (MemberDefinition sp name typ body : rest) = do
+        let path = e.currentPath :> name
+            memberEnv = e{scope = scope, currentPath = path, target = TargetAnonymous}
+        ty <- typ.elab memberEnv
+        (member, appliedHelper) <- elaborateRecordDefinition sp memberEnv (DefinitionId path) ty body
+        let scope' = let_ name appliedHelper ty.val e.scope.mode scope
+        go scope' level (entries :> S.Definition name e.scope.mode member) rest
+      go scope level entries (RecordDebug command : rest) = do
+        runDebug e{scope = scope, target = TargetAnonymous} command
+        go scope level entries rest
+  rt <- go e.scope (Level Set HUnit) BwdNil declarations
+  pure $ M (S.Record rt) (V.Describe (V.Record (compileRecordType rt (scopeLocals e.scope))))
 
 data FieldSetting c = FieldSetting
   { name :: Name
@@ -44,7 +54,7 @@ intro @c sp fieldSettings = Chk \e a -> do
       goinner lvl (x, fs) fieldTy
         | fs.name == x = do
             let target' = projTarget lvl e.target x
-            m <- fs.body.elab (e{target = target'}) fieldTy
+            m <- fs.body.elab (e{target = target', currentPath = e.currentPath :> x}) fieldTy
             let v = reflectTarget target' fieldTy m.val
             pure (x, m, v)
         | otherwise = do

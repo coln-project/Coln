@@ -117,18 +117,18 @@ fieldIdent e n@(N.Ident "_" _) = unexpectedNotation e n "non _ identifier"
 fieldIdent _ (N.Ident x _) = pure x
 fieldIdent e n = unexpectedNotation e n "identifier"
 
-fieldDecl :: ParserEnv -> Ntn -> Elab Record.FieldDeclaration
-fieldDecl e (N.Infix (N.Group xs) (N.Keyword ":" _) n) = do
+recordDecl :: ParserEnv -> Ntn -> Elab Record.RecordDeclaration
+recordDecl e (N.Infix (N.Group xs) (N.Keyword ":" _) n) = do
   names <- traverse (fieldIdent e) (toList xs)
   Record.FieldDeclaration names <$> typ e n
-fieldDecl e (N.Decl "def" n _) = do
+recordDecl e (N.Decl "def" n sp) = do
   (x, t, c) <- def e n
-  pure $ Record.FieldDeclarationDefinition x t c
-fieldDecl e (N.MDecl _ "def" _ sp) =
+  pure $ Record.MemberDefinition sp x t c
+recordDecl e (N.MDecl _ "def" _ sp) =
   failWith e sp UnknownModifiers "definitions inherit the enclosing mode and do not accept modifiers"
-fieldDecl e (N.Decl c n sp) =
-  Record.FieldDeclarationDebug <$> debugCommand e sp c n
-fieldDecl e n = unexpectedNotation e n "field declaration `<fieldname> : <type>` or definition `def <name> : <type> := <body>`"
+recordDecl e (N.Decl c n sp) =
+  Record.RecordDebug <$> debugCommand e sp c n
+recordDecl e n = unexpectedNotation e n "field declaration `<fieldname> : <type>` or definition `def <name> : <type> := <body>`"
 
 fieldSetting :: (V.HasEvaluation c) => ParserEnv -> Ntn -> Elab (Record.FieldSetting c)
 fieldSetting e (N.Infix (N.Ident x sp) (N.Keyword ":=" _) body) =
@@ -202,7 +202,7 @@ expr e n = case n of
               <*> syn e "term in equality" rhs
           )
   N.Block "sig" Nothing ns _ -> do
-    t <- Record.formation <$> traverse (fieldDecl e) ns
+    t <- Record.formation <$> traverse (recordDecl e) ns
     fromTypD e (N.span n) t
   N.Block "struct" Nothing ns s ->
     FromChk "struct expression" <$> (Record.intro s <$> traverse (fieldSetting e) ns)

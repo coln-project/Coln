@@ -104,6 +104,7 @@ reflectTarget (TargetNamed n) t v = V.reflect n.head n.spine t (Just v)
 data ElabEnv c = ElabEnv
   { target :: Target c
   , scope :: Scope
+  , currentPath :: Path
   , diagEnv :: DiagnosticEnv ElaboratorCode
   }
 
@@ -116,13 +117,15 @@ emptyElabEnvFor diagEnv m x ty = do
   ElabEnv
     { target = (TargetNamed (V.BareNeutral (V.GlobalVar (V.namedGlobal x v)) V.Id))
     , scope = emptyScope m
+    , currentPath = BwdNil :> x
     , diagEnv = diagEnv
     }
 
-emptyElabEnv :: DiagnosticEnv ElaboratorCode -> Mode -> ElabEnv N
-emptyElabEnv diagEnv m =
+emptyElabEnv :: DiagnosticEnv ElaboratorCode -> Mode -> Path -> ElabEnv N
+emptyElabEnv diagEnv m path =
   ElabEnv
     { target = TargetAnonymous
     , scope = emptyScope m
+    , currentPath = path
     , diagEnv = diagEnv
     }

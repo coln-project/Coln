@@ -88,7 +88,7 @@ eval file = do
       -- evaluate expression
       _ ->
         liftIO do
-          let elabEnv = emptyElabEnv (envFor ElaboratorCode) Conjunctive
+          let elabEnv = emptyElabEnv (envFor ElaboratorCode) Conjunctive BwdNil
           let elaborate = do
                 ntnSyn <- (syn @N) (contramap ParserCode diagEnv) "" ntn
                 ntnSyn.elab elabEnv

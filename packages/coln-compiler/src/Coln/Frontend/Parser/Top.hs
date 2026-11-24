@@ -37,7 +37,7 @@ theory e n = do
 
 elabDefinition :: DiagnosticEnv ElaboratorCode -> Mode -> (Name, Typ N, Chk D) -> Elab (Definition Global)
 elabDefinition e m (x, ty, tm) = do
-  let tyE = emptyElabEnv e m
+  let tyE = emptyElabEnv e m (BwdNil :> x)
   a <- ty.elab tyE
   let tmE = emptyElabEnvFor e m x a.val
   t <- tm.elab tmE a.val
@@ -85,8 +85,8 @@ realm :: DiagnosticEnv ColnCode -> Ntn -> [Ntn] -> Elab (Name, Realm)
 realm e head def_ns = do
   (x, theory_n) <- realmHead (contramap ParserCode e) head
   theory_typ <- typ (contramap ParserCode e) theory_n
-  theory <- theory_typ.elab (emptyElabEnv (contramap ElaboratorCode e) Inductive)
-  defs <- realmDecls e theory.val def_ns
+  theory <- theory_typ.elab (emptyElabEnv (contramap ElaboratorCode e) Inductive BwdNil)
+  defs <- realmDecls e x theory.val def_ns
   pure (x, Realm theory defs)
 
 elabRealmDefinition :: ElabEnv N -> Mode -> (Typ N, Chk D) -> Elab (Definition Local)
@@ -103,13 +103,13 @@ realmDecl :: DiagnosticEnv ColnCode -> ElabEnv N -> Ntn -> Elab (Name, Definitio
 realmDecl de e (N.MDecl ms "def" n sp) = do
   m <- mode (contramap ParserCode de) sp ms
   (x, t, c) <- def (contramap ParserCode de) n
-  d <- elabRealmDefinition e m (t, c)
+  d <- elabRealmDefinition e{currentPath = e.currentPath :> x} m (t, c)
   pure (x, d)
 realmDecl de _ n = unexpectedNotation (contramap ParserCode de) n "realm declaration"
 
-realmDecls :: DiagnosticEnv ColnCode -> V.Ty N -> [Ntn] -> Elab (OMap Name (Definition Local))
-realmDecls de theory ns = do
-  let e0 = emptyElabEnv (contramap ElaboratorCode de) Conjunctive
+realmDecls :: DiagnosticEnv ColnCode -> Name -> V.Ty N -> [Ntn] -> Elab (OMap Name (Definition Local))
+realmDecls de realmName theory ns = do
+  let e0 = emptyElabEnv (contramap ElaboratorCode de) Conjunctive (BwdNil :> realmName)
   let e = e0{scope = bind "root" theory Conjunctive e0.scope}
   let addDecl (e', ds) n = do
         (x, d) <- realmDecl de e' n
