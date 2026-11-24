@@ -175,7 +175,10 @@ mod tests {
     // int a number and a string a string.
     #[test]
     fn public_tuple_json_is_untagged() {
-        let id = PublicRowId { commit: ALL_ZERO_HASH, counter: 3 };
+        let id = PublicRowId {
+            commit: ALL_ZERO_HASH,
+            counter: 3,
+        };
         let tuple = PublicTuple::from(vec![
             PublicScalarValue::RowId(id),
             PublicScalarValue::I32(-7),
@@ -183,12 +186,18 @@ mod tests {
         ]);
         let expected = json!([{ "commit": "00".repeat(32), "counter": 3 }, -7, "a"]);
         assert_eq!(serde_json::to_value(&tuple).unwrap(), expected);
-        assert_eq!(serde_json::from_value::<PublicTuple>(expected).unwrap(), tuple);
+        assert_eq!(
+            serde_json::from_value::<PublicTuple>(expected).unwrap(),
+            tuple
+        );
     }
 
     #[test]
     fn tx_tuple_json_is_untagged() {
-        let id = PublicRowId { commit: ALL_ZERO_HASH, counter: 3 };
+        let id = PublicRowId {
+            commit: ALL_ZERO_HASH,
+            counter: 3,
+        };
         let json = json!([
             { "type": "Pending", "value": 0 },
             { "type": "Existing", "value": { "commit": "00".repeat(32), "counter": 3 } },
