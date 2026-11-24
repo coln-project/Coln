@@ -236,7 +236,7 @@ impl WriteTxn<Committed> {
         &self.state.monitored_constraints
     }
 
-    // TODO all monitored constraints, maybe?
+    // TODO return all monitored constraints, maybe?
 }
 
 impl ImportTxn<'_> {
