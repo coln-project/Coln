@@ -24,7 +24,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use coln_flir_rs::engine::packed::PackedRowId;
+use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue, WithRowId};
 use coln_flir_rs::engine::schema::ColnDef;
 use coln_flir_rs::engine::tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple};
 use coln_flir_rs::hash::{CommitHash, HASH_SIZE};
@@ -257,6 +257,69 @@ pub unsafe extern "C" fn coln_store_encode_to_file(
         std::fs::write(path, bytes).map_err(|e| format!("cannot write {path}: {e}"))?;
         Ok(COLN_OK)
     })
+}
+
+/// Writes every table to `<dir>/<table>.tsv`, creating `dir` if needed. Each
+/// line is a row: its id handle, then its columns, tab-separated. Ids are
+/// decimal handles. In strings, backslash, tab, newline, and carriage return
+/// are escaped as `\\`, `\t`, `\n`, and `\r`.
+///
+/// # Safety
+///
+/// `store` must be a live store and `dir` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn coln_store_export_tsv(
+    store: *const ColnStore,
+    dir: *const c_char,
+    len: usize,
+) -> i32 {
+    guard(COLN_ERROR, || {
+        // SAFETY: forwarded from this function's contract.
+        let (store, dir) = unsafe { (store_ref(store)?, str_arg(dir, len)?) };
+        let dir = std::path::Path::new(dir);
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        let read = store.store.begin_read();
+        for path in store.paths.iter() {
+            let rows = read
+                .scan_table(path)
+                .ok_or_else(|| format!("unknown table {path}"))?;
+            let mut out = String::new();
+            for row in rows {
+                out.push_str(&encode_existing(row.row_id())?.to_string());
+                for cell in row.column_values() {
+                    out.push('\t');
+                    match cell {
+                        StoreScalarValue::RowId(id) => {
+                            out.push_str(&encode_existing(*id)?.to_string())
+                        }
+                        StoreScalarValue::I32(v) => out.push_str(&v.to_string()),
+                        StoreScalarValue::I64(v) => out.push_str(&v.to_string()),
+                        StoreScalarValue::U32(v) => out.push_str(&v.to_string()),
+                        StoreScalarValue::U64(v) => out.push_str(&v.to_string()),
+                        StoreScalarValue::String(v) => escape_tsv(v, &mut out),
+                    }
+                }
+                out.push('\n');
+            }
+            let file = dir.join(format!("{path}.tsv"));
+            std::fs::write(&file, out)
+                .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+        }
+        Ok(COLN_OK)
+    })
+}
+
+fn escape_tsv(value: &str, out: &mut String) {
+    for c in value.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
 }
 
 /// Opens a write transaction. Returns null on error, including when the store

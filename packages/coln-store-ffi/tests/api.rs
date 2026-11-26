@@ -281,3 +281,26 @@ fn encoded_store_round_trips() {
     let (_, commits) = Store::decode(&bytes).expect("decode encoded store");
     assert_eq!(commits.len(), 1, "one data commit after the root");
 }
+
+#[test]
+fn tables_export_as_tsv() {
+    let fx = Fixture::new();
+    let txn = fx.begin();
+    let f = add(txn, fx.konst, &[s("f\tg\n\\")]).unwrap();
+    add(txn, fx.app, &[id(f), id(f)]).unwrap();
+    let mut ids = [f];
+    assert_eq!(commit(txn, &mut ids).0, COLN_OK);
+
+    let dir = std::env::temp_dir().join(format!("coln-store-ffi-tsv-{}", std::process::id()));
+    let dir_str = dir.to_str().unwrap();
+    let status = unsafe { coln_store_export_tsv(fx.store, dir_str.as_ptr().cast(), dir_str.len()) };
+    assert_eq!(status, COLN_OK, "{}", last_error());
+    let read = |table: &str| std::fs::read_to_string(dir.join(format!("{table}.tsv"))).unwrap();
+    let (konst, app, decl) = (read("Const"), read("App"), read("Decl"));
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    assert_eq!(konst, format!("{}\tf\\tg\\n\\\\\n", ids[0]));
+    let app_cells: Vec<&str> = app.trim_end().split('\t').collect();
+    assert_eq!(app_cells[1..], [ids[0].to_string(), ids[0].to_string()]);
+    assert_eq!(decl, "", "empty tables export as empty files");
+}

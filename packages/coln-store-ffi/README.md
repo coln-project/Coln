@@ -51,6 +51,13 @@ are assigned when commits are applied.
 - On `COLN_ERROR`, the transaction is rolled back and the ids passed in are left
   unchanged.
 
+## Exporting Tables
+
+`coln_store_export_tsv` writes every table to `<dir>/<table>.tsv`. Each line is
+a row: its id handle, then its columns, separated by tabs. Ids are decimal
+handles, and strings escape backslash, tab, newline, and carriage return as
+`\\`, `\t`, `\n`, and `\r`.
+
 ## Errors and Threads
 
 Functions report failure through their return value and record a message

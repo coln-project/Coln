@@ -64,6 +64,10 @@ int64_t coln_store_table(const ColnStore *store, const char *path, size_t len);
 int64_t coln_store_row_count(const ColnStore *store, uint32_t table);
 /* Writes the encoded store to a file. COLN_OK or COLN_ERROR. */
 int32_t coln_store_encode_to_file(const ColnStore *store, const char *path, size_t len);
+/* Writes every table to <dir>/<table>.tsv: per row, its id then its columns,
+ * tab-separated. Ids are decimal handles; strings escape backslash, tab,
+ * newline, and carriage return as \\, \t, \n, \r. COLN_OK or COLN_ERROR. */
+int32_t coln_store_export_tsv(const ColnStore *store, const char *dir, size_t len);
 
 /* Opens a write transaction. NULL on error, including when one is open. */
 ColnTxn *coln_txn_begin(ColnStore *store);
