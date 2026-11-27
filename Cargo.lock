@@ -1181,6 +1181,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "coln-store-ffi"
+version = "0.0.1"
+dependencies = [
+ "coln-flir-rs",
+ "coln-store",
+ "serde_json",
+]
+
+[[package]]
 name = "coln-wasm-runtime"
 version = "0.1.0"
 dependencies = [

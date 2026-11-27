@@ -1,0 +1,17 @@
+[package]
+name = "coln-store-ffi"
+version.workspace = true
+edition = "2024"
+description = "C ABI for coln-store."
+homepage.workspace = true
+repository.workspace = true
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "coln_store_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+coln-flir-rs = { path = "../coln-flir-rs" }
+coln-store = { path = "../coln-store", default-features = false }
+serde_json.workspace = true

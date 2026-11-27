@@ -6,6 +6,7 @@ members = [
   "packages/coln-flir-rs",
   "packages/coln-query",
   "packages/coln-store",
+  "packages/coln-store-ffi",
   "packages/coln-runtime-node",
   "packages/coln-runtime-wasm",
 ]
