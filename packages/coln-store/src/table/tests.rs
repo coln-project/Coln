@@ -1012,3 +1012,252 @@ fn debug_dumps_rows(
         )
     );
 }
+
+/// An `(id, int, string)` table, memoized when `cons`.
+fn mixed_schema(cons: bool, primary_key: Option<Vec<u64>>) -> ir::Schema {
+    let builtin = |builtin_ty| ColType::BuiltinTy { builtin_ty };
+    ir::Schema {
+        entity_variant: if cons {
+            ir::EntityVariant::View {
+                materialization: ir::Materialization::Memoized,
+            }
+        } else {
+            ir::EntityVariant::Table
+        },
+        columns: vec![
+            ir::ColumnEntry {
+                path: Path::from("ref"),
+                col_type: id_col_type(Path::from("T")),
+            },
+            ir::ColumnEntry {
+                path: Path::from("n"),
+                col_type: builtin(BuiltinTy::BuiltinInt),
+            },
+            ir::ColumnEntry {
+                path: Path::from("s"),
+                col_type: builtin(BuiltinTy::BuiltinStr),
+            },
+        ],
+        primary_key,
+    }
+}
+
+/// Every row with its id, and the whole index in order (as row ids).
+fn table_state(table: &Table) -> (Vec<StoreTuple>, Vec<PackedRowId>) {
+    (table.scan().collect(), table.index.get(&[]).collect())
+}
+
+/// Batched additions (`apply_staged_ops`) leave the same rows, index order,
+/// and structural unions as inserting the same rows one by one, across keys
+/// before, equal to, and after the last index entry, duplicates within a
+/// batch and against stored rows, references to rows of the same batch, row
+/// ids that do not follow the last stored id, and removals between additions.
+#[rstest]
+fn batched_adds_match_row_by_row_inserts(
+    #[values(true, false)] cons: bool,
+    #[values(1, 7, 42)] seed: u64,
+) {
+    let schema = mixed_schema(cons, None);
+    let mut batched = Table::new("t", 0, schema.clone());
+    let mut single = Table::new("t", 0, schema);
+    let mut dict = IdPacker::new();
+    let (mut rowing_b, mut rowing_s) = (Rowing::new(), Rowing::new());
+
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut next = move |n: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state % n
+    };
+    let external = dict.pack_row_id(row_id_from(200, 0)).commit_idx;
+    let mut commits = Vec::new();
+    let mut stored: Vec<PackedRowId> = Vec::new();
+    let mut unions_seen = 0;
+
+    for round in 0..8u8 {
+        let commit = dict.pack_row_id(row_id_from(round + 1, 0)).commit_idx;
+        commits.push(commit);
+        let mut ops: Vec<ZRow<StoreTuple>> = Vec::new();
+        let mut this_round: Vec<PackedRowId> = Vec::new();
+        let rows = 1 + next(30) as u32;
+        for i in 0..rows {
+            if !stored.is_empty() && next(12) == 0 {
+                // A removal between additions.
+                let victim = stored.swap_remove(next(stored.len() as u64) as usize);
+                let values = batched.row_by_id(victim).expect("stored row");
+                ops.push(ZRow::new_unchecked(
+                    -1,
+                    StoreTuple::from_id_values(victim, values),
+                ));
+            }
+            let reference = match next(3) {
+                0 if !this_round.is_empty() => this_round[next(this_round.len() as u64) as usize],
+                1 if !stored.is_empty() => stored[next(stored.len() as u64) as usize],
+                _ => PackedRowId {
+                    commit_idx: external,
+                    counter: next(3) as u32,
+                },
+            };
+            let values = vec![
+                StoreScalarValue::RowId(reference),
+                StoreScalarValue::I32(next(2) as i32),
+                StoreScalarValue::String(["a", "b"][next(2) as usize].to_owned()),
+            ];
+            // Mostly ids of this round's commit; sometimes an id of an older
+            // commit, which sorts before the last stored id.
+            let row_id = if round >= 2 && next(6) == 0 {
+                PackedRowId {
+                    commit_idx: commits[round as usize - 2],
+                    counter: 50_000 + u32::from(round) * 1_000 + i,
+                }
+            } else {
+                PackedRowId {
+                    commit_idx: commit,
+                    counter: i,
+                }
+            };
+            this_round.push(row_id);
+            ops.push(ZRow::new_unchecked(
+                1,
+                StoreTuple::from_id_values(row_id, values),
+            ));
+        }
+
+        batched.stage_updates(ops.clone());
+        batched
+            .apply_staged_ops(&mut rowing_b)
+            .expect("batched apply");
+        for op in ops {
+            let weight = op.zweight();
+            let tuple = op.into_tuple();
+            let row_id = tuple.row_id();
+            if weight == 1 {
+                let values: Vec<StoreScalarValue> = tuple.into_column_values().collect();
+                single
+                    .insert_row(values, row_id, &mut rowing_s)
+                    .expect("row-by-row insert");
+            } else {
+                single.remove_packed(row_id);
+            }
+        }
+        stored.extend(this_round);
+
+        assert_eq!(table_state(&batched), table_state(&single), "round {round}");
+        for row in batched.scan() {
+            let key: Vec<StoreScalarValue> = row.column_values().to_vec();
+            assert_eq!(
+                batched.index_seek(&key).unwrap().collect::<Vec<_>>(),
+                single.index_seek(&key).unwrap().collect::<Vec<_>>(),
+                "round {round}: lookup of {key:?}"
+            );
+        }
+        rowing_b.apply_unions(&dict);
+        rowing_s.apply_unions(&dict);
+        let displaced_b: Vec<_> = rowing_b.displaced().collect();
+        assert_eq!(
+            displaced_b,
+            rowing_s.displaced().collect::<Vec<_>>(),
+            "round {round}"
+        );
+        unions_seen += displaced_b.len();
+        for id in batched.index.get(&[]) {
+            assert_eq!(
+                rowing_b.canonical_id(&id, &dict),
+                rowing_s.canonical_id(&id, &dict),
+                "round {round}: canonical id of {id:?}"
+            );
+        }
+        rowing_b.clear_displaced();
+        rowing_s.clear_displaced();
+    }
+    if cons {
+        assert!(unions_seen > 0, "the batches should contain duplicates");
+    } else {
+        assert_eq!(unions_seen, 0, "plain tables never union");
+    }
+}
+
+/// A batch that breaks the primary key, within itself or against a stored
+/// row, fails without changing the table.
+#[rstest]
+fn batched_adds_with_duplicate_primary_key_leave_table_unchanged(
+    #[values(true, false)] clash_with_stored: bool,
+) {
+    let mut table = Table::new("t", 0, mixed_schema(false, Some(vec![1])));
+    let mut rowing = Rowing::new();
+    let id = |counter| PackedRowId {
+        commit_idx: 0,
+        counter,
+    };
+    let row = |counter, n: i32| {
+        ZRow::new_unchecked(
+            1,
+            StoreTuple::from_id_values(
+                id(counter),
+                vec![
+                    StoreScalarValue::RowId(id(99)),
+                    StoreScalarValue::I32(n),
+                    StoreScalarValue::String("a".into()),
+                ],
+            ),
+        )
+    };
+    table.stage_updates(vec![row(0, 1)]);
+    table.apply_staged_ops(&mut rowing).expect("first row");
+    let before = table_state(&table);
+
+    let clash = if clash_with_stored {
+        row(2, 1)
+    } else {
+        row(3, 5)
+    };
+    table.stage_updates(vec![row(1, 2), row(4, 5), clash]);
+    assert_eq!(
+        table.apply_staged_ops(&mut rowing),
+        Err(ValidationError::DuplicatePrimaryKey)
+    );
+    assert_eq!(table_state(&table), before);
+}
+
+/// Rolling back a snapshot removes every row a batch added, including rows
+/// appended in bulk.
+#[rstest]
+fn batched_adds_roll_back(#[values(true, false)] cons: bool) {
+    let mut table = Table::new("t", 0, mixed_schema(cons, None));
+    let mut rowing = Rowing::new();
+    let row = |commit_idx, counter, n: i32| {
+        let id = PackedRowId {
+            commit_idx,
+            counter,
+        };
+        ZRow::new_unchecked(
+            1,
+            StoreTuple::from_id_values(
+                id,
+                vec![
+                    StoreScalarValue::RowId(id),
+                    StoreScalarValue::I32(n),
+                    StoreScalarValue::String("a".into()),
+                ],
+            ),
+        )
+    };
+    table.stage_updates((0..5).map(|i| row(1, i, i as i32)).collect());
+    table.apply_staged_ops(&mut rowing).expect("first batch");
+    let before = table_state(&table);
+
+    let snapshot = Rollback::snapshot(&mut table);
+    // Ids before and after the last stored id, keys before and after the
+    // last index entry.
+    table.stage_updates(vec![
+        row(0, 7, 0),
+        row(2, 0, 9),
+        row(2, 1, -3),
+        row(1, 9, 2),
+    ]);
+    table.apply_staged_ops(&mut rowing).expect("second batch");
+    assert_eq!(table.row_count(), 9);
+    Rollback::rollback_to(&mut table, snapshot);
+    assert_eq!(table_state(&table), before);
+}

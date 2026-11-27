@@ -18,7 +18,7 @@ use crate::{
         Catalog,
         error::{CommitApplyError, StoreError},
     },
-    table::{StagedRows, Table, TableOid, TableSnapshot, ValidationError},
+    table::{Table, TableOid, TableSnapshot, ValidationError},
 };
 
 #[derive(Debug)]
@@ -113,7 +113,7 @@ impl StoreData {
     pub(super) fn apply_commit_ops(&mut self, ops: Vec<PublicOp>) -> Result<(), StoreError> {
         let op_count = ops.len();
         let affected = self.stage_commit_ops(ops);
-        self.apply_staged_ops(&affected, StagedRows::CommitOps)?;
+        self.apply_staged_ops(&affected)?;
 
         info!(op_count, "applied batch");
         Ok(())
@@ -134,16 +134,12 @@ impl StoreData {
         affected.into_iter().collect()
     }
 
-    pub(super) fn apply_staged_ops(
-        &mut self,
-        tables: &[TableOid],
-        origin: StagedRows,
-    ) -> Result<(), StoreError> {
+    pub(super) fn apply_staged_ops(&mut self, tables: &[TableOid]) -> Result<(), StoreError> {
         for oid in tables {
             self.tables
                 .get_mut(oid)
                 .expect("staged table exists")
-                .apply_staged_ops(&mut self.rowing, origin)?;
+                .apply_staged_ops(&mut self.rowing)?;
         }
         self.rowing.apply_unions(&self.id_packer);
         Ok(())

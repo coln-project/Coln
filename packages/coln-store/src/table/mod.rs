@@ -63,22 +63,6 @@ impl TableMeta {
     }
 }
 
-/// Where a batch of staged rows comes from, which decides the duplicate checks
-/// a cons table needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum StagedRows {
-    /// New rows of the commit being applied. No stored row can refer to that
-    /// commit, so a row whose key does cannot duplicate a stored row; it can
-    /// only duplicate another row of the same commit.
-    CommitOps,
-    /// Rebuilds, derived views, and direct table writes.
-    Other,
-}
-
-/// Keys seen so far in one staged batch that refer to the batch's own commit,
-/// with the smallest row id for each.
-type OwnCommitKeys = HashMap<Vec<StoreScalarValue>, PackedRowId>;
-
 /// Number of leading columns that must be unique, derived from the schema's primary key.
 fn unique_prefix_len(schema: &Schema) -> Option<usize> {
     match &schema.primary_key {
@@ -400,27 +384,194 @@ impl Table {
 
     // Apply the staged updates to the table. Rollback support will record
     // inverse operations separately before these operations are consumed.
-    pub(crate) fn apply_staged_ops(
-        &mut self,
-        rowing: &mut Rowing,
-        origin: StagedRows,
-    ) -> Result<(), ValidationError> {
+    pub(crate) fn apply_staged_ops(&mut self, rowing: &mut Rowing) -> Result<(), ValidationError> {
         let ops = std::mem::take(&mut self.pending_updates);
-        self.apply_ops(ops, rowing, origin)
+        self.apply_ops(ops, rowing)
     }
 
+    /// Applies ops in order. Each run of consecutive additions is applied as
+    /// one batch ([`Self::apply_adds`]); removals are applied one by one.
     fn apply_ops(
         &mut self,
         ops: impl IntoIterator<Item = ZRow<StoreTuple>>,
         rowing: &mut Rowing,
-        origin: StagedRows,
     ) -> Result<(), ValidationError> {
-        let mut own_commit_keys = (origin == StagedRows::CommitOps).then(OwnCommitKeys::new);
+        let mut adds = Vec::new();
         for op in ops {
-            let undo_op = self.apply_op(op, rowing, own_commit_keys.as_mut())?;
+            if op.zweight() == 1 {
+                adds.push(op.into_tuple());
+                continue;
+            }
+            self.apply_adds(std::mem::take(&mut adds), rowing)?;
+            let undo_op = self.apply_op(op, rowing)?;
             if let Some(undo_log) = &mut self.undo_log {
                 undo_log.push(undo_op);
             }
+        }
+        self.apply_adds(adds, rowing)
+    }
+
+    /// Inserts a batch of rows, with the same result as inserting them one by
+    /// one in order through [`Self::insert_row`]: the same primary key errors,
+    /// the same structural unions, and the same stored rows.
+    ///
+    /// Everything is checked before anything is written, so an error leaves
+    /// the table untouched. Then the batch is sorted by index key: each run of
+    /// equal keys needs at most one index search, which yields both an equal
+    /// stored row (for the structural union) and the insert position. Keys
+    /// that sort after the last index entry need no search and are appended
+    /// in one splice per column, as are rows whose ids follow the last stored
+    /// row id.
+    fn apply_adds(
+        &mut self,
+        rows: Vec<StoreTuple>,
+        rowing: &mut Rowing,
+    ) -> Result<(), ValidationError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let rows: Vec<(PackedRowId, Vec<StoreScalarValue>)> = rows
+            .into_iter()
+            .map(|tuple| {
+                let row_id = tuple.row_id();
+                (row_id, tuple.into_column_values().collect())
+            })
+            .collect();
+
+        // Primary key: against stored rows and earlier rows of the batch.
+        if let Some(unique_cols) = self.pk {
+            let mut seen = HashSet::new();
+            for (_, values) in &rows {
+                let prefix = &values[..unique_cols];
+                if self.index.contains_key(prefix) || !seen.insert(prefix.to_vec()) {
+                    return Err(ValidationError::DuplicatePrimaryKey);
+                }
+            }
+        }
+
+        // Batch rows in index order: (key cells, row id).
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by(|&a, &b| {
+            let (id_a, key_a) = &rows[a];
+            let (id_b, key_b) = &rows[b];
+            key_a.cmp(key_b).then(id_a.cmp(id_b))
+        });
+
+        let last_entry = self.index.last();
+        // Only a key strictly after the last key can have no equal stored row.
+        let key_after_last = |key: &[StoreScalarValue]| match &last_entry {
+            None => true,
+            Some((last_key, _)) => key > last_key.as_slice(),
+        };
+        let after_last = |key: &[StoreScalarValue], id: PackedRowId| match &last_entry {
+            None => true,
+            Some((last_key, last_id)) => (key, id) > (last_key.as_slice(), *last_id),
+        };
+
+        let mut unions: Vec<(usize, PackedRowId)> = Vec::new(); // (row index, old id)
+        let mut placed: Vec<(usize, usize)> = Vec::new(); // (row index, index position)
+        let mut appended: Vec<usize> = Vec::new();
+        let mut group_start = 0;
+        while group_start < order.len() {
+            let key = &rows[order[group_start]].1;
+            let mut group_end = group_start + 1;
+            while group_end < order.len() && rows[order[group_end]].1 == *key {
+                group_end += 1;
+            }
+            let group = &order[group_start..group_end];
+
+            // A key after the last stored key has no equal stored row and
+            // belongs after every entry, so it needs no search.
+            let key_range = (!key_after_last(key)).then(|| self.index.key_range(key));
+            let stored = key_range
+                .as_ref()
+                .and_then(|range| self.index.first_in(range));
+            for &row in group {
+                let (row_id, values) = &rows[row];
+                match &key_range {
+                    Some(range) if !after_last(values, *row_id) => {
+                        placed.push((row, self.index.position_in(range.clone(), *row_id)));
+                    }
+                    _ => appended.push(row),
+                }
+            }
+
+            // Each row is unioned with the smallest equal id stored or added
+            // before it, as the row-by-row path's index lookup would find.
+            if self.cons {
+                let mut by_arrival = group.to_vec();
+                by_arrival.sort_unstable();
+                let mut smallest = stored;
+                for row in by_arrival {
+                    let row_id = rows[row].0;
+                    if let Some(old) = smallest {
+                        unions.push((row, old));
+                    }
+                    smallest = Some(smallest.map_or(row_id, |old| old.min(row_id)));
+                }
+            }
+            group_start = group_end;
+        }
+
+        // Row ids: new, and those after the last stored id can be appended.
+        let last_row_id = self.row_ids.last();
+        let mut by_id: Vec<usize> = (0..rows.len()).collect();
+        by_id.sort_by_key(|&row| rows[row].0);
+        for pair in by_id.windows(2) {
+            assert_ne!(
+                rows[pair[0]].0, rows[pair[1]].0,
+                "should never insert a rowid that already exists"
+            );
+        }
+        let split =
+            by_id.partition_point(|&row| last_row_id.is_some_and(|last| rows[row].0 <= last));
+        for &row in &by_id[..split] {
+            if self.row_ids.position(rows[row].0).is_ok() {
+                panic!("should never insert a rowid that already exists");
+            }
+        }
+
+        // Writes. Index: append, then insert the rest at positions computed
+        // against the index before this batch, from the last position down so
+        // no insertion shifts a position still to be used.
+        unions.sort_unstable_by_key(|&(row, _)| row);
+        for (row, old) in unions {
+            rowing.stage_union(self.oid, old, rows[row].0);
+        }
+        self.index.append(
+            appended
+                .iter()
+                .map(|&row| (rows[row].1.clone(), rows[row].0))
+                .collect(),
+        );
+        for &(row, position) in placed.iter().rev() {
+            self.index
+                .insert_at(position, rows[row].1.clone(), rows[row].0);
+        }
+
+        // Row storage, ordered by row id.
+        let (inner, tail) = by_id.split_at(split);
+        for &row in inner {
+            let (row_id, values) = &rows[row];
+            let pos = match self.row_ids.position(*row_id) {
+                Ok(pos) | Err(pos) => pos,
+            };
+            self.row_ids.insert(pos, *row_id);
+            for (column, value) in self.cols.iter_mut().zip(values) {
+                column.insert(pos, value.clone());
+            }
+        }
+        let tail_ids: Vec<PackedRowId> = tail.iter().map(|&row| rows[row].0).collect();
+        self.row_ids.extend(&tail_ids);
+        for (i, column) in self.cols.iter_mut().enumerate() {
+            column.extend(tail.iter().map(|&row| rows[row].1[i].clone()));
+        }
+
+        if let Some(undo_log) = &mut self.undo_log {
+            undo_log.extend(
+                rows.iter()
+                    .map(|(row_id, _)| UndoOp::UndoAdd { row_id: *row_id }),
+            );
         }
         Ok(())
     }
@@ -429,13 +580,12 @@ impl Table {
         &mut self,
         op: ZRow<StoreTuple>,
         rowing: &mut Rowing,
-        own_commit_keys: Option<&mut OwnCommitKeys>,
     ) -> Result<UndoOp, ValidationError> {
         match op.zweight() {
             1 => {
                 let values = op.into_tuple();
                 let row_id = values.row_id();
-                self.insert_row_in(values.into_column_values(), row_id, rowing, own_commit_keys)?;
+                self.insert_row(values.into_column_values(), row_id, rowing)?;
                 Ok(UndoOp::UndoAdd { row_id })
             }
             -1 => {
@@ -612,23 +762,6 @@ impl Table {
         row_id: PackedRowId,
         rowing: &mut Rowing,
     ) -> Result<(), ValidationError> {
-        self.insert_row_in(values, row_id, rowing, None)
-    }
-
-    /// [`Self::insert_row`] as part of a staged batch. With `own_commit_keys`
-    /// (rows of the commit being applied), a cons row whose key refers to its
-    /// own commit is deduplicated against the batch's earlier such rows
-    /// instead of through an index search: no stored row can equal it.
-    fn insert_row_in(
-        &mut self,
-        values: impl IntoIterator<
-            Item = StoreScalarValue,
-            IntoIter = std::vec::IntoIter<StoreScalarValue>,
-        >,
-        row_id: PackedRowId,
-        rowing: &mut Rowing,
-        own_commit_keys: Option<&mut OwnCommitKeys>,
-    ) -> Result<(), ValidationError> {
         let values = values.into_iter();
         // Checked before anything is recorded, so a rejected row leaves behind
         // neither an index entry nor a staged union.
@@ -640,32 +773,13 @@ impl Table {
 
         // A structurally identical row is stored anyway: rowing unions the two
         // ids and a later rebuild pass collapses them.
-        if self.cons {
-            let refers_to_own_commit = values.as_slice().iter().any(|cell| {
-                matches!(cell, StoreScalarValue::RowId(id) if id.commit_idx == row_id.commit_idx)
-            });
-            let old = match own_commit_keys {
-                Some(keys) if refers_to_own_commit => {
-                    match keys.entry(values.as_slice().to_vec()) {
-                        std::collections::hash_map::Entry::Occupied(mut seen) => {
-                            let old = *seen.get();
-                            *seen.get_mut() = old.min(row_id);
-                            Some(old)
-                        }
-                        std::collections::hash_map::Entry::Vacant(slot) => {
-                            slot.insert(row_id);
-                            None
-                        }
-                    }
-                }
-                _ => self
-                    .index_seek(values.as_slice())
-                    .expect("valid structural index and key structure")
-                    .next(),
-            };
-            if let Some(old) = old {
-                rowing.stage_union(self.oid, old, row_id);
-            }
+        if self.cons
+            && let Some(old) = self
+                .index_seek(values.as_slice())
+                .expect("valid structural index and key structure")
+                .next()
+        {
+            rowing.stage_union(self.oid, old, row_id);
         }
 
         // Checks for existing row ids

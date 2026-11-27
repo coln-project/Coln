@@ -19,7 +19,7 @@ use crate::store::data::{CheckedOpCommit, DataSnapshot};
 use crate::store::error::StoreError;
 use crate::store::txn::ReadTxnable;
 use crate::store::{Catalog, ReadView, StoreData};
-use crate::table::{StagedRows, ValidationError};
+use crate::table::ValidationError;
 
 pub trait PrepareState {}
 
@@ -223,7 +223,7 @@ impl CommitBatch<Prepared> {
 
             table.stage_updates(td.into_parts().1);
 
-            table.apply_staged_ops(&mut data.rowing, StagedRows::Other)?;
+            table.apply_staged_ops(&mut data.rowing)?;
             // no need to rebuild here as derived data only goes to view table, which is read only for the user
         }
         Ok(())

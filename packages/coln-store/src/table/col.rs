@@ -53,6 +53,19 @@ impl IdColumn {
         self.counters.remove(row);
     }
 
+    /// Appends `ids` after the last row in one splice per column.
+    pub(super) fn extend(&mut self, ids: &[PackedRowId]) {
+        let len = self.len();
+        self.commit_idxs
+            .splice(len, 0, ids.iter().map(|id| id.commit_idx));
+        self.counters
+            .splice(len, 0, ids.iter().map(|id| id.counter));
+    }
+
+    pub(super) fn last(&self) -> Option<PackedRowId> {
+        self.len().checked_sub(1).and_then(|row| self.get(row))
+    }
+
     /// Sorted position of `id`: `Ok(row)` when present, `Err(row)` with the
     /// insertion point otherwise. Requires ids sorted by
     /// `(commit_idx, counter)`.
@@ -134,6 +147,95 @@ impl Column {
             (Column::Str(cells), StoreScalarValue::String(value)) => cells.insert(row, value),
             (_column, value) => {
                 panic!("cell type mismatch: column does not store {}", value.ty(),)
+            }
+        }
+    }
+
+    /// Appends schema-validated cells after the last row in one splice.
+    ///
+    /// Panics on a type mismatch, like [`Column::insert`].
+    pub(super) fn extend(&mut self, values: impl IntoIterator<Item = StoreScalarValue>) {
+        fn cell<T>(value: StoreScalarValue, take: impl Fn(StoreScalarValue) -> Option<T>) -> T {
+            let ty = value.ty();
+            take(value).unwrap_or_else(|| panic!("cell type mismatch: column does not store {ty}"))
+        }
+        let values = values.into_iter();
+        match self {
+            Column::Id(cells) => {
+                let ids: Vec<PackedRowId> = values
+                    .map(|v| {
+                        cell(v, |v| match v {
+                            StoreScalarValue::RowId(id) => Some(id),
+                            _ => None,
+                        })
+                    })
+                    .collect();
+                cells.extend(&ids);
+            }
+            Column::U64(cells) => {
+                let len = cells.len();
+                cells.splice(
+                    len,
+                    0,
+                    values.map(|v| {
+                        cell(v, |v| match v {
+                            StoreScalarValue::U64(x) => Some(x),
+                            _ => None,
+                        })
+                    }),
+                );
+            }
+            Column::I64(cells) => {
+                let len = cells.len();
+                cells.splice(
+                    len,
+                    0,
+                    values.map(|v| {
+                        cell(v, |v| match v {
+                            StoreScalarValue::I64(x) => Some(x),
+                            _ => None,
+                        })
+                    }),
+                );
+            }
+            Column::I32(cells) => {
+                let len = cells.len();
+                cells.splice(
+                    len,
+                    0,
+                    values.map(|v| {
+                        cell(v, |v| match v {
+                            StoreScalarValue::I32(x) => Some(i64::from(x)),
+                            _ => None,
+                        })
+                    }),
+                );
+            }
+            Column::U32(cells) => {
+                let len = cells.len();
+                cells.splice(
+                    len,
+                    0,
+                    values.map(|v| {
+                        cell(v, |v| match v {
+                            StoreScalarValue::U32(x) => Some(x),
+                            _ => None,
+                        })
+                    }),
+                );
+            }
+            Column::Str(cells) => {
+                let len = cells.len();
+                cells.splice(
+                    len,
+                    0,
+                    values.map(|v| {
+                        cell(v, |v| match v {
+                            StoreScalarValue::String(x) => Some(x),
+                            _ => None,
+                        })
+                    }),
+                );
             }
         }
     }

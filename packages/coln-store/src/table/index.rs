@@ -74,6 +74,67 @@ impl TableIndex {
         self.values.insert(position, value);
     }
 
+    /// The last entry in index order: `(key cells, row id)`.
+    pub(super) fn last(&self) -> Option<(Vec<StoreScalarValue>, PackedRowId)> {
+        let row = self.values.len().checked_sub(1)?;
+        let key = self
+            .keys
+            .iter()
+            .map(|column| {
+                column
+                    .get_packed(row)
+                    .expect("key columns have one cell per entry")
+            })
+            .collect();
+        Some((key, self.values.at(row)))
+    }
+
+    /// The range of entries whose key equals `key`; empty at the insertion
+    /// point when there is none.
+    pub(super) fn key_range(&self, key: &[StoreScalarValue]) -> Range<usize> {
+        self.scope_key(key)
+    }
+
+    /// The first row id in `range`, i.e. the smallest id among equal keys.
+    pub(super) fn first_in(&self, range: &Range<usize>) -> Option<PackedRowId> {
+        (!range.is_empty()).then(|| self.values.at(range.start))
+    }
+
+    /// Where `(key, value)` belongs, given `key_range` for its key.
+    pub(super) fn position_in(&self, key_range: Range<usize>, value: PackedRowId) -> usize {
+        self.values.scope_to_value(value, key_range).end
+    }
+
+    /// Inserts an entry at a position from [`Self::position_in`].
+    pub(super) fn insert_at(
+        &mut self,
+        position: usize,
+        key: Vec<StoreScalarValue>,
+        value: PackedRowId,
+    ) {
+        for (column, cell) in self.keys.iter_mut().zip(key) {
+            column.insert(position, cell);
+        }
+        self.values.insert(position, value);
+    }
+
+    /// Appends entries that sort after every existing entry, already in index
+    /// order, in one splice per column.
+    pub(super) fn append(&mut self, entries: Vec<(Vec<StoreScalarValue>, PackedRowId)>) {
+        let ids: Vec<PackedRowId> = entries.iter().map(|(_, id)| *id).collect();
+        let mut columns: Vec<Vec<StoreScalarValue>> =
+            vec![Vec::with_capacity(entries.len()); self.keys.len()];
+        for (key, _) in entries {
+            for (column, cell) in columns.iter_mut().zip(key) {
+                column.push(cell);
+            }
+        }
+        for (column, cells) in self.keys.iter_mut().zip(columns) {
+            column.extend(cells);
+        }
+        self.values.extend(&ids);
+    }
+
     pub(super) fn remove(&mut self, key: &[StoreScalarValue], value: PackedRowId) {
         if key.len() != self.key_cols.len() {
             panic!("removing key length must be the same as the index length");

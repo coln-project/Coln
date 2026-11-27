@@ -4,7 +4,7 @@
 
 use crate::store::StoreData;
 use crate::store::error::StoreError;
-use crate::table::{StagedRows, TableOid};
+use crate::table::TableOid;
 
 impl StoreData {
     /// Rebuild until a pass displaces no further ids, so a commit that merged
@@ -19,7 +19,7 @@ impl StoreData {
 
     fn rebuild_one(&mut self) -> Result<(), StoreError> {
         let affected = self.rebuild_tables();
-        self.apply_staged_ops(&affected, StagedRows::Other)
+        self.apply_staged_ops(&affected)
     }
 
     fn rebuild_tables(&mut self) -> Vec<TableOid> {
