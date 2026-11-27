@@ -2,17 +2,20 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use std::borrow::Cow;
+use std::cell::Cell;
 use std::path::PathBuf;
 
 use anyhow::Result;
 use rustyline::completion::{Completer, FilenameCompleter, Pair};
 use rustyline::error::ReadlineError;
-use rustyline::highlight::Highlighter;
+use rustyline::highlight::{CmdKind, Highlighter};
 use rustyline::hint::Hinter;
 use rustyline::validate::Validator;
 use rustyline::{Context, Helper};
 
 use crate::repl::ShellMode;
+use crate::repl::highlight::{self, Palette};
 
 const COMMANDS: &[&str] = &[
     ".help", ".exit", ".quit", ".load", ".open", ".save", ".tables", ".schema", ".dump", "add",
@@ -32,12 +35,17 @@ pub(super) fn history_path() -> PathBuf {
 
 pub(super) struct CommandHelper {
     filename_completer: FilenameCompleter,
+    /// Mode used to pick the highlighting rules; kept in sync by the REPL loop.
+    pub(super) mode: Cell<ShellMode>,
+    palette: Palette,
 }
 
 impl CommandHelper {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(palette: Palette) -> Self {
         Self {
             filename_completer: FilenameCompleter::new(),
+            mode: Cell::new(ShellMode::default()),
+            palette,
         }
     }
 }
@@ -47,7 +55,29 @@ impl Hinter for CommandHelper {
     type Hint = String;
 }
 
-impl Highlighter for CommandHelper {}
+impl Highlighter for CommandHelper {
+    fn highlight<'l>(&self, line: &'l str, _pos: usize) -> Cow<'l, str> {
+        Cow::Owned(highlight::highlight(self.palette, self.mode.get(), line))
+    }
+
+    fn highlight_prompt<'b, 's: 'b, 'p: 'b>(
+        &'s self,
+        prompt: &'p str,
+        default: bool,
+    ) -> Cow<'b, str> {
+        // `default` is false for rustyline's own prompts, such as reverse search.
+        if default {
+            Cow::Owned(highlight::prompt(self.palette, prompt))
+        } else {
+            Cow::Borrowed(prompt)
+        }
+    }
+
+    fn highlight_char(&self, _line: &str, _pos: usize, kind: CmdKind) -> bool {
+        // Colours depend only on the text, not the cursor position.
+        kind != CmdKind::MoveCursor
+    }
+}
 
 impl Validator for CommandHelper {}
 
@@ -193,7 +223,7 @@ mod tests {
 
     #[test]
     fn path_completion_lists_matching_files() {
-        let helper = CommandHelper::new();
+        let helper = CommandHelper::new(Palette::Dark);
         let history = rustyline::history::DefaultHistory::new();
         let ctx = Context::new(&history);
         let line = ".load tests/data/people.c";

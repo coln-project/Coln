@@ -28,6 +28,7 @@ hexane = "1.0.0-alpha.5"
 leb128 = "0.2.6"
 petgraph = "0.8.3"
 rustyline = { version = "18.0.0", optional = true }
+terminal-colorsaurus = { version = "1.0.3", optional = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 shlex = "2.0.1"
@@ -68,7 +69,7 @@ tokio = { version = "1.52.3", features = [
 
 [features]
 default = ["native"]
-native = ["dep:rustyline", "dep:tracing-subscriber", "dep:clap"]
+native = ["dep:rustyline", "dep:tracing-subscriber", "dep:clap", "dep:terminal-colorsaurus"]
 wasm = []
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
