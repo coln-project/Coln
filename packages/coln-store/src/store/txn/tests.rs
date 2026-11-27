@@ -377,6 +377,89 @@ fn constructor_add_reuses_pending_id_when_references_are_aliases(
     assert_eq!(read.scan_table(&term).expect("T").len(), 1);
 }
 
+/// Rows whose key refers to their own commit skip the index search for stored
+/// duplicates, so equal rows within one incoming commit must still collapse,
+/// and a later commit repeating such a row must still find the stored one.
+#[rstest]
+fn incoming_rows_referring_to_their_own_commit_are_deduplicated(
+    #[from(single_memoized_int_store)] mut store: Store,
+) {
+    use crate::commit::{Commit, author::Author, wire::CommitData};
+    use crate::op::PendingOp;
+
+    let term = Path::from("T");
+    let refs = Path::from("Refs");
+    let mut schema =
+        crate::test_utils::id_schema(vec!["term"], None, ColType::RowId { path: term.clone() });
+    schema.entity_variant = EntityVariant::View {
+        materialization: crate::ir::Materialization::Memoized,
+    };
+    store
+        .create_table(refs.clone(), schema)
+        .expect("create Refs");
+    let incoming = |store: &Store, ops: Vec<PendingOp>| {
+        let read = store.begin_read();
+        Commit::from_commit_data(
+            CommitData::new(read.heads(), Author::default(), 0, None, ops),
+            |oid| read.read().catalog.table_meta(oid),
+        )
+        .expect("build incoming commit")
+    };
+    let (term_oid, refs_oid) = {
+        let read = store.begin_read();
+        (
+            read.table_at(&term).expect("T").oid(),
+            read.table_at(&refs).expect("Refs").oid(),
+        )
+    };
+    let pending = |n| TxRowId::Pending(PendingRowId(n));
+
+    // Refs(#0) appears twice, both referring to this commit's own T(7).
+    let first = incoming(
+        &store,
+        vec![
+            PendingOp::add(PendingRowId(0), term_oid, vec![7i32].into()),
+            PendingOp::add(PendingRowId(1), refs_oid, vec![pending(0)].into()),
+            PendingOp::add(PendingRowId(2), refs_oid, vec![pending(0)].into()),
+            PendingOp::add(PendingRowId(3), term_oid, vec![8i32].into()),
+            PendingOp::add(PendingRowId(4), refs_oid, vec![pending(3)].into()),
+        ],
+    );
+    let h1 = first.hash();
+    store
+        .apply_commits_plain([first])
+        .expect("apply first commit");
+    {
+        let read = store.begin_read();
+        assert_eq!(read.scan_table(&refs).expect("Refs").len(), 2);
+        assert_eq!(read.scan_table(&term).expect("T").len(), 2);
+        assert_eq!(
+            read.promote_one(pending(2), h1),
+            read.promote_one(pending(1), h1),
+            "the duplicate Refs row resolves to the first one"
+        );
+    }
+
+    // A later commit repeats Refs(T(7)); its key refers to the earlier commit,
+    // so the stored row must be found through the index.
+    let t7 = TxRowId::Existing(PendingRowId(0).resolve(h1));
+    let second = incoming(
+        &store,
+        vec![PendingOp::add(PendingRowId(0), refs_oid, vec![t7].into())],
+    );
+    let h2 = second.hash();
+    store
+        .apply_commits_plain([second])
+        .expect("apply second commit");
+    let read = store.begin_read();
+    assert_eq!(read.scan_table(&refs).expect("Refs").len(), 2);
+    assert_eq!(
+        read.promote_one(pending(0), h2),
+        read.promote_one(pending(1), h1),
+        "the repeated row resolves to the stored one"
+    );
+}
+
 #[rstest]
 fn constructor_add_reuses_pending_id_for_the_same_table_and_values(
     #[from(single_memoized_int_store)] mut store: Store,

@@ -12,7 +12,7 @@ use crate::pack::IdPacker;
 use crate::rowing::Rowing;
 
 use crate::table::index::IndexMeta;
-use crate::table::{Table, TableMeta, TableOid, ValidationError};
+use crate::table::{StagedRows, Table, TableMeta, TableOid, ValidationError};
 
 /// A [`Table`] together with the store-wide hash dictionary and canonicaliser,
 /// for read-only access. This is what [`Store`](crate::store::Store) accessors hand out, so
@@ -134,7 +134,7 @@ impl<'a> TableMut<'a> {
     }
 
     pub fn apply_staged(&mut self) -> Result<(), ValidationError> {
-        self.inner.apply_staged_ops(self.rowing)
+        self.inner.apply_staged_ops(self.rowing, StagedRows::Other)
     }
 
     pub fn insert_row(

@@ -63,6 +63,22 @@ impl TableMeta {
     }
 }
 
+/// Where a batch of staged rows comes from, which decides the duplicate checks
+/// a cons table needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StagedRows {
+    /// New rows of the commit being applied. No stored row can refer to that
+    /// commit, so a row whose key does cannot duplicate a stored row; it can
+    /// only duplicate another row of the same commit.
+    CommitOps,
+    /// Rebuilds, derived views, and direct table writes.
+    Other,
+}
+
+/// Keys seen so far in one staged batch that refer to the batch's own commit,
+/// with the smallest row id for each.
+type OwnCommitKeys = HashMap<Vec<StoreScalarValue>, PackedRowId>;
+
 /// Number of leading columns that must be unique, derived from the schema's primary key.
 fn unique_prefix_len(schema: &Schema) -> Option<usize> {
     match &schema.primary_key {
@@ -384,18 +400,24 @@ impl Table {
 
     // Apply the staged updates to the table. Rollback support will record
     // inverse operations separately before these operations are consumed.
-    pub(crate) fn apply_staged_ops(&mut self, rowing: &mut Rowing) -> Result<(), ValidationError> {
+    pub(crate) fn apply_staged_ops(
+        &mut self,
+        rowing: &mut Rowing,
+        origin: StagedRows,
+    ) -> Result<(), ValidationError> {
         let ops = std::mem::take(&mut self.pending_updates);
-        self.apply_ops(ops, rowing)
+        self.apply_ops(ops, rowing, origin)
     }
 
     fn apply_ops(
         &mut self,
         ops: impl IntoIterator<Item = ZRow<StoreTuple>>,
         rowing: &mut Rowing,
+        origin: StagedRows,
     ) -> Result<(), ValidationError> {
+        let mut own_commit_keys = (origin == StagedRows::CommitOps).then(OwnCommitKeys::new);
         for op in ops {
-            let undo_op = self.apply_op(op, rowing)?;
+            let undo_op = self.apply_op(op, rowing, own_commit_keys.as_mut())?;
             if let Some(undo_log) = &mut self.undo_log {
                 undo_log.push(undo_op);
             }
@@ -407,12 +429,13 @@ impl Table {
         &mut self,
         op: ZRow<StoreTuple>,
         rowing: &mut Rowing,
+        own_commit_keys: Option<&mut OwnCommitKeys>,
     ) -> Result<UndoOp, ValidationError> {
         match op.zweight() {
             1 => {
                 let values = op.into_tuple();
                 let row_id = values.row_id();
-                self.insert_row(values.into_column_values(), row_id, rowing)?;
+                self.insert_row_in(values.into_column_values(), row_id, rowing, own_commit_keys)?;
                 Ok(UndoOp::UndoAdd { row_id })
             }
             -1 => {
@@ -589,6 +612,23 @@ impl Table {
         row_id: PackedRowId,
         rowing: &mut Rowing,
     ) -> Result<(), ValidationError> {
+        self.insert_row_in(values, row_id, rowing, None)
+    }
+
+    /// [`Self::insert_row`] as part of a staged batch. With `own_commit_keys`
+    /// (rows of the commit being applied), a cons row whose key refers to its
+    /// own commit is deduplicated against the batch's earlier such rows
+    /// instead of through an index search: no stored row can equal it.
+    fn insert_row_in(
+        &mut self,
+        values: impl IntoIterator<
+            Item = StoreScalarValue,
+            IntoIter = std::vec::IntoIter<StoreScalarValue>,
+        >,
+        row_id: PackedRowId,
+        rowing: &mut Rowing,
+        own_commit_keys: Option<&mut OwnCommitKeys>,
+    ) -> Result<(), ValidationError> {
         let values = values.into_iter();
         // Checked before anything is recorded, so a rejected row leaves behind
         // neither an index entry nor a staged union.
@@ -600,13 +640,32 @@ impl Table {
 
         // A structurally identical row is stored anyway: rowing unions the two
         // ids and a later rebuild pass collapses them.
-        if self.cons
-            && let Some(old) = self
-                .index_seek(values.as_slice())
-                .expect("valid structural index and key structure")
-                .next()
-        {
-            rowing.stage_union(self.oid, old, row_id);
+        if self.cons {
+            let refers_to_own_commit = values.as_slice().iter().any(|cell| {
+                matches!(cell, StoreScalarValue::RowId(id) if id.commit_idx == row_id.commit_idx)
+            });
+            let old = match own_commit_keys {
+                Some(keys) if refers_to_own_commit => {
+                    match keys.entry(values.as_slice().to_vec()) {
+                        std::collections::hash_map::Entry::Occupied(mut seen) => {
+                            let old = *seen.get();
+                            *seen.get_mut() = old.min(row_id);
+                            Some(old)
+                        }
+                        std::collections::hash_map::Entry::Vacant(slot) => {
+                            slot.insert(row_id);
+                            None
+                        }
+                    }
+                }
+                _ => self
+                    .index_seek(values.as_slice())
+                    .expect("valid structural index and key structure")
+                    .next(),
+            };
+            if let Some(old) = old {
+                rowing.stage_union(self.oid, old, row_id);
+            }
         }
 
         // Checks for existing row ids
