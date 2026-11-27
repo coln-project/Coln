@@ -57,6 +57,7 @@ fn help_text(mode: ShellMode) -> String {
             "  create table <table> (<column> <type>, ...);",
             "  copy <table> from '<file.csv>' with (format csv, header true);",
             "  copy <table> from '<file.tsv>' with (format csv, header true, delimiter E'\\t');",
+            "  select * from <table> [limit <n>];",
             "",
             "Examples:",
             "  .help",
@@ -65,6 +66,7 @@ fn help_text(mode: ShellMode) -> String {
             "  create table Person (name text, age integer);",
             "  copy Person from 'tests/data/people.csv' with (format csv, header true);",
             "  copy Decl from 'decl.csv' with (format csv, header true, delimiter E'\\t');",
+            "  select * from Person limit 10;",
         ]),
     }
 
@@ -533,6 +535,7 @@ mod tests {
         assert!(help.contains(".load <ir-json-path> [<coln-path> [<realm>]]"));
         assert!(help.contains("create table <table>"));
         assert!(help.contains("copy <table> from '<file.csv>' with (format csv, header true);"));
+        assert!(help.contains("select * from <table> [limit <n>];"));
         assert!(!help.contains("add <table> values"));
         assert!(!help.contains("begin transact;"));
     }

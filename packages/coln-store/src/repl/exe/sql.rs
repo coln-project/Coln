@@ -5,7 +5,9 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow, bail};
+use coln_flir_rs::engine::packed::{StoreScalarValue, WithRowId};
 
+use crate::IdLookup;
 use crate::ir::{ColumnEntry, EntityVariant, Path, Schema};
 use crate::repl::Session;
 use crate::repl::exe::{LoadedState, SchemaSummary, add_rows};
@@ -32,7 +34,81 @@ pub(super) fn execute_sql(session: &mut Session, command: Command) -> Result<Str
             path,
             delimiter,
         } => copy_from_csv(session, &table_name, &path, delimiter),
+        Command::Select { table_name, limit } => select_all(session, &table_name, limit),
     }
+}
+
+/// Render up to `limit` rows of a table as an aligned text table, with the
+/// row id as the first column.
+fn select_all(session: &Session, table_name: &str, limit: Option<usize>) -> Result<String> {
+    let loaded = session
+        .loaded
+        .as_ref()
+        .ok_or_else(|| anyhow!("no schema loaded"))?;
+    let read = loaded.store.begin_read();
+    let table = read
+        .table_at(&Path::from(table_name))
+        .ok_or_else(|| anyhow!("unknown table: {table_name}"))?;
+    let ids = read.id_lookup();
+    let unpack = |id| {
+        ids.unpacked(&id)
+            .map(|id| id.to_string())
+            .ok_or_else(|| anyhow!("row id {id:?} is not in the id dictionary"))
+    };
+
+    let header: Vec<String> = std::iter::once("row_id".to_string())
+        .chain(table.schema().columns.iter().map(|c| c.path.to_string()))
+        .collect();
+    let mut rows = Vec::new();
+    for tuple in table.scan().take(limit.unwrap_or(usize::MAX)) {
+        let mut row = vec![unpack(tuple.row_id())?];
+        for value in tuple.column_values() {
+            row.push(match value {
+                StoreScalarValue::RowId(id) => unpack(*id)?,
+                StoreScalarValue::I32(v) => v.to_string(),
+                StoreScalarValue::I64(v) => v.to_string(),
+                StoreScalarValue::U32(v) => v.to_string(),
+                StoreScalarValue::U64(v) => v.to_string(),
+                StoreScalarValue::String(v) => v.clone(),
+            });
+        }
+        rows.push(row);
+    }
+
+    Ok(render_text_table(&header, &rows))
+}
+
+/// psql-style aligned table followed by a `(n rows)` footer.
+fn render_text_table(header: &[String], rows: &[Vec<String>]) -> String {
+    let mut widths: Vec<usize> = header.iter().map(|h| h.chars().count()).collect();
+    for row in rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let line = |cells: &[String]| {
+        cells
+            .iter()
+            .zip(&widths)
+            .map(|(cell, &width)| format!(" {cell:<width$} "))
+            .collect::<Vec<_>>()
+            .join("|")
+            .trim_end()
+            .to_string()
+    };
+
+    let mut out = vec![line(header)];
+    out.push(
+        widths
+            .iter()
+            .map(|&width| "-".repeat(width + 2))
+            .collect::<Vec<_>>()
+            .join("+"),
+    );
+    out.extend(rows.iter().map(|row| line(row)));
+    let n = rows.len();
+    out.push(format!("({n} row{})", if n == 1 { "" } else { "s" }));
+    out.join("\n")
 }
 
 const COPY_CHUNK_ROWS: usize = 500_000;
@@ -317,6 +393,31 @@ mod tests {
             err.to_string(),
             "csv tests/data/people_dup.csv has duplicate column: name"
         );
+    }
+
+    #[test]
+    fn select_renders_rows_up_to_limit() {
+        let mut session = sql_session_with_person();
+        copy_from_csv(&mut session, "Person", "tests/data/people.csv", b',').expect("copy");
+
+        let all = select_all(&session, "Person", None).expect("select all");
+        let lines: Vec<&str> = all.lines().collect();
+        assert_eq!(lines[0], " row_id         | name  | age");
+        assert_eq!(lines[1], "----------------+-------+-----");
+        assert!(lines[2].ends_with(" | alice | 30"), "{all}");
+        assert!(lines[3].ends_with(" | bob   | 41"), "{all}");
+        assert_eq!(lines[4], "(2 rows)");
+
+        let one = select_all(&session, "Person", Some(1)).expect("select limit 1");
+        assert_eq!(one.lines().count(), 4);
+        assert!(one.ends_with("(1 row)"));
+    }
+
+    #[test]
+    fn select_rejects_unknown_table() {
+        let session = sql_session_with_person();
+        let err = select_all(&session, "Missing", None).unwrap_err();
+        assert_eq!(err.to_string(), "unknown table: Missing");
     }
 
     #[test]

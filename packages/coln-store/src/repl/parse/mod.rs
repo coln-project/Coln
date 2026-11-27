@@ -319,6 +319,54 @@ mod tests {
     }
 
     #[test]
+    fn parses_sql_select_star() {
+        assert_eq!(
+            parse_command(ShellMode::Sql, "select * from Person;").unwrap(),
+            Command::Sql(SqlCommand::Select {
+                table_name: "Person".to_string(),
+                limit: None,
+            })
+        );
+    }
+
+    #[test]
+    fn parses_sql_select_star_with_limit() {
+        assert_eq!(
+            parse_command(ShellMode::Sql, "SELECT * FROM Person LIMIT 10;").unwrap(),
+            Command::Sql(SqlCommand::Select {
+                table_name: "Person".to_string(),
+                limit: Some(10),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_unsupported_sql_selects() {
+        for input in [
+            "select name from Person;",
+            "select * from Person where age > 3;",
+            "select * from Person order by age;",
+            "select * from Person limit 1 offset 1;",
+            "select * from Person, Other;",
+            "select * from Person p;",
+            "select distinct * from Person;",
+        ] {
+            let err = parse_command(ShellMode::Sql, input).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "only `SELECT * FROM <table> [LIMIT n]` is supported",
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_sql_select_with_non_integer_limit() {
+        let err = parse_command(ShellMode::Sql, "select * from Person limit 'a';").unwrap_err();
+        assert_eq!(err.to_string(), "LIMIT must be a non-negative integer");
+    }
+
+    #[test]
     fn rejects_batch_without_commit_keyword() {
         let err =
             parse_command(ShellMode::Coln, "begin transact; g = add T values (1);").unwrap_err();

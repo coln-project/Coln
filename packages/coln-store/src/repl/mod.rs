@@ -4,6 +4,7 @@
 
 mod cli;
 pub mod exe;
+mod highlight;
 pub mod parse;
 
 use anyhow::{Result, bail};
@@ -16,6 +17,7 @@ use crate::repl::cli::{
     CommandHelper, history_path, is_statement_start, prompt, push_statement_line,
 };
 use crate::repl::exe::{LoadedState, execute_coln, execute_meta, execute_sql};
+use crate::repl::highlight::Palette;
 use crate::repl::parse::Command;
 use crate::repl::parse::parse_command;
 
@@ -117,7 +119,7 @@ fn process_line(session: &mut Session, pending: &mut Option<String>, line: &str)
 
 pub fn run(enable_sql: bool) -> Result<()> {
     let mut editor = Editor::<CommandHelper, DefaultHistory>::new()?;
-    editor.set_helper(Some(CommandHelper::new()));
+    editor.set_helper(Some(CommandHelper::new(Palette::detect())));
     let _ = editor.load_history(&history_path());
 
     let mut session = Session::with_flags(enable_sql);
@@ -128,6 +130,9 @@ pub fn run(enable_sql: bool) -> Result<()> {
 
     loop {
         let prompt = prompt(session.shell_mode, pending_statement.is_some());
+        if let Some(helper) = editor.helper() {
+            helper.mode.set(session.shell_mode);
+        }
 
         let line = match editor.readline(prompt) {
             Ok(line) => line,
