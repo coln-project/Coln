@@ -15,7 +15,7 @@
 //! already.
 
 use super::diagnostic::Diagnostic;
-use super::lexer::{Atom, Literal};
+use super::lexer::{Atom, Literal, Symbol};
 use super::parser::{SExpr, SExprKind};
 use super::span::Span;
 use crate::ir::Lit;
@@ -30,6 +30,7 @@ pub enum Form {}
 /// A form `(head args...)` split into its parts.
 #[derive(Debug, Clone, Copy)]
 pub struct FormParts<'a> {
+    /// The name of the builtin at the head.
     pub head: &'a str,
     pub head_span: Span,
     pub args: &'a [SExpr],
@@ -80,7 +81,7 @@ impl Lowerer {
         }
     }
 
-    /// Splits a non-empty list with a symbol at its head into a [`FormParts`].
+    /// Splits a non-empty list with a builtin at its head into a [`FormParts`].
     pub fn split_form<'a>(&mut self, expr: &'a SExpr) -> Option<FormParts<'a>> {
         let items = self.expect_list(expr)?;
         let Some((head, args)) = items.split_first() else {
@@ -89,7 +90,7 @@ impl Lowerer {
                     .with_primary_message("expected `(head args...)`"),
             );
         };
-        let head_name = self.expect_symbol(head)?;
+        let head_name = self.expect_builtin(head)?;
         Some(FormParts {
             head: head_name,
             head_span: head.span,
@@ -106,14 +107,50 @@ impl Lowerer {
         }
     }
 
-    pub fn expect_symbol<'a>(&mut self, expr: &'a SExpr) -> Option<&'a str> {
+    /// Expects a builtin name, e.g., `rule`, and returns it.
+    pub fn expect_builtin<'a>(&mut self, expr: &'a SExpr) -> Option<&'a str> {
+        const EXPECTED: &str = "a builtin";
+        match self.expect_symbol(expr, EXPECTED)? {
+            Symbol::Builtin(name) => Some(name),
+            other => self.wrong_namespace(expr.span, EXPECTED, other),
+        }
+    }
+
+    /// Expects an identifier, e.g., `'person`, and returns its name.
+    pub fn expect_ident<'a>(&mut self, expr: &'a SExpr) -> Option<&'a str> {
+        const EXPECTED: &str = "an identifier";
+        match self.expect_symbol(expr, EXPECTED)? {
+            Symbol::Ident(name) => Some(name),
+            other => self.wrong_namespace(expr.span, EXPECTED, other),
+        }
+    }
+
+    /// Expects a variable, e.g., `%x`, and returns its name.
+    pub fn expect_var<'a>(&mut self, expr: &'a SExpr) -> Option<&'a str> {
+        const EXPECTED: &str = "a variable";
+        match self.expect_symbol(expr, EXPECTED)? {
+            Symbol::Var(name) => Some(name),
+            other => self.wrong_namespace(expr.span, EXPECTED, other),
+        }
+    }
+
+    /// Expects a symbol of any namespace. `expected` describes what the caller
+    /// actually expects for the diagnostic.
+    fn expect_symbol<'a>(&mut self, expr: &'a SExpr, expected: &str) -> Option<&'a Symbol> {
         match &expr.kind {
-            SExprKind::Atom(Atom::Symbol(name)) => Some(name),
+            SExprKind::Atom(Atom::Symbol(symbol)) => Some(symbol),
             SExprKind::Error | SExprKind::UnclosedList(_) => None,
             SExprKind::Atom(Atom::Literal(_)) | SExprKind::List(_) => {
-                self.error(Diagnostic::error("expected a symbol", expr.span))
+                self.error(Diagnostic::error(format!("expected {expected}"), expr.span))
             }
         }
+    }
+
+    fn wrong_namespace<T>(&mut self, span: Span, expected: &str, found: &Symbol) -> Option<T> {
+        self.error(
+            Diagnostic::error(format!("expected {expected}"), span)
+                .with_primary_message(format!("found {} `{found}`", found.namespace())),
+        )
     }
 
     /// Checks that `form` has exactly `arity` arguments.
@@ -221,7 +258,47 @@ mod tests {
             .collect();
         assert_eq!(
             messages,
-            vec!["empty form", "expected a symbol", "expected a list"]
+            vec!["empty form", "expected a builtin", "expected a list"]
+        );
+    }
+
+    #[test]
+    fn form_head_must_be_a_builtin() {
+        // A user identifier can never be dispatched as a builtin form.
+        let mut lowerer = Lowerer::new();
+        assert!(lowerer.lower_form(&one("('rule a)")).is_none());
+        let d = &lowerer.diagnostics[0];
+        assert_eq!(d.message, "expected a builtin");
+        assert_eq!(d.primary.span, Span::new(1, 6));
+        assert_eq!(
+            d.primary.message.as_deref(),
+            Some("found identifier `'rule`")
+        );
+    }
+
+    #[test]
+    fn expect_namespaces() {
+        let mut lowerer = Lowerer::new();
+        assert_eq!(lowerer.expect_builtin(&one("rule")), Some("rule"));
+        assert_eq!(lowerer.expect_ident(&one("'person")), Some("person"));
+        assert_eq!(lowerer.expect_var(&one("%1")), Some("1"));
+        assert_eq!(lowerer.diagnostics, vec![]);
+
+        assert_eq!(lowerer.expect_var(&one("'x")), None);
+        assert_eq!(lowerer.expect_ident(&one("%x")), None);
+        assert_eq!(lowerer.expect_var(&one("1")), None);
+        let reported: Vec<_> = lowerer
+            .diagnostics
+            .iter()
+            .map(|d| (d.message.as_str(), d.primary.message.as_deref()))
+            .collect();
+        assert_eq!(
+            reported,
+            vec![
+                ("expected a variable", Some("found identifier `'x`")),
+                ("expected an identifier", Some("found variable `%x`")),
+                ("expected a variable", None),
+            ]
         );
     }
 

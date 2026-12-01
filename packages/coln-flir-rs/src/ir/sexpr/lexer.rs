@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use std::fmt;
+
 use super::diagnostic::Diagnostic;
 use super::span::Span;
 
@@ -9,9 +11,52 @@ use super::span::Span;
 /// shared by tokens and s-expressions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Atom {
-    /// A name whose meaning is determined during lowering.
-    Symbol(String),
+    Symbol(Symbol),
     Literal(Literal),
+}
+
+/// A name. Its namespace is determined by its prefix, so user-supplied names
+/// can never clash with builtins. The stored name excludes the prefix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Symbol {
+    /// An unprefixed name of a builtin form or operation, e.g., `rule`.
+    Builtin(String),
+    /// A user-supplied identifier, e.g., `'person`.
+    Ident(String),
+    /// A variable, e.g., `%x` or `%1`.
+    Var(String),
+}
+
+impl Symbol {
+    pub const IDENT_PREFIX: char = '\'';
+    pub const VAR_PREFIX: char = '%';
+
+    /// The name without its namespace prefix.
+    pub fn name(&self) -> &str {
+        match self {
+            Symbol::Builtin(name) | Symbol::Ident(name) | Symbol::Var(name) => name,
+        }
+    }
+
+    /// A description of the namespace for diagnostics.
+    pub fn namespace(&self) -> &'static str {
+        match self {
+            Symbol::Builtin(_) => "builtin",
+            Symbol::Ident(_) => "identifier",
+            Symbol::Var(_) => "variable",
+        }
+    }
+}
+
+/// Renders the symbol as written in the source, i.e., with its prefix.
+impl fmt::Display for Symbol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Symbol::Builtin(name) => f.write_str(name),
+            Symbol::Ident(name) => write!(f, "{}{name}", Symbol::IDENT_PREFIX),
+            Symbol::Var(name) => write!(f, "{}{name}", Symbol::VAR_PREFIX),
+        }
+    }
 }
 
 /// A self-denoting value. A new kind of literal only needs to be added here,
@@ -98,6 +143,9 @@ impl<'src> Lexer<'src> {
 
     /// Lexes a symbol or an integer: a maximal run of characters that are not
     /// whitespace, `(`, `)` or `"`, stopping in front of a `//` comment.
+    ///
+    /// A run starting with a namespace prefix is always a symbol (`%1` is the
+    /// variable named `1`), otherwise one matching `-?[0-9]+` is an integer.
     fn lex_atom(&mut self, diagnostics: &mut Vec<Diagnostic>) -> TokenKind {
         let start = self.pos;
         let rest = self.rest();
@@ -111,23 +159,14 @@ impl<'src> Lexer<'src> {
             .map_or(rest.len(), |(i, _)| i);
         self.pos += len;
         let text = &rest[..len];
+        let span = Span::new(start, self.pos);
 
-        if !is_int_literal(text) {
-            return TokenKind::Atom(Atom::Symbol(text.to_owned()));
-        }
-        match text.parse::<i64>() {
-            Ok(value) => TokenKind::Atom(Atom::Literal(Literal::Int(value))),
-            Err(_) => {
-                diagnostics.push(
-                    Diagnostic::error("integer literal out of range", Span::new(start, self.pos))
-                        .with_note(format!(
-                            "integers must lie within [{}, {}]",
-                            i64::MIN,
-                            i64::MAX
-                        )),
-                );
-                TokenKind::Error
+        match text.chars().next() {
+            Some(prefix @ (Symbol::IDENT_PREFIX | Symbol::VAR_PREFIX)) => {
+                lex_prefixed(prefix, &text[prefix.len_utf8()..], span, diagnostics)
             }
+            _ if is_int_literal(text) => lex_int(text, span, diagnostics),
+            _ => TokenKind::Atom(Atom::Symbol(Symbol::Builtin(text.to_owned()))),
         }
     }
 
@@ -178,6 +217,62 @@ impl<'src> Lexer<'src> {
     }
 }
 
+/// Lexes the `name` following a namespace `prefix` in the token at `span`.
+fn lex_prefixed(
+    prefix: char,
+    name: &str,
+    span: Span,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> TokenKind {
+    match name.chars().next() {
+        None => {
+            diagnostics.push(Diagnostic::error(
+                format!("expected a name after `{prefix}`"),
+                span,
+            ));
+            TokenKind::Error
+        }
+        Some(second @ (Symbol::IDENT_PREFIX | Symbol::VAR_PREFIX)) => {
+            let start = span.start + prefix.len_utf8();
+            diagnostics.push(
+                Diagnostic::error(
+                    "namespace prefixes cannot be stacked",
+                    Span::new(start, start + second.len_utf8()),
+                )
+                .with_secondary(
+                    Span::new(span.start, start),
+                    "the namespace is already given here",
+                ),
+            );
+            TokenKind::Error
+        }
+        Some(_) => {
+            let name = name.to_owned();
+            TokenKind::Atom(Atom::Symbol(match prefix {
+                Symbol::IDENT_PREFIX => Symbol::Ident(name),
+                Symbol::VAR_PREFIX => Symbol::Var(name),
+                _ => unreachable!("not a namespace prefix: {prefix}"),
+            }))
+        }
+    }
+}
+
+fn lex_int(text: &str, span: Span, diagnostics: &mut Vec<Diagnostic>) -> TokenKind {
+    match text.parse::<i64>() {
+        Ok(value) => TokenKind::Atom(Atom::Literal(Literal::Int(value))),
+        Err(_) => {
+            diagnostics.push(
+                Diagnostic::error("integer literal out of range", span).with_note(format!(
+                    "integers must lie within [{}, {}]",
+                    i64::MIN,
+                    i64::MAX
+                )),
+            );
+            TokenKind::Error
+        }
+    }
+}
+
 /// Whether `text` matches `-?[0-9]+`.
 fn is_int_literal(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
@@ -203,7 +298,81 @@ mod tests {
     }
 
     fn sym(s: &str) -> TokenKind {
-        TokenKind::Atom(Atom::Symbol(s.to_owned()))
+        TokenKind::Atom(Atom::Symbol(Symbol::Builtin(s.to_owned())))
+    }
+
+    fn ident(s: &str) -> TokenKind {
+        TokenKind::Atom(Atom::Symbol(Symbol::Ident(s.to_owned())))
+    }
+
+    fn var(s: &str) -> TokenKind {
+        TokenKind::Atom(Atom::Symbol(Symbol::Var(s.to_owned())))
+    }
+
+    #[test]
+    fn namespaces() {
+        assert_eq!(
+            kinds("'person %x %1 %-1 'a/b foo'bar (%y)"),
+            vec![
+                ident("person"),
+                var("x"),
+                var("1"),
+                var("-1"),
+                ident("a/b"),
+                sym("foo'bar"),
+                TokenKind::LParen,
+                var("y"),
+                TokenKind::RParen,
+            ]
+        );
+        // The span includes the prefix.
+        let (tokens, _) = lex(" %x");
+        assert_eq!(tokens[0].span, Span::new(1, 3));
+    }
+
+    #[test]
+    fn symbol_display_round_trips() {
+        let (tokens, _) = lex("rule 'person %1");
+        let shown: Vec<_> = tokens
+            .iter()
+            .map(|t| match &t.kind {
+                TokenKind::Atom(Atom::Symbol(s)) => s.to_string(),
+                other => panic!("expected a symbol, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(shown, vec!["rule", "'person", "%1"]);
+    }
+
+    #[test]
+    fn lone_prefix() {
+        let (tokens, diagnostics) = lex("% ' ok");
+        assert_eq!(tokens[0].kind, TokenKind::Error);
+        assert_eq!(tokens[1].kind, TokenKind::Error);
+        assert_eq!(tokens[2].kind, sym("ok"));
+        let reported: Vec<_> = diagnostics
+            .iter()
+            .map(|d| (d.message.as_str(), d.primary.span))
+            .collect();
+        assert_eq!(
+            reported,
+            vec![
+                ("expected a name after `%`", Span::new(0, 1)),
+                ("expected a name after `'`", Span::new(2, 3)),
+            ]
+        );
+    }
+
+    #[test]
+    fn stacked_prefixes() {
+        let (tokens, diagnostics) = lex("%'x %%y");
+        assert_eq!(tokens[0].kind, TokenKind::Error);
+        assert_eq!(tokens[0].span, Span::new(0, 3));
+        assert_eq!(tokens[1].kind, TokenKind::Error);
+        let d = &diagnostics[0];
+        assert_eq!(d.message, "namespace prefixes cannot be stacked");
+        assert_eq!(d.primary.span, Span::new(1, 2));
+        assert_eq!(d.secondary[0].span, Span::new(0, 1));
+        assert_eq!(diagnostics[1].primary.span, Span::new(5, 6));
     }
 
     fn int(i: i64) -> TokenKind {

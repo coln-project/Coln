@@ -17,6 +17,9 @@
 //!
 //! Syntax: lists `( ... )`, symbols, integers (`-?[0-9]+`), double-quoted
 //! strings with the escapes `\"`, `\\`, `\n`, `\t` and `//` line comments.
+//! Symbols live in one of three namespaces (see [`Symbol`]): builtins are
+//! unprefixed (`rule`), user identifiers are prefixed with `'` (`'person`) and
+//! variables with `%` (`%x`, `%1`).
 //!
 //! Every node and diagnostic carries [`Span`]s (byte offsets into the source),
 //! which are independent of any diagnostic rendering backend.
@@ -28,7 +31,7 @@ mod parser;
 mod span;
 
 pub use diagnostic::{Diagnostic, Label, Severity};
-pub use lexer::{Atom, Literal};
+pub use lexer::{Atom, Literal, Symbol};
 pub use lower::{Form, FormParts, Lowerer};
 pub use parser::{DEFAULT_MAX_DEPTH, SExpr, SExprKind};
 pub use span::Span;

@@ -183,7 +183,7 @@ mod tests {
     /// Renders the tree back for compact assertions.
     fn show(expr: &SExpr) -> String {
         match &expr.kind {
-            SExprKind::Atom(Atom::Symbol(s)) => s.clone(),
+            SExprKind::Atom(Atom::Symbol(s)) => s.to_string(),
             SExprKind::Atom(Atom::Literal(Literal::Int(i))) => i.to_string(),
             SExprKind::Atom(Atom::Literal(Literal::Str(s))) => format!("{s:?}"),
             SExprKind::Error => "<error>".to_owned(),
