@@ -10,6 +10,7 @@ use coln_flir_rs::{
         delta::{Consolidated, PartialConsolidated, StoreDelta},
         packed::StoreTuple,
         query::QueryTuple,
+        schema::EntitySchema,
         tx::{TxRowId, TxTuple},
     },
     hash::CommitHash,
@@ -20,7 +21,7 @@ use coln_query::api::{
     ColnQuery,
     error::ColnQueryError,
     transaction::{self as query_tx, TryCommitErr, TryCommitOk, Tx},
-    violations::ViolationsDelta,
+    violations::{Interpretation, Violations},
 };
 use coln_store::store::{
     IdLookup, ReadView, Store, WriteTxn as StoreWriteTxn,
@@ -159,16 +160,20 @@ impl WriteTxn<Prepare> {
     pub fn try_commit(self) -> Result<WriteTxn<Pending>, BouncerError> {
         let Prepare { store, query } = self.state;
         let mut store = store.try_commit()?;
+        let delta = store.store_delta();
         // On `Err`, `store` drops here and rolls back its tentative changes.
-        let (mut pending_query_tx, num_ops) = validate_and_derive(&query, store.store_delta())?;
+        let (mut pending_query_tx, num_ops) = validate_and_derive(&query, &store, delta)?;
         let hash = store.prepared_hash();
-        let monitored_violations = PublicViolations::from(pending_query_tx.take_soft_violations());
+        let monitored_violations =
+            violations_to_public(&query, &store, pending_query_tx.take_soft_violations());
         let derived_data_delta = pending_query_tx.take_derived_data_delta();
-        let derived_data_delta = query_to_store(&store, derived_data_delta, hash, num_ops);
+        let derived_data_delta =
+            query_delta_to_store_delta(&query, &store, derived_data_delta, hash, num_ops);
         // We must clone here because coln-store consumes the packed tuples
         // while the user gets their public form. Unpacking works before
         // applying because `query_to_store` already packed this commit's hash.
-        let public_derived_data_delta = store_to_public(&store.read(), derived_data_delta.clone());
+        let public_derived_data_delta =
+            store_delta_to_public_delta(&store.read(), derived_data_delta.clone());
         store
             .apply_derived_view(derived_data_delta)
             .expect("applying derived data from coln-query should not fail");
@@ -260,7 +265,7 @@ impl ImportTxn<'_> {
     pub fn apply_chunk_bytes(
         self,
         bytes: impl IntoIterator<Item = Vec<u8>>,
-    ) -> Result<Vec<ViolationsDelta>, BouncerError> {
+    ) -> Result<Vec<PublicViolations>, BouncerError> {
         let batch = self.store.prepare_commit_bytes(bytes)?;
         self.apply_batch(batch)
     }
@@ -268,12 +273,13 @@ impl ImportTxn<'_> {
     pub(crate) fn apply_batch(
         self,
         mut batch: CommitBatch<Unprepared>,
-    ) -> Result<Vec<ViolationsDelta>, BouncerError> {
+    ) -> Result<Vec<PublicViolations>, BouncerError> {
         let mut reports = Vec::new();
         while batch.has_ready() {
             let mut prepared = batch.prepare_next()?.expect("ready commit");
             let hash = prepared.prepared_hash();
-            let validated = validate_and_derive(self.query, prepared.store_delta())
+            let delta = prepared.store_delta();
+            let validated = validate_and_derive(self.query, &prepared, delta)
                 .and_then(|(pending, num_ops)| Ok((pending.commit()?, num_ops)));
             let (mut committed, num_ops) = match validated {
                 Ok(validated) => validated,
@@ -282,7 +288,8 @@ impl ImportTxn<'_> {
                     return Err(error);
                 }
             };
-            let derived = query_to_store(
+            let derived = query_delta_to_store_delta(
+                self.query,
                 &prepared,
                 committed.take_derived_data_delta(),
                 hash,
@@ -291,8 +298,12 @@ impl ImportTxn<'_> {
             prepared
                 .apply_derived_view(derived)
                 .expect("applying derived data from coln-query should not fail");
+            reports.push(violations_to_public(
+                self.query,
+                &prepared,
+                committed.take_soft_violations(),
+            ));
             batch = prepared.accept_prepared();
-            reports.push(committed.take_soft_violations());
         }
         Ok(reports)
     }
@@ -301,8 +312,12 @@ impl ImportTxn<'_> {
 /// Run the given `delta` through coln-query, returning its [`Tx`] kind in
 /// [pending state](query_tx::Pending) on success next to the number of applied
 /// base operations. The latter is used to number derived rows.
+///
+/// `read` has to see the commit `delta` stems from, as hard violations may
+/// reference the commit's own rows, whose row ids only it can unpack.
 fn validate_and_derive(
-    query: &ColnQuery,
+    coln_query: &ColnQuery,
+    read: &impl ReadTxnable,
     delta: StoreDelta<PartialConsolidated, StoreTuple>,
 ) -> Result<(Tx<query_tx::Pending>, u32), BouncerError> {
     // Derived row ids follow every base operation, including multiple rows in
@@ -313,9 +328,11 @@ fn validate_and_derive(
         .map(|td| td.delta().len())
         .sum::<usize>() as u32;
     let tx = Tx::new(delta.map(|td| td.map(QueryTuple::from)));
-    match tx.try_commit(query) {
+    match tx.try_commit(coln_query) {
         Ok(TryCommitOk::Pending(pending)) => Ok((pending, num_ops)),
-        Ok(TryCommitOk::Rejected(mut rejected)) => Err(BouncerError::Law(PublicViolations::from(
+        Ok(TryCommitOk::Rejected(mut rejected)) => Err(BouncerError::Law(violations_to_public(
+            coln_query,
+            read,
             rejected.take_hard_violations(),
         ))),
         // Not a bug of the engine: another transaction still holds it.
@@ -328,7 +345,7 @@ fn validate_and_derive(
 
 /// Convert a store delta of [`StoreTuple`]s into its public form by unpacking
 /// row ids through `view`.
-fn store_to_public(
+fn store_delta_to_public_delta(
     view: &ReadView<'_>,
     store_delta: StoreDelta<Consolidated, StoreTuple>,
 ) -> PublicDerivedDataDelta {
@@ -337,7 +354,8 @@ fn store_to_public(
 
 /// Convert a store delta of [`QueryTuple`]s into a store delta of
 /// [`StoreTuple`]s. Row ids are allocated starting from `num_ops`.
-fn query_to_store(
+fn query_delta_to_store_delta(
+    coln_query: &ColnQuery,
     read: &impl ReadTxnable,
     query_store_delta: StoreDelta<Consolidated, QueryTuple>,
     cmt_hash: CommitHash,
@@ -354,9 +372,36 @@ fn query_to_store(
             .expect("hash already packed")
     };
     query_store_delta.map(|td| {
-        let table = read
-            .table_at(td.for_entity())
-            .expect("valid schema from coln-query");
-        td.map(|qt| qt.into_store(table.schema(), &mut id_alloc))
+        let Some(EntitySchema::DerivedView(schema)) = coln_query.schema(td.for_entity()) else {
+            panic!(
+                "coln-query reports delta of '{}', which is no known derived view",
+                td.for_entity()
+            )
+        };
+        td.map(|qt| qt.into_store(schema, &mut id_alloc))
+    })
+}
+
+/// Convert `violations` into their public form, by the schema `query` knows
+/// each law's violations by, unpacking row ids through `read`.
+fn violations_to_public<I: Interpretation>(
+    coln_query: &ColnQuery,
+    read: &impl ReadTxnable,
+    violations: Violations<I>,
+) -> PublicViolations {
+    StoreDelta::<Consolidated, QueryTuple>::from(violations).map(|td| {
+        let Some(EntitySchema::Violations(schema)) = coln_query.schema(td.for_entity()) else {
+            panic!(
+                "coln-query reports violations of '{}', which is no known law",
+                td.for_entity()
+            )
+        };
+        td.map(|tuple| {
+            tuple.into_public(schema, |id| {
+                read.id_lookup()
+                    .unpacked(&id)
+                    .expect("a violation's row id can be unpacked")
+            })
+        })
     })
 }

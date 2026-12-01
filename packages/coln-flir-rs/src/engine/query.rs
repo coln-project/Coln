@@ -8,10 +8,9 @@
 use crate::{
     engine::{
         packed::{PackedRowId, StoreScalarValue, StoreTuple},
-        schema::{ColnSchema, DerivedView},
+        schema::{ColnSchema, DerivedView, NoImplicitRowId},
     },
-    ir,
-    public::PublicTuple,
+    public::{PublicRowId, PublicTuple},
     tuple::{QueryScalar, Tuple},
 };
 use specta::Type;
@@ -63,29 +62,55 @@ impl QueryTuple {
         &self.0
     }
 
-    // @Leo we also need to convert a query tuple, i.e. a tuple in the derived view
-    // into a store tuple to be put into a view table.
-    // The allocate function is a bit of a leaky abstraction.... In short, we need to
-    // allocate row ids for these derived tuples, but only the store knows how to do that
-    // This probably needs schema as well.
-    //
-    // @Vincent: If we rebase on top of https://github.com/coln-project/Coln/tree/coln-query/logical-query-program-abstraction
-    // there is not only a schema for base tables (with implicit row ids) but
-    // also a schema for derived views (without implicit row ids). This can
-    // become the `schema` param here guiding the conversion.
-    //
-    // @Leo: I'll use ir::Schema for now, once you have done the schema.rs integration, we can
-    // switch over. Although I feel the plain schema representation is probably enough... We will see
+    /// Converts into a [`StoreTuple`] by replacing every row id (which, for
+    /// the query engine, is two adjacent columns of uints) with a
+    /// [`PackedRowId`].
+    ///
+    /// Used when storing derived data deltas in coln-store.
     pub fn into_store(
         self,
-        schema: &ir::Schema,
+        schema: &ColnSchema<DerivedView>,
         mut id_alloc: impl FnMut() -> PackedRowId,
     ) -> StoreTuple {
-        let mut scalars = self.into_iter();
-        let mut values = Vec::with_capacity(schema.columns.len());
+        let values = self.into_store_values(schema);
+        StoreTuple::from_id_values(id_alloc(), values)
+    }
 
-        for col in &schema.columns {
-            let value = match col.col_type {
+    /// Converts into a [`PublicTuple`] by replacing every row id (which, for
+    /// the query engine, is two adjacent columns of uints) with a
+    /// [`PublicRowId`] that `unpack` resolves the packed row id to.
+    ///
+    /// Used when reporting either derived data deltas or violations back to
+    /// the user. Such tuples have no row id of their own, so `schema` has no
+    /// implicit row id either, but they may well reference other rows.
+    pub fn into_public<Marker: NoImplicitRowId>(
+        self,
+        schema: &ColnSchema<Marker>,
+        unpack: impl Fn(PackedRowId) -> PublicRowId,
+    ) -> PublicTuple {
+        self.into_store_values(schema)
+            .map(|scalar| scalar.map(&unpack).expect_public())
+            .collect()
+    }
+
+    /// The values of the columns of `schema`, with every row id, which the
+    /// query engine flattens into two adjacent columns, packed again.
+    fn into_store_values<Marker: NoImplicitRowId>(
+        self,
+        schema: &ColnSchema<Marker>,
+    ) -> impl Iterator<Item = StoreScalarValue> {
+        let mut scalars = self.into_iter();
+        assert_eq!(
+            scalars.len(),
+            schema.query_cols().inner().len(),
+            "query tuple does not fit its schema"
+        );
+
+        schema
+            .compiler_cols()
+            .inner()
+            .iter()
+            .map(move |col| match col.ty() {
                 crate::ir::ColType::RowId { .. } => {
                     // TODO: @Leo when you have u32 in query engine, update this as well
                     // instead of narrowing the U64 values returned by its adapter.
@@ -108,29 +133,17 @@ impl QueryTuple {
                         counter,
                     })
                 }
-                crate::ir::ColType::BuiltinTy { .. } => scalars
-                    .next()
-                    .expect("query tuple is missing a column")
-                    .into(),
-            };
-            values.push(value);
-        }
-
-        assert!(scalars.next().is_none(), "query tuple has extra columns");
-        StoreTuple::from_id_values(id_alloc(), values)
-    }
-
-    pub fn into_public(self, _schema: &ColnSchema<DerivedView>) -> PublicTuple {
-        // This for tuples bubbling upwards, that is, tuples which belong to
-        // derived views. They do not contain a row id themselves but may
-        // contain several foreign keys with row ids. This function needs to
-        // deflatten row id hash ints (plus remap them to their hash) and row
-        // id counter ints into pairs.
-        // To do so, I think it needs the schema to know in which position
-        // there are foreign keys. Note that I still need to adjust BaseTableSchema
-        // to also accomodate DerivedViews which do not have a row id on their own
-        // (which BaseTableSchema currently assumes).
-        todo!("Call into coln-store's API")
+                crate::ir::ColType::BuiltinTy { .. } => {
+                    match scalars.next().expect("the tuple fits its schema") {
+                        // TODO: @Leo when you have i32 in query engine, drop this
+                        // narrowing of the I64 values returned by its adapter.
+                        QueryScalarValue::I64(value) => StoreScalarValue::I32(
+                            i32::try_from(value).expect("int column must fit in an I32"),
+                        ),
+                        value => StoreScalarValue::from(value),
+                    }
+                }
+            })
     }
 }
 
@@ -146,5 +159,53 @@ impl IntoIterator for QueryTuple {
 impl FromIterator<QueryScalarValue> for QueryTuple {
     fn from_iter<T: IntoIterator<Item = QueryScalarValue>>(iter: T) -> Self {
         Self(iter.into_iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{engine::schema::Violations, ffi::hash::CommitHash, ir, public::PublicScalarValue};
+
+    #[test]
+    fn into_public_unpacks_a_flattened_row_id() {
+        let r = (
+            ir::Path::from("r"),
+            ir::ColType::RowId {
+                path: ir::Path::from("t"),
+            },
+        );
+        let x = (
+            ir::Path::from("x"),
+            ir::ColType::BuiltinTy {
+                builtin_ty: ir::BuiltinTy::BuiltinInt,
+            },
+        );
+        let schema =
+            ColnSchema::<Violations>::for_law(&ir::Path::from("law"), [(&r.0, &r.1), (&x.0, &x.1)]);
+        let tuple: QueryTuple = [
+            QueryScalarValue::U64(3),
+            QueryScalarValue::U64(7),
+            QueryScalarValue::I32(42),
+        ]
+        .into_iter()
+        .collect();
+
+        let commit = CommitHash([1; 32]);
+        let public = tuple.into_public(&schema, |packed| {
+            assert_eq!(packed.commit_idx, 3);
+            PublicRowId {
+                commit,
+                counter: packed.counter,
+            }
+        });
+
+        assert_eq!(
+            &*public,
+            [
+                PublicScalarValue::RowId(PublicRowId { commit, counter: 7 }),
+                PublicScalarValue::I32(42),
+            ]
+        );
     }
 }

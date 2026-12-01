@@ -24,6 +24,25 @@ pub struct GroundTable(());
 /// and, therefore, does _not_ have (implicit) row ids.
 #[derive(Debug, Clone)]
 pub struct DerivedView(());
+/// Typestate marker whether the [`ColnSchema`] represents a law's violations
+/// and, therefore, does _not_ have (implicit) row ids.
+///
+/// Unlike a [`DerivedView`], a law's violations are neither stored in
+/// coln-store nor referenceable from a rule, they are only ever reported.
+#[derive(Debug, Clone)]
+pub struct Violations(());
+
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for super::DerivedView {}
+    impl Sealed for super::Violations {}
+}
+
+/// The markers of a [`ColnSchema`] whose entity has no implicit row id, that
+/// is, whose rows are derived rather than inserted.
+pub trait NoImplicitRowId: sealed::Sealed {}
+impl NoImplicitRowId for DerivedView {}
+impl NoImplicitRowId for Violations {}
 
 // @Leo, I think best to describe this with the [`ir::Schema`]? We kind of have
 // two representations for a schema right now.
@@ -45,8 +64,8 @@ pub struct DerivedView(());
 #[derive(Debug, Clone)]
 pub struct ColnSchema<Marker> {
     /// Indicates whether this table schema is for a ground table (by using the
-    /// [`GroundTable`] marker) or a derived view (by using the [`DerivedView`]
-    /// marker).
+    /// [`GroundTable`] marker), a derived view (by using the [`DerivedView`]
+    /// marker), or a law's violations (by using the [`Violations`] marker).
     marker: PhantomData<Marker>,
     /// The table's unique identifier/name.
     name: ir::Path,
@@ -107,8 +126,6 @@ impl<Marker> ColnSchema<Marker> {
     ) -> Self {
         let cols_compiler =
             CompilerCols::from(columns.iter().map(|col| (&col.path, &col.col_type)));
-        let cols_store = StoreEngineCols::from(cols_compiler.0.as_slice());
-        let cols_query = QueryEngineCols::from(cols_compiler.0.as_slice(), with_implicit_row_id);
         let primary_key = primary_keys
             .as_ref()
             // Currently, `null` in JSON becomes the empty vector.
@@ -120,6 +137,16 @@ impl<Marker> ColnSchema<Marker> {
             });
         // Currently, the compiler supports only a single primary key.
         let primary_keys = vec![primary_key];
+        Self::from_compiler_cols(name, cols_compiler, primary_keys, with_implicit_row_id)
+    }
+    fn from_compiler_cols(
+        name: &ir::Path,
+        cols_compiler: CompilerCols,
+        primary_keys: Vec<Vec<CompilerColIdx>>,
+        with_implicit_row_id: bool,
+    ) -> Self {
+        let cols_store = StoreEngineCols::from(cols_compiler.0.as_slice());
+        let cols_query = QueryEngineCols::from(cols_compiler.0.as_slice(), with_implicit_row_id);
         ColnSchema {
             name: name.clone(),
             cols_compiler,
@@ -128,6 +155,20 @@ impl<Marker> ColnSchema<Marker> {
             primary_keys,
             marker: PhantomData,
         }
+    }
+}
+
+impl ColnSchema<Violations> {
+    /// The schema of the violations of law `name`, which lists the given rule
+    /// `vars` in this order.
+    ///
+    /// A violation set declares no keys at all, not even the empty one
+    /// denoting at most one row.
+    pub fn for_law<'a>(
+        name: &ir::Path,
+        vars: impl IntoIterator<Item = (&'a ir::ColName, &'a ir::ColType)>,
+    ) -> Self {
+        Self::from_compiler_cols(name, CompilerCols::from(vars), Vec::new(), false)
     }
 }
 
@@ -146,7 +187,7 @@ impl ColnSchema<GroundTable> {
     }
 }
 
-impl ColnSchema<DerivedView> {
+impl<Marker: NoImplicitRowId> ColnSchema<Marker> {
     pub fn resolve_query_cols(
         &self,
         idx: ir::ColumnIdx,
@@ -170,26 +211,40 @@ pub trait ResolveCompilerIdxToQueryView {
     ) -> Option<impl ExactSizeIterator<Item = (QueryEngineColIdx, &QueryEngineCol)>>;
 }
 
-pub enum ColnSchemaWrapper<'a> {
+/// The schema of an entity an atom in a rule's body may reference, that is,
+/// a ground table or a derived view, but not a law's violations.
+pub enum ReferenceableSchema<'a> {
     GroundTable(&'a ColnSchema<GroundTable>),
     DerivedView(&'a ColnSchema<DerivedView>),
 }
 
-impl ResolveCompilerIdxToQueryView for ColnSchemaWrapper<'_> {
+impl ResolveCompilerIdxToQueryView for ReferenceableSchema<'_> {
     fn resolve_query_cols(
         &self,
         idx: CompilerColIdx,
     ) -> Option<impl ExactSizeIterator<Item = (QueryEngineColIdx, &QueryEngineCol)>> {
         match self {
-            ColnSchemaWrapper::GroundTable(ground) => {
+            ReferenceableSchema::GroundTable(ground) => {
                 Some(Either::Left(ground.resolve_query_cols(idx)))
             }
-            ColnSchemaWrapper::DerivedView(view) => match idx {
+            ReferenceableSchema::DerivedView(view) => match idx {
                 CompilerColIdx::RowId => None,
                 CompilerColIdx::Column(idx) => Some(Either::Right(view.resolve_query_cols(idx))),
             },
         }
     }
+}
+
+/// The schema of any entity, be it a ground table, a derived view, or a law's
+/// violations, for when the entity is known by name only.
+///
+/// Unlike [`ReferenceableSchema`], which only covers what a rule may
+/// reference, this covers everything a program declares.
+#[derive(Debug, Clone, Copy)]
+pub enum EntitySchema<'a> {
+    GroundTable(&'a ColnSchema<GroundTable>),
+    DerivedView(&'a ColnSchema<DerivedView>),
+    Violations(&'a ColnSchema<Violations>),
 }
 
 impl From<&ir::TableEntry> for Option<ColnSchema<GroundTable>> {
@@ -235,6 +290,9 @@ impl RuleVars {
             cols_compiler,
             cols_query,
         }
+    }
+    pub fn compiler_cols(&self) -> &CompilerCols {
+        &self.cols_compiler
     }
     pub fn query_cols(&self) -> &QueryEngineCols {
         &self.cols_query

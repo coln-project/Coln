@@ -13,7 +13,6 @@ use crate::{
     engine::{
         delta::{Consolidated, StoreDelta},
         packed::{PackedRowId, StoreTuple, WithRowId},
-        query::QueryTuple,
         tx::{TxRowId, TxTuple},
     },
     ffi::hash::CommitHash,
@@ -170,16 +169,7 @@ pub type PublicDerivedDataDelta = StoreDelta<Consolidated, PublicTuple>;
 /// against an empty set: its rows are all assertions, so the violation set
 /// coln-query reports for hard violations is a valid delta, too. For monitored
 /// laws, a negative zweight is a violation that was resolved.
-///
-/// # Note
-///
-/// Ideally, this should be a `StoreDelta<Consolidated, PublicTuple>` but this
-/// requires knowledge of a law's violations' schema on coln-store's end which
-/// we have not yet available. Until then, it remains a `QueryTuple`. Note
-/// that a `QueryTuple` flattens each row id into two plain `U32` columns, the
-/// _packed_ commit index and the counter, which are meaningless outside of the
-/// store that packed them.
-pub type PublicViolations = StoreDelta<Consolidated, QueryTuple>;
+pub type PublicViolations = StoreDelta<Consolidated, PublicTuple>;
 
 #[cfg(test)]
 mod tests {

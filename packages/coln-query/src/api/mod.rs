@@ -13,10 +13,12 @@ use crate::{
     },
     error::{QueryEngineError, RuntimeError},
     pipeline::Pipeline,
-    relational::{Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime},
+    relational::{
+        Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime, schema::EntityRef,
+    },
 };
 use coln_flir_rs::{
-    engine::query::QueryTuple,
+    engine::{query::QueryTuple, schema::EntitySchema},
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
@@ -63,6 +65,12 @@ impl ColnQuery {
                 ongoing_tx: None,
             })),
         })
+    }
+    /// The schema of `entity`, as named by a [`TableDelta`], whichever of a
+    /// ground table, a derived view, or a law it is. Guides converting a
+    /// reported [`QueryTuple`] into another engine's tuple.
+    pub fn schema(&self, entity: &ir::Path) -> Option<EntitySchema<'_>> {
+        self.flir_program.logical().schema(&EntityRef::from(entity))
     }
     /// Take the engine for one transaction, failing instead of blocking if
     /// another one holds it.

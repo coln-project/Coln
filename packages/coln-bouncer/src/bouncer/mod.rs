@@ -18,8 +18,8 @@
 mod persist;
 pub mod txn;
 
-use coln_flir_rs::{engine::schema::ColnDef, ir};
-use coln_query::api::{ColnQuery, violations::ViolationsDelta};
+use coln_flir_rs::{engine::schema::ColnDef, ir, public::PublicViolations};
+use coln_query::api::ColnQuery;
 use coln_store::store::Store;
 
 use crate::error::BouncerError;
@@ -62,7 +62,7 @@ impl Bouncer {
     /// the input `chunk_bytes` contains a valid root commit.
     pub fn try_from_commit_bytes(
         bytes: impl IntoIterator<Item = impl AsRef<[u8]>>,
-    ) -> Result<(Self, Vec<ViolationsDelta>), BouncerError> {
+    ) -> Result<(Self, Vec<PublicViolations>), BouncerError> {
         let (store, commits) = Store::try_from_commits_bytes(bytes)?;
         // nothing to drain here
         let query = ColnQuery::init(store.ir())?;
