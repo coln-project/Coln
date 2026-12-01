@@ -16,9 +16,22 @@
 //! seed is therefore a small case, and its message names the seed and the
 //! commits that led to it.
 //!
-//! `COLN_FUZZ_CASES` sets the number of seeds per realm (default
-//! [`DEFAULT_CASES`]), `COLN_FUZZ_SEED` runs a single seed. For a long run:
-//! `COLN_FUZZ_CASES=2000 cargo test --release -p coln-query realm_fuzz`.
+//! Environment variables:
+//!
+//! - `COLN_FUZZ_CASES`: seeds per realm (default [`DEFAULT_CASES`]).
+//! - `COLN_FUZZ_SEED`: run this seed only.
+//! - `COLN_FUZZ_MAX_ROWS`: the most rows a commit inserts per kind of row,
+//!   for every realm. Without it, each realm keeps a small limit of its own.
+//!   The limit grows every five seeds (1, 2, 3, 5, 8, 13, 21, 34, ...), so
+//!   large cases also need many seeds: seed 50 reaches 144.
+//! - `COLN_FUZZ_COMMITS`: commits per case (default [`DEFAULT_COMMITS`]).
+//!
+//! A long run: `COLN_FUZZ_CASES=2000 cargo test --release -p coln-query
+//! realm_fuzz`. A run with larger tables, whose last seeds insert up to 100
+//! rows: `COLN_FUZZ_MAX_ROWS=100 COLN_FUZZ_CASES=55 cargo test --release -p
+//! coln-query realm_fuzz`.
+//! On a laptop this takes seconds for the graph realm, but four to six
+//! minutes each for the triangle and transitive closure realms.
 
 use anyhow::{Context, Result};
 use coln_batch::rng::SplitMix64;
@@ -34,26 +47,55 @@ use crate::test_utils::flir::{
 /// a few times while the debug build stays quick.
 const DEFAULT_CASES: u64 = 30;
 
-/// Commits per case.
-const COMMITS: usize = 6;
+/// Commits per case, unless `COLN_FUZZ_COMMITS` says otherwise.
+const DEFAULT_COMMITS: usize = 6;
 
 /// The seeds to run: `COLN_FUZZ_SEED` alone, or `0..COLN_FUZZ_CASES`.
 fn seeds() -> Vec<u64> {
-    let var = |name: &str| std::env::var(name).ok().map(|value| value.parse::<u64>());
     if let Some(seed) = var("COLN_FUZZ_SEED") {
-        return vec![seed.expect("COLN_FUZZ_SEED is a number")];
+        return vec![seed];
     }
-    let cases = var("COLN_FUZZ_CASES")
-        .transpose()
-        .expect("COLN_FUZZ_CASES is a number")
-        .unwrap_or(DEFAULT_CASES);
-    (0..cases).collect()
+    (0..var("COLN_FUZZ_CASES").unwrap_or(DEFAULT_CASES)).collect()
+}
+
+/// The environment variable `name` as a number, if it is set.
+fn var(name: &str) -> Option<u64> {
+    match std::env::var(name).ok()?.parse() {
+        Ok(number) => Some(number),
+        Err(_) => panic!("{name} is a number"),
+    }
+}
+
+/// Commits per case: `COLN_FUZZ_COMMITS`, or [`DEFAULT_COMMITS`].
+fn commits() -> usize {
+    var("COLN_FUZZ_COMMITS").map_or(DEFAULT_COMMITS, |commits| commits as usize)
 }
 
 /// The most rows a commit of case `seed` may insert per kind of row: tiny
-/// at first, larger for later seeds, at most `limit`.
+/// at first, growing every five seeds like the Fibonacci numbers (1, 2, 3,
+/// 5, 8, 13, ...), and at most `COLN_FUZZ_MAX_ROWS`, or else the realm's own
+/// `limit`.
 fn max_inserts(seed: u64, limit: u64) -> u64 {
-    [1, 2, 3, 5, 8, 13][(seed / 5).min(5) as usize].min(limit)
+    let limit = var("COLN_FUZZ_MAX_ROWS").unwrap_or(limit);
+    let (mut most, mut next) = (1_u64, 2_u64);
+    for _ in 0..seed / 5 {
+        if most >= limit {
+            break;
+        }
+        (most, next) = (next, most.saturating_add(next));
+    }
+    most.min(limit)
+}
+
+/// How to rerun case `seed`: its seed and the size settings in effect.
+fn rerun(seed: u64) -> String {
+    let mut settings = vec![format!("COLN_FUZZ_SEED={seed}")];
+    for name in ["COLN_FUZZ_MAX_ROWS", "COLN_FUZZ_COMMITS"] {
+        if let Ok(value) = std::env::var(name) {
+            settings.push(format!("{name}={value}"));
+        }
+    }
+    settings.join(" ")
 }
 
 /// A row id, comparable.
@@ -164,9 +206,10 @@ fn fuzz<R: JsonFlir>(case: impl Fn(u64, &mut Twin, &mut Vec<String>) -> Result<(
         let outcome = Twin::new::<R>().and_then(|mut twin| case(seed, &mut twin, &mut log));
         if let Err(err) = outcome {
             panic!(
-                "{} fails for seed {seed} (rerun with COLN_FUZZ_SEED={seed}): {err:#}\n\
+                "{} fails for seed {seed} (rerun with {}): {err:#}\n\
                  commits:\n{}",
                 R::NAME,
+                rerun(seed),
                 log.join("\n")
             );
         }
@@ -187,7 +230,7 @@ where
     let mut edges = Live::<Edge>::new();
     let most = max_inserts(seed, 13);
 
-    for commit in 0..COMMITS {
+    for commit in 0..commits() {
         let new_vertices = rng.below(most + 1);
         for _ in 0..new_vertices {
             let vertex = driver.insert(Vertex::new);
@@ -241,7 +284,7 @@ fn bipartite_case(seed: u64, twin: &mut Twin, log: &mut Vec<String>) -> Result<(
     // recursive cases, so these stay smaller.
     let most = max_inserts(seed, 3);
 
-    for commit in 0..COMMITS {
+    for commit in 0..commits() {
         for _ in 0..rng.below(most + 1) {
             let red = driver.insert(Red::new);
             reds.insert(red, &[], commit);
@@ -312,7 +355,7 @@ fn bipartite_over_case(seed: u64, twin: &mut Twin, log: &mut Vec<String>) -> Res
     // sharply as these cases grow.
     let most = max_inserts(seed, 2);
 
-    for commit in 0..COMMITS {
+    for commit in 0..commits() {
         for _ in 0..rng.below(most + 1) {
             let red = driver.insert(Red::new);
             reds.insert(red, &[], commit);
@@ -399,6 +442,20 @@ fn bipartite_over_case(seed: u64, twin: &mut Twin, log: &mut Vec<String>) -> Res
         ));
     }
     Ok(())
+}
+
+#[test]
+fn the_sizes_grow_with_the_seed_up_to_the_limit() {
+    // Without `COLN_FUZZ_MAX_ROWS`, which no normal test run sets.
+    if std::env::var("COLN_FUZZ_MAX_ROWS").is_ok() {
+        return;
+    }
+    let sizes: Vec<u64> = (0..12).map(|step| max_inserts(step * 5, 200)).collect();
+    assert_eq!(sizes, [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 200]);
+    assert_eq!(max_inserts(4, 13), 1);
+    assert_eq!(max_inserts(1000, 13), 13);
+    assert_eq!(max_inserts(1000, 2), 2);
+    assert_eq!(max_inserts(u64::MAX, u64::MAX), u64::MAX);
 }
 
 #[test]
