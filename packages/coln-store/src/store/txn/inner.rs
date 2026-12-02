@@ -142,6 +142,9 @@ impl TxnData {
         Ok(TxRowId::Pending(temp_id))
     }
 
+    /// Checks if the added row already exists (whether in a table or in the pending
+    /// values just added), if so returns a `TxRowId::Existing`
+    /// otherwise a `TxRowId::Pending`.
     pub(crate) fn add(
         &mut self,
         view: ReadView,

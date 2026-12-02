@@ -18,7 +18,7 @@ use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue, StoreTuple};
 
 use crate::ir::Schema;
 
-use super::{Column, IdColumn};
+use super::{Column, IdColumn, ValidationError};
 
 pub struct IndexMeta<'a> {
     pub key_cols: &'a [usize],
@@ -72,6 +72,49 @@ impl TableIndex {
             column.insert(position, cell);
         }
         self.values.insert(position, value);
+    }
+
+    /// Insert `value` under `key`, answering the uniqueness questions an
+    /// insert needs from the same binary-search pass that finds the slot.
+    ///
+    /// The range of matching entries is narrowed one key column at a time, so
+    /// once the first `unique_prefix` columns are matched the primary-key
+    /// check is read off that range, and once every column is matched the
+    /// range holds exactly the entries with an identical key.
+    ///
+    /// Returns the first row id already stored under the identical full key,
+    /// if any. A taken `unique_prefix` is rejected before anything is
+    /// written, leaving the index unchanged.
+    pub(super) fn insert_checked_unique(
+        &mut self,
+        key: impl Into<StoreTuple>,
+        value: PackedRowId,
+        unique_prefix: Option<usize>,
+    ) -> Result<Option<PackedRowId>, ValidationError> {
+        let key = key.into();
+        if key.len() != self.key_cols.len() {
+            panic!("insertion key length must be the same as the index length");
+        }
+
+        let mut range = 0..self.values.len();
+        // An empty unique prefix means the table holds at most one row.
+        if unique_prefix == Some(0) && !range.is_empty() {
+            return Err(ValidationError::DuplicatePrimaryKey);
+        }
+        for (matched, (column, cell)) in self.keys.iter().zip(key.iter()).enumerate() {
+            range = column.scope_to_value(cell, range);
+            if unique_prefix == Some(matched + 1) && !range.is_empty() {
+                return Err(ValidationError::DuplicatePrimaryKey);
+            }
+        }
+        let existing = (!range.is_empty()).then(|| self.values.at(range.start));
+
+        let position = self.values.scope_to_value(value, range).end;
+        for (column, cell) in self.keys.iter_mut().zip(key) {
+            column.insert(position, cell);
+        }
+        self.values.insert(position, value);
+        Ok(existing)
     }
 
     pub(super) fn remove(&mut self, key: &[StoreScalarValue], value: PackedRowId) {
@@ -229,6 +272,104 @@ mod tests {
             vec![other]
         );
         assert_eq!(index.values.len(), 3);
+    }
+
+    fn i32_key(cells: &[i32]) -> StoreTuple {
+        cells.iter().copied().map(StoreScalarValue::I32).collect()
+    }
+
+    /// `insert_checked` reports a row stored under the identical full key,
+    /// ignores rows that only share a prefix, and keeps every entry it adds
+    /// findable exactly as `insert` would.
+    #[rstest]
+    fn insert_checked_reports_identical_key(
+        #[from(i32_index)]
+        #[with(&[0, 1])]
+        mut index: TableIndex,
+    ) {
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[1, 2]), packed(5), None),
+            Ok(None)
+        );
+        // Shares only the first column: not identical.
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[1, 3]), packed(6), None),
+            Ok(None)
+        );
+        // Identical key; the earlier row is reported even though the new row
+        // id sorts before it.
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[1, 2]), packed(1), None),
+            Ok(Some(packed(5)))
+        );
+        // With two rows under the key, the lowest row id is reported.
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[1, 2]), packed(9), None),
+            Ok(Some(packed(1)))
+        );
+
+        assert_eq!(
+            index.get(&i32_key(&[1, 2])).collect::<Vec<_>>(),
+            vec![packed(1), packed(5), packed(9)]
+        );
+        assert_eq!(
+            index.get(&i32_key(&[1, 3])).collect::<Vec<_>>(),
+            vec![packed(6)]
+        );
+        assert_eq!(index.values.len(), 4);
+    }
+
+    /// A taken unique prefix is rejected without touching the index, while a
+    /// row differing within the prefix is accepted.
+    #[rstest]
+    fn insert_checked_rejects_taken_unique_prefix(
+        #[from(i32_index)]
+        #[with(&[0, 1])]
+        mut index: TableIndex,
+    ) {
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[1, 2]), packed(1), Some(1)),
+            Ok(None)
+        );
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[1, 7]), packed(2), Some(1)),
+            Err(ValidationError::DuplicatePrimaryKey)
+        );
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[2, 2]), packed(3), Some(1)),
+            Ok(None)
+        );
+
+        assert_eq!(index.values.len(), 2);
+        assert_eq!(
+            index.get(&i32_key(&[1])).collect::<Vec<_>>(),
+            vec![packed(1)]
+        );
+    }
+
+    /// An empty unique prefix admits a single row, and a zero-column index
+    /// without one reports every earlier row as identical.
+    #[rstest]
+    fn insert_checked_empty_prefix_and_zero_columns(
+        #[from(i32_index)]
+        #[with(&[])]
+        mut index: TableIndex,
+    ) {
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[]), packed(1), Some(0)),
+            Ok(None)
+        );
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[]), packed(2), Some(0)),
+            Err(ValidationError::DuplicatePrimaryKey)
+        );
+        assert_eq!(index.values.len(), 1);
+
+        assert_eq!(
+            index.insert_checked_unique(i32_key(&[]), packed(2), None),
+            Ok(Some(packed(1)))
+        );
+        assert_eq!(index.values.len(), 2);
     }
 
     /// Entries stay sorted by (c1, c0, row id) under adversarial insert

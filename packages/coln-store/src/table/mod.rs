@@ -590,31 +590,31 @@ impl Table {
         rowing: &mut Rowing,
     ) -> Result<(), ValidationError> {
         let values = values.into_iter();
-        // Checked before anything is recorded, so a rejected row leaves behind
-        // neither an index entry nor a staged union.
-        if let Some(unique_cols) = self.pk
-            && self.index.contains_key(&values.as_slice()[..unique_cols])
-        {
-            return Err(ValidationError::DuplicatePrimaryKey);
-        };
-
-        // A structurally identical row is stored anyway: rowing unions the two
-        // ids and a later rebuild pass collapses them.
-        if self.cons
-            && let Some(old) = self
-                .index_seek(values.as_slice())
-                .expect("valid structural index and key structure")
-                .next()
-        {
-            rowing.stage_union(self.oid, old, row_id);
-        }
+        debug_assert_eq!(values.len(), self.schema.columns.len());
 
         // Checks for existing row ids
         if let Ok(_pos) = self.row_ids.position(row_id) {
             panic!("should never insert a rowid that already exists");
         }
 
-        self.insert_packed(values, row_id);
+        // One index pass both rejects a taken primary key (before anything is
+        // written, so a rejected row leaves no index entry and no staged union)
+        // and finds any structurally identical row.
+        let existing = self.index.insert_checked_unique(
+            values.clone().collect::<StoreTuple>(),
+            row_id,
+            self.pk,
+        )?;
+
+        // A structurally identical row is stored anyway: rowing unions the two
+        // ids and a later rebuild pass collapses them.
+        if self.cons
+            && let Some(old) = existing
+        {
+            rowing.stage_union(self.oid, old, row_id);
+        }
+
+        self.insert_columns(values, row_id);
         Ok(())
     }
 
@@ -632,7 +632,15 @@ impl Table {
 
         self.index
             .insert(values.clone().collect::<StoreTuple>(), row_id);
+        self.insert_columns(values, row_id);
+    }
 
+    /// Place a row in columnar storage only; the caller keeps the index in step.
+    fn insert_columns(
+        &mut self,
+        values: impl IntoIterator<Item = StoreScalarValue>,
+        row_id: PackedRowId,
+    ) {
         // TODO this should only be maintained when a table needs rebuild, i.e. a structural table.
         // for child in Self::referenced_ids(&values) {
         //     self.rebuild_index.entry(child).or_default().push(row_id);
@@ -642,7 +650,7 @@ impl Table {
             Ok(pos) | Err(pos) => pos,
         };
         self.row_ids.insert(pos, row_id);
-        for (i, v) in values.enumerate() {
+        for (i, v) in values.into_iter().enumerate() {
             self.cols[i].insert(pos, v);
         }
     }
