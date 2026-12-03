@@ -112,37 +112,24 @@ impl QueryTuple {
             .iter()
             .map(move |col| match col.ty() {
                 crate::ir::ColType::RowId { .. } => {
-                    // TODO: @Leo when you have u32 in query engine, update this as well
-                    // instead of narrowing the U64 values returned by its adapter.
                     let commit_idx = match scalars.next() {
                         Some(QueryScalarValue::U32(value)) => value,
-                        Some(QueryScalarValue::U64(value)) => {
-                            u32::try_from(value).expect("row id commit index must fit in a U32")
-                        }
-                        _ => panic!("row id commit index must be a U32 or U64"),
+                        _ => panic!("row id commit index must be a u32"),
                     };
                     let counter = match scalars.next() {
                         Some(QueryScalarValue::U32(value)) => value,
-                        Some(QueryScalarValue::U64(value)) => {
-                            u32::try_from(value).expect("row id counter must fit in a U32")
-                        }
-                        _ => panic!("row id counter must be a U32 or U64"),
+                        _ => panic!("row id counter must be a u32"),
                     };
                     StoreScalarValue::RowId(PackedRowId {
                         commit_idx,
                         counter,
                     })
                 }
-                crate::ir::ColType::BuiltinTy { .. } => {
-                    match scalars.next().expect("the tuple fits its schema") {
-                        // TODO: @Leo when you have i32 in query engine, drop this
-                        // narrowing of the I64 values returned by its adapter.
-                        QueryScalarValue::I64(value) => StoreScalarValue::I32(
-                            i32::try_from(value).expect("int column must fit in an I32"),
-                        ),
-                        value => StoreScalarValue::from(value),
-                    }
-                }
+                crate::ir::ColType::BuiltinTy { .. } => StoreScalarValue::from(
+                    scalars
+                        .next()
+                        .expect("the tuple fits the arity of its schema"),
+                ),
             })
     }
 }
@@ -184,8 +171,8 @@ mod tests {
         let schema =
             ColnSchema::<Violations>::for_law(&ir::Path::from("law"), [(&r.0, &r.1), (&x.0, &x.1)]);
         let tuple: QueryTuple = [
-            QueryScalarValue::U64(3),
-            QueryScalarValue::U64(7),
+            QueryScalarValue::U32(3),
+            QueryScalarValue::U32(7),
             QueryScalarValue::I32(42),
         ]
         .into_iter()

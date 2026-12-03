@@ -476,8 +476,12 @@ impl QueryEngineCols {
     pub const ROW_ID_COLS: usize = 2;
     /// The suffix of the hash column of a row id.
     pub const HASH_COL_SUFFIX: &'static str = "RowIdHash";
+    /// The type of the hash column of a row id.
+    pub const HASH_COL_TY: QueryScalarType = QueryScalarType::U32(());
     /// The suffix of the counter column of a row id.
     pub const CTR_COL_SUFFIX: &'static str = "RowIdCtr";
+    /// The type of the counter column of a row id.
+    pub const CTR_COL_TY: QueryScalarType = QueryScalarType::U32(());
 
     /// From the perspective of coln-query, a row id is flattened into two
     /// columns: the commit hash of the creating transaction and a counter,
@@ -486,12 +490,12 @@ impl QueryEngineCols {
         [
             QueryEngineCol {
                 name: ir::Path::from(Self::HASH_COL_SUFFIX),
-                ty: QueryScalarType::U64(()),
+                ty: Self::HASH_COL_TY,
                 references: None,
             },
             QueryEngineCol {
                 name: ir::Path::from(Self::CTR_COL_SUFFIX),
-                ty: QueryScalarType::U64(()),
+                ty: Self::CTR_COL_TY,
                 references: None,
             },
         ]
@@ -503,12 +507,12 @@ impl QueryEngineCols {
         [
             QueryEngineCol {
                 name: name.clone().append(Self::HASH_COL_SUFFIX),
-                ty: QueryScalarType::U64(()),
+                ty: Self::HASH_COL_TY,
                 references: Some(foreign_entity.clone()),
             },
             QueryEngineCol {
                 name: name.clone().append(Self::CTR_COL_SUFFIX),
-                ty: QueryScalarType::U64(()),
+                ty: Self::CTR_COL_TY,
                 references: Some(foreign_entity.clone()),
             },
         ]
@@ -594,8 +598,8 @@ mod tests {
         let compiler = CompilerCols::from(vars.iter().map(|v| (&v.0, &v.1)));
         let query = QueryEngineCols::from(compiler.0.as_slice(), false);
         assert_eq!(names(&query), ["a", "b.RowIdHash", "b.RowIdCtr", "c"]);
-        assert!(matches!(query.inner()[1].ty(), QueryScalarType::U64(())));
-        assert!(matches!(query.inner()[2].ty(), QueryScalarType::U64(())));
+        assert!(matches!(query.inner()[1].ty(), QueryScalarType::U32(())));
+        assert!(matches!(query.inner()[2].ty(), QueryScalarType::U32(())));
         assert_eq!(
             query.inner()[1].references().as_ref().unwrap(),
             &Path::from("Other")
