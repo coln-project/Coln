@@ -469,7 +469,7 @@ mod tests {
     fn schema(name: &str) -> TableSchema {
         table_schema(
             name,
-            [("x", ScalarType::Uint), ("y", ScalarType::Uint)],
+            [("x", ScalarType::U64), ("y", ScalarType::U64)],
             ["x"],
         )
     }
@@ -543,7 +543,7 @@ mod tests {
         assert!(
             program
                 .to_tree()
-                .contains("init: Source \"edge\" (x: uint, y: uint) key(x)"),
+                .contains("init: Source \"edge\" (x: u64, y: u64) key(x)"),
             "{}",
             program.to_tree()
         );
@@ -569,14 +569,14 @@ mod tests {
         // because the rows and the schema are in the node. Copies are shown
         // where they are not one, so a bag is distinguishable from a set.
         let constant = ConstantExpr::new(
-            table_schema("digits", [("d", ScalarType::Uint)], []),
+            table_schema("digits", [("d", ScalarType::U64)], []),
             [
                 (
-                    TupleValue::new(vec![ScalarTypedValue::Uint(1)]),
+                    TupleValue::new(vec![ScalarTypedValue::U64(1)]),
                     Multiplicity::new(2).expect("two copies"),
                 ),
                 (
-                    TupleValue::new(vec![ScalarTypedValue::Uint(2)]),
+                    TupleValue::new(vec![ScalarTypedValue::U64(2)]),
                     Multiplicity::ONE,
                 ),
             ],
@@ -585,7 +585,7 @@ mod tests {
         let code = QueryIr::new(vec![expr_stmt(Expr::from(constant))]);
         assert_eq!(
             code.to_tree(),
-            "ExprStmt\n└─ expr: Constant (d: uint) [[1]×2, [2]]"
+            "ExprStmt\n└─ expr: Constant (d: u64) [[1]×2, [2]]"
         );
     }
 

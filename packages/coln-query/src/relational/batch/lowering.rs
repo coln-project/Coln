@@ -1004,7 +1004,7 @@ fn tuple_element(elements: &[RelInfo], index: &Expr) -> Result<RelInfo> {
     let Expr::Literal(index) = index else {
         bail!("batch lowering only supports a literal tuple index");
     };
-    let Literal::Uint(index) = index.value else {
+    let Literal::U64(index) = index.value else {
         bail!("a tuple index must be an unsigned integer");
     };
     usize::try_from(index)
@@ -1062,7 +1062,7 @@ mod tests {
         .map(|(name, columns)| {
             let columns = columns
                 .into_iter()
-                .map(|column| PlanColumn::new(column, PlanType::Uint))
+                .map(|column| PlanColumn::new(column, PlanType::U64))
                 .collect();
             (
                 SourceId::from(name),
@@ -1074,9 +1074,9 @@ mod tests {
             TableSchema::new(
                 EntityRef::from("person"),
                 vec![
-                    PlanColumn::new("id", PlanType::Uint),
+                    PlanColumn::new("id", PlanType::U64),
                     PlanColumn::new("name", PlanType::String),
-                    PlanColumn::new("age", PlanType::Iint),
+                    PlanColumn::new("age", PlanType::I64),
                     PlanColumn::new("active", PlanType::Bool),
                 ],
                 vec![],
@@ -1102,7 +1102,7 @@ mod tests {
 
     fn lit(value: u64) -> Expr {
         Expr::from(LiteralExpr {
-            value: Literal::Uint(value),
+            value: Literal::U64(value),
         })
     }
 
@@ -1329,7 +1329,7 @@ mod tests {
                 "from_three",
                 SelectionExpr {
                     relation: Expr::from(SourceExpr::new(src("edge"))),
-                    condition: equals("from", Literal::Uint(3)),
+                    condition: equals("from", Literal::U64(3)),
                 },
             ),
             out("from_three"),
@@ -1754,7 +1754,7 @@ mod tests {
                 "young",
                 SelectionExpr {
                     relation: var("anns"),
-                    condition: equals("age", Literal::Iint(-5)),
+                    condition: equals("age", Literal::I64(-5)),
                 },
             ),
             let_rel(
@@ -1832,7 +1832,7 @@ mod tests {
             "bad_selection",
             SelectionExpr {
                 relation: Expr::from(SourceExpr::new(src("person"))),
-                condition: equals("name", Literal::Uint(3)),
+                condition: equals("name", Literal::U64(3)),
             },
         )])
         .unwrap_err();
@@ -1889,7 +1889,7 @@ mod tests {
     /// it exactly as it reads a source.
     #[test]
     fn s17_a_constant_becomes_a_materialized_base_table() {
-        let pairs = table_schema("pairs", [("a", PlanType::Uint), ("b", PlanType::Uint)], []);
+        let pairs = table_schema("pairs", [("a", PlanType::U64), ("b", PlanType::U64)], []);
         let constant = ConstantExpr::set(pairs, [tuple!(1u64, 2u64), tuple!(3u64, 4u64)]).unwrap();
         let plan = lower_plan(vec![let_rel("pairs", constant), out("pairs")]).unwrap();
 
@@ -1919,11 +1919,7 @@ mod tests {
     /// out, exactly like a fed row's.
     #[test]
     fn s18_a_constant_carries_every_type_the_engine_stores() {
-        let words = table_schema(
-            "words",
-            [("w", PlanType::String), ("n", PlanType::Iint)],
-            [],
-        );
+        let words = table_schema("words", [("w", PlanType::String), ("n", PlanType::I64)], []);
         let constant =
             ConstantExpr::set(words, [tuple!("ann", -5i64), tuple!("bob", 30i64)]).unwrap();
         let plan = lower_plan(vec![let_rel("words", constant), out("words")]).unwrap();
@@ -1950,7 +1946,7 @@ mod tests {
         // This backend lowers constants as sets for now, so copies have
         // nowhere to go.
         let twice = ConstantExpr::set(
-            table_schema("ones", [("a", PlanType::Uint)], []),
+            table_schema("ones", [("a", PlanType::U64)], []),
             [tuple!(1u64), tuple!(1u64)],
         )
         .unwrap();

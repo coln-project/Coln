@@ -12,12 +12,12 @@
 //! [`Snapshot`]. Where the incremental backend reports deltas, this backend
 //! reports states.
 //!
-//! Values keep their plan types end to end: unsigned and signed integers,
-//! booleans, characters and strings. The engine stores every cell as a
-//! typed key (see `coln_batch::types`); strings go through a dictionary
-//! the runtime owns, so their keys stay stable across commits. `Null` is
-//! the one plan type the backend refuses, at build time for schemas and at
-//! feed time for rows.
+//! Values keep their plan types end to end: 64-bit unsigned and signed
+//! integers, booleans, characters and strings. The engine stores every cell
+//! as a typed key (see `coln_batch::types`); strings go through a dictionary
+//! the runtime owns, so their keys stay stable across commits. The backend
+//! refuses `Null` and the 32-bit integers, which the engine has no type for,
+//! at build time for schemas and at feed time for rows.
 //!
 //! # Interim: base tables arrive by push
 //!

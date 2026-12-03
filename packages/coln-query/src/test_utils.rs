@@ -75,6 +75,9 @@ pub mod dump {
     }
 }
 
+type RowIdHash = u32;
+type RowIdCtr = u32;
+
 /// Builders for FLIR by hand, for the realms no `.json` fixture covers — a
 /// monitored rule today, since coln-compiler does not emit one yet.
 ///
@@ -183,11 +186,9 @@ pub mod flir_builders {
         ir::El::Var { index }
     }
 
-    pub fn lit_term(value: i64) -> ir::El {
+    pub fn lit_term(value: i32) -> ir::El {
         ir::El::Lit {
-            lit: ir::Lit::Int {
-                value: value.try_into().unwrap(),
-            },
+            lit: ir::Lit::Int { value },
         }
     }
 
@@ -206,6 +207,7 @@ pub mod flir_builders {
 /// which is the pair of transactions the monitored semantics turn on.
 pub mod monitored_flir {
     use super::flir_builders;
+    use crate::test_utils::{RowIdCtr, RowIdHash};
     use coln_flir_rs::{
         engine::query::{QueryScalarValue, QueryTuple},
         ir,
@@ -216,7 +218,7 @@ pub mod monitored_flir {
     /// The monitored rule, and so also the sink its violations arrive on.
     pub const RULE: &str = "m";
     /// The only value of `a` the rule tolerates.
-    pub const PERMITTED: i64 = 1;
+    pub const PERMITTED: i32 = 1;
 
     pub fn realm() -> ir::FlatRealm {
         // The single variable `x`, bound to column 0 (`a`) on both sides.
@@ -245,7 +247,7 @@ pub mod monitored_flir {
 
     /// One row of [`TABLE`]: the implicit row id, which reaches the query engine
     /// as its two halves, followed by the declared column `a`.
-    pub fn row(row_id_hash: u64, row_id_ctr: u64, a: i64) -> QueryTuple {
+    pub fn row(row_id_hash: RowIdHash, row_id_ctr: RowIdCtr, a: i32) -> QueryTuple {
         [
             QueryScalarValue::from(row_id_hash),
             QueryScalarValue::from(row_id_ctr),
@@ -257,7 +259,10 @@ pub mod monitored_flir {
 }
 
 pub mod flir {
-    use crate::api::transaction::{StoreDelta, TableDelta, ZRowExt};
+    use crate::{
+        api::transaction::{StoreDelta, TableDelta, ZRowExt},
+        test_utils::{RowIdCtr, RowIdHash},
+    };
     use coln_flir_rs::{
         engine::query::{QueryScalarValue, QueryTuple},
         ir,
@@ -278,8 +283,8 @@ pub mod flir {
     /// Builds the ground table deltas of the realm `R`, row by row, and hands
     /// them out an epoch at a time.
     pub struct Flir<R> {
-        hash: u64,
-        ctr: u64,
+        hash: RowIdHash,
+        ctr: RowIdCtr,
         ground_tables: HashMap<ir::Path, TableDelta>,
         phantom: PhantomData<R>,
     }
@@ -297,10 +302,10 @@ pub mod flir {
         pub fn load(&self) -> ir::FlatRealm {
             R::load()
         }
-        pub fn epoch(&self) -> u64 {
+        pub fn epoch(&self) -> RowIdHash {
             self.hash
         }
-        pub fn ctr(&self) -> u64 {
+        pub fn ctr(&self) -> RowIdCtr {
             self.ctr
         }
         pub fn next_row_id(&mut self) -> RowId {
@@ -317,7 +322,7 @@ pub mod flir {
             debug_assert!(self.ground_tables.is_empty());
             store_delta
         }
-        pub fn next_ctr(&mut self) -> u64 {
+        pub fn next_ctr(&mut self) -> RowIdCtr {
             let ctr = self.ctr;
             self.ctr += 1;
             ctr
@@ -396,18 +401,18 @@ pub mod flir {
 
     #[derive(Clone, Copy)]
     pub struct RowId {
-        hash: u64,
-        ctr: u64,
+        hash: RowIdHash,
+        ctr: RowIdCtr,
     }
 
     impl RowId {
-        pub fn new(hash: u64, ctr: u64) -> Self {
+        pub fn new(hash: RowIdHash, ctr: RowIdCtr) -> Self {
             Self { hash, ctr }
         }
-        pub fn hash(&self) -> u64 {
+        pub fn hash(&self) -> RowIdHash {
             self.hash
         }
-        pub fn ctr(&self) -> u64 {
+        pub fn ctr(&self) -> RowIdCtr {
             self.ctr
         }
     }
@@ -657,10 +662,10 @@ impl InputRel for PersonRel {
         table_schema(
             "person",
             [
-                ("person_id", ScalarType::Uint),
+                ("person_id", ScalarType::U64),
                 ("name", ScalarType::String),
-                ("age", ScalarType::Uint),
-                ("profession_id", ScalarType::Uint),
+                ("age", ScalarType::U64),
+                ("profession_id", ScalarType::U64),
             ],
             ["person_id"],
         )
@@ -670,7 +675,7 @@ impl InputRel for PersonRel {
 impl From<PersonRel> for TupleKey {
     fn from(person: PersonRel) -> Self {
         TupleKey {
-            data: vec![ScalarTypedValue::Uint(person.person_id)],
+            data: vec![ScalarTypedValue::U64(person.person_id)],
         }
     }
 }
@@ -679,10 +684,10 @@ impl From<PersonRel> for TupleValue {
     fn from(person: PersonRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(person.person_id),
+                ScalarTypedValue::U64(person.person_id),
                 ScalarTypedValue::String(person.name),
-                ScalarTypedValue::Uint(person.age),
-                ScalarTypedValue::Uint(person.profession_id),
+                ScalarTypedValue::U64(person.age),
+                ScalarTypedValue::U64(person.profession_id),
             ],
         }
     }
@@ -699,7 +704,7 @@ impl InputRel for ProfessionRel {
         table_schema(
             "profession",
             [
-                ("profession_id", ScalarType::Uint),
+                ("profession_id", ScalarType::U64),
                 ("name", ScalarType::String),
             ],
             ["profession_id"],
@@ -710,7 +715,7 @@ impl InputRel for ProfessionRel {
 impl From<ProfessionRel> for TupleKey {
     fn from(profession: ProfessionRel) -> Self {
         TupleKey {
-            data: vec![ScalarTypedValue::Uint(profession.profession_id)],
+            data: vec![ScalarTypedValue::U64(profession.profession_id)],
         }
     }
 }
@@ -719,7 +724,7 @@ impl From<ProfessionRel> for TupleValue {
     fn from(profession: ProfessionRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(profession.profession_id),
+                ScalarTypedValue::U64(profession.profession_id),
                 ScalarTypedValue::String(profession.name),
             ],
         }
@@ -826,9 +831,9 @@ impl InputRel for PlainRel {
         table_schema(
             "plain",
             [
-                ("a", ScalarType::Uint),
-                ("b", ScalarType::Uint),
-                ("c", ScalarType::Uint),
+                ("a", ScalarType::U64),
+                ("b", ScalarType::U64),
+                ("c", ScalarType::U64),
             ],
             [],
         )
@@ -845,9 +850,9 @@ impl From<PlainRel> for TupleValue {
     fn from(fact: PlainRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(fact.a),
-                ScalarTypedValue::Uint(fact.b),
-                ScalarTypedValue::Uint(fact.c),
+                ScalarTypedValue::U64(fact.a),
+                ScalarTypedValue::U64(fact.b),
+                ScalarTypedValue::U64(fact.c),
             ],
         }
     }
@@ -877,9 +882,9 @@ impl InputRel for EdgeRel {
         table_schema(
             "edges",
             [
-                ("from", ScalarType::Uint),
-                ("to", ScalarType::Uint),
-                ("weight", ScalarType::Uint),
+                ("from", ScalarType::U64),
+                ("to", ScalarType::U64),
+                ("weight", ScalarType::U64),
                 ("active", ScalarType::Bool),
             ],
             ["from", "to"],
@@ -891,8 +896,8 @@ impl From<EdgeRel> for TupleKey {
     fn from(edge: EdgeRel) -> Self {
         TupleKey {
             data: vec![
-                ScalarTypedValue::Uint(edge.from),
-                ScalarTypedValue::Uint(edge.to),
+                ScalarTypedValue::U64(edge.from),
+                ScalarTypedValue::U64(edge.to),
             ],
         }
     }
@@ -902,9 +907,9 @@ impl From<EdgeRel> for TupleValue {
     fn from(edge: EdgeRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(edge.from),
-                ScalarTypedValue::Uint(edge.to),
-                ScalarTypedValue::Uint(edge.weight),
+                ScalarTypedValue::U64(edge.from),
+                ScalarTypedValue::U64(edge.to),
+                ScalarTypedValue::U64(edge.weight),
                 ScalarTypedValue::Bool(edge.active),
             ],
         }
@@ -935,10 +940,10 @@ impl InputRel for SetRel {
         table_schema(
             "set",
             [
-                ("RepId", ScalarType::Uint),
-                ("Ctr", ScalarType::Uint),
-                ("Key", ScalarType::Uint),
-                ("Value", ScalarType::Uint),
+                ("RepId", ScalarType::U64),
+                ("Ctr", ScalarType::U64),
+                ("Key", ScalarType::U64),
+                ("Value", ScalarType::U64),
             ],
             ["RepId", "Ctr"],
         )
@@ -981,10 +986,10 @@ impl InputRel for PredRel {
         table_schema(
             "pred",
             [
-                ("FromRepId", ScalarType::Uint),
-                ("FromCtr", ScalarType::Uint),
-                ("ToRepId", ScalarType::Uint),
-                ("ToCtr", ScalarType::Uint),
+                ("FromRepId", ScalarType::U64),
+                ("FromCtr", ScalarType::U64),
+                ("ToRepId", ScalarType::U64),
+                ("ToCtr", ScalarType::U64),
             ],
             ["FromRepId", "FromCtr", "ToRepId", "ToCtr"],
         )

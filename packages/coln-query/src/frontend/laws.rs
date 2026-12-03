@@ -218,8 +218,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x"], &["t(x)"], &["u(x)", "x == 1"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- u(x), x == 1.".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- u(x), x == 1.".into()),
             )
         );
     }
@@ -230,8 +230,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x"], &["t(x)"], &["x > 1", "x < 5"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- t(x), x > 1, x < 5.".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- t(x), x > 1, x < 5.".into()),
             )
         );
     }
@@ -243,8 +243,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x", "y"], &["t(x)"], &["u(x, y)"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- u(x, y).".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- u(x, y).".into()),
             )
         );
     }
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(
             lowered(law(&["x", "y"], &["t(x)"], &["u(y)"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent().".into(),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent().".into(),
                 Some(".decl m#consequent()\nm#consequent() :- u(y).".into()),
             )
         );
@@ -266,10 +266,9 @@ mod tests {
         assert_eq!(
             lowered(law(&["y", "x"], &["t(x, y)"], &["u(x, y, z)"])),
             (
-                ".decl m(y: uint, x: uint)\nm(y, x) :- t(x, y), !m#consequent(y, x).".into(),
+                ".decl m(y: u64, x: u64)\nm(y, x) :- t(x, y), !m#consequent(y, x).".into(),
                 Some(
-                    ".decl m#consequent(y: uint, x: uint)\nm#consequent(y, x) :- u(x, y, z)."
-                        .into()
+                    ".decl m#consequent(y: u64, x: u64)\nm#consequent(y, x) :- u(x, y, z).".into()
                 ),
             )
         );
@@ -280,7 +279,7 @@ mod tests {
         for (consequent, negated) in [("u(x)", "!u(x)"), ("!u(x)", "u(x)"), ("x == 1", "x != 1")] {
             assert_eq!(
                 lowered(law(&["x"], &["t(x)"], &[consequent])),
-                (format!(".decl m(x: uint)\nm(x) :- t(x), {negated}."), None)
+                (format!(".decl m(x: u64)\nm(x) :- t(x), {negated}."), None)
             );
         }
         assert_eq!(
@@ -296,8 +295,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x"], &["t(x)"], &["!u(x, y)"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- t(x), !u(x, y).".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- t(x), !u(x, y).".into()),
             )
         );
         // An empty antecedent grounds nothing.

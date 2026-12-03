@@ -418,15 +418,15 @@ mod test {
         assert_eq!(
             derived_data_delta["view.outgoing-edges"],
             [
-                zrow!(1 [0_u64, 0_u64, 0_u64, 1_u64, 1_u64, 0_u64]),
-                zrow!(1 [0_u64, 1_u64, 0_u64, 2_u64, 1_u64, 1_u64])
+                zrow!(1 [0_u32, 0_u32, 0_u32, 1_u32, 1_u32, 0_u32]),
+                zrow!(1 [0_u32, 1_u32, 0_u32, 2_u32, 1_u32, 1_u32])
             ]
         );
         assert_eq!(
             derived_data_delta["view.incoming-edges"],
             [
-                zrow!(1 [0_u64, 1_u64, 0_u64, 0_u64, 1_u64, 0_u64]),
-                zrow!(1 [0_u64, 2_u64, 0_u64, 1_u64, 1_u64, 1_u64])
+                zrow!(1 [0_u32, 1_u32, 0_u32, 0_u32, 1_u32, 0_u32]),
+                zrow!(1 [0_u32, 2_u32, 0_u32, 1_u32, 1_u32, 1_u32])
             ]
         );
         assert!(tx1.take_soft_violations().is_empty());
@@ -501,8 +501,8 @@ mod test {
         assert_eq!(
             derived_data_delta["view.triangle"],
             [
-                zrow!(1 [0_u64, 2_u64, 0_u64, 3_u64, 0_u64, 0_u64, 0_u64, 6_u64, 1_u64, 1_u64, 1_u64, 0_u64]),
-                zrow!(1 [0_u64, 3_u64, 0_u64, 0_u64, 0_u64, 1_u64, 1_u64, 1_u64, 0_u64, 4_u64, 1_u64, 2_u64])
+                zrow!(1 [0_u32, 2_u32, 0_u32, 3_u32, 0_u32, 0_u32, 0_u32, 6_u32, 1_u32, 1_u32, 1_u32, 0_u32]),
+                zrow!(1 [0_u32, 3_u32, 0_u32, 0_u32, 0_u32, 1_u32, 1_u32, 1_u32, 0_u32, 4_u32, 1_u32, 2_u32])
             ]
         );
 
@@ -816,7 +816,7 @@ mod test {
             .expect_pending_and_commit();
         assert_eq!(
             committed.take_soft_violations().into_inner(),
-            vec![TableDelta::new("m", [zrow!(1[7_i64])])],
+            vec![TableDelta::new("m", [zrow!(1[7_i32])])],
             "with `u` empty, the row of `t` violates the rule"
         );
 
@@ -825,7 +825,7 @@ mod test {
             .expect_pending_and_commit();
         assert_eq!(
             committed.take_soft_violations().into_inner(),
-            vec![TableDelta::new("m", [zrow!(-1[7_i64])])],
+            vec![TableDelta::new("m", [zrow!(-1[7_i32])])],
             "a row of `u`, whichever, resolves the violation"
         );
 

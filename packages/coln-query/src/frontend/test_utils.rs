@@ -174,7 +174,7 @@ fn term(spec: &str) -> Bind<TestTypedVar, TestLit> {
         .and_then(|rest| rest.strip_suffix('"'));
     match (string, spec.parse::<u64>()) {
         (Some(string), _) => Bind::Lit(TestLit(Literal::String(string.into()))),
-        (None, Ok(value)) => Bind::Lit(TestLit(Literal::Uint(value))),
+        (None, Ok(value)) => Bind::Lit(TestLit(Literal::U64(value))),
         (None, Err(_)) => Bind::Var(TestTypedVar { name: spec.into() }),
     }
 }
@@ -190,7 +190,7 @@ pub(super) fn program(predicates: Vec<TestPredicate>) -> TestLogicalProgram {
 /// The declared columns of a test predicate: a single one, which [`pred`]'s
 /// heads fill with `x`.
 pub(super) fn columns() -> Vec<Column> {
-    vec![Column::new("x", ScalarType::Uint)]
+    vec![Column::new("x", ScalarType::U64)]
 }
 
 /// A declaration for each `name`, all sharing [`columns`].
@@ -263,7 +263,7 @@ impl Identifiable for TestTypedVar {
 
 impl TypedVar for TestTypedVar {
     fn ty(&self) -> ScalarType {
-        ScalarType::Uint
+        ScalarType::U64
     }
 }
 
@@ -282,7 +282,7 @@ pub(super) fn declare(name: &str, columns: &[&str]) -> (PredicateName, Vec<Colum
         name.into(),
         columns
             .iter()
-            .map(|column| Column::new(*column, ScalarType::Uint))
+            .map(|column| Column::new(*column, ScalarType::U64))
             .collect(),
     )
 }

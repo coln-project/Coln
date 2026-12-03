@@ -491,10 +491,7 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
         let relation_clone = Rc::clone(&relation);
 
         let engine = self.engine.clone();
-        let condition = engine
-            .compile(&expr.condition)
-            // TODO: beautify.
-            .expect("Condition compilation error");
+        let condition = engine.compile(&expr.condition)?;
         let environment = ctx.environment.clone();
         let selected = relation_ref
             .as_dbsp()
@@ -531,7 +528,7 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
         let (schema, projected) = match projection_helper(&expr.attributes) {
             ProjectionStrategy::Projection(projection) => {
                 let (schema, projection) =
-                    projection.prepare(relation_ref.as_dbsp().schema(), self.engine.clone());
+                    projection.prepare(relation_ref.as_dbsp().schema(), self.engine.clone())?;
                 let projected = relation_ref.as_dbsp().stream().map_index({
                     let relation_clone = Rc::clone(&relation);
                     let environment = ctx.environment.clone();
@@ -586,13 +583,13 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
             left_key_fields.as_slice(),
             ctx.environment,
             self.engine.clone(),
-        );
+        )?;
         let (right_indexed, _) = reindex_helper(
             &right,
             right_key_fields.as_slice(),
             ctx.environment,
             self.engine.clone(),
-        );
+        )?;
 
         let joined_schema = left
             .borrow()
@@ -607,7 +604,7 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
         {
             Some(ProjectionStrategy::Projection(projection)) => {
                 let (projected_schema, projection) =
-                    projection.prepare(&joined_schema, self.engine.clone());
+                    projection.prepare(&joined_schema, self.engine.clone())?;
                 (projected_schema, Some(projection))
             }
             Some(ProjectionStrategy::Pick(pick)) => {
@@ -678,13 +675,13 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
             left_key_fields.as_slice(),
             ctx.environment,
             self.engine.clone(),
-        );
+        )?;
         let (right_indexed, _) = reindex_helper(
             &right,
             right_key_fields.as_slice(),
             ctx.environment,
             self.engine.clone(),
-        );
+        )?;
 
         let anti_joined_schema = left
             .borrow()

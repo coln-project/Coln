@@ -36,10 +36,10 @@ use std::iter;
 impl From<QueryScalarValue> for ScalarTypedValue {
     fn from(value: QueryScalarValue) -> Self {
         match value {
-            QueryScalarValue::U64(value) => ScalarTypedValue::Uint(value),
-            QueryScalarValue::U32(value) => ScalarTypedValue::Uint(value as u64), // TODO: More scalar types in query engine.
-            QueryScalarValue::I64(value) => ScalarTypedValue::Iint(value),
-            QueryScalarValue::I32(value) => ScalarTypedValue::Iint(value as i64), // TODO: More scalar types in query engine.
+            QueryScalarValue::U64(value) => ScalarTypedValue::U64(value),
+            QueryScalarValue::U32(value) => ScalarTypedValue::U32(value),
+            QueryScalarValue::I64(value) => ScalarTypedValue::I64(value),
+            QueryScalarValue::I32(value) => ScalarTypedValue::I32(value),
             QueryScalarValue::String(value) => ScalarTypedValue::String(value),
         }
     }
@@ -49,8 +49,10 @@ impl From<ScalarTypedValue> for QueryScalarValue {
     fn from(value: ScalarTypedValue) -> Self {
         match value {
             ScalarTypedValue::String(value) => QueryScalarValue::String(value),
-            ScalarTypedValue::Uint(value) => QueryScalarValue::U64(value),
-            ScalarTypedValue::Iint(value) => QueryScalarValue::I64(value),
+            ScalarTypedValue::U64(value) => QueryScalarValue::U64(value),
+            ScalarTypedValue::U32(value) => QueryScalarValue::U32(value),
+            ScalarTypedValue::I64(value) => QueryScalarValue::I64(value),
+            ScalarTypedValue::I32(value) => QueryScalarValue::I32(value),
             ScalarTypedValue::Bool(_) | ScalarTypedValue::Char(_) | ScalarTypedValue::Null(_) => {
                 panic!("Query produced data type which is unsupported by coln")
             }

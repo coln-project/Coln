@@ -926,7 +926,7 @@ impl From<ir::Path> for EntityRef {
 impl From<&ir::Lit> for expr::Literal {
     fn from(value: &ir::Lit) -> Self {
         match value {
-            ir::Lit::Int { value } => expr::Literal::Iint(*value as i64),
+            ir::Lit::Int { value } => expr::Literal::I32(*value),
             ir::Lit::String { value } => expr::Literal::String(value.clone()),
         }
     }
@@ -935,10 +935,10 @@ impl From<&ir::Lit> for expr::Literal {
 impl From<QueryScalarType> for ScalarType {
     fn from(value: QueryScalarType) -> Self {
         match value {
-            QueryScalarType::I32(()) => ScalarType::Iint,
-            QueryScalarType::I64(()) => ScalarType::Iint,
-            QueryScalarType::U32(()) => ScalarType::Uint,
-            QueryScalarType::U64(()) => ScalarType::Uint,
+            QueryScalarType::I32(()) => ScalarType::I32,
+            QueryScalarType::I64(()) => ScalarType::I64,
+            QueryScalarType::U32(()) => ScalarType::U32,
+            QueryScalarType::U64(()) => ScalarType::U64,
             QueryScalarType::String(()) => ScalarType::String,
         }
     }

@@ -44,10 +44,16 @@ pub enum Value {
     String(String),
     /// Unsigned integer value of 64 bits.
     #[subenum(ScalarTypedValue)]
-    Uint(u64),
+    U64(u64),
+    /// Unsigned integer value of 32 bits.
+    #[subenum(ScalarTypedValue)]
+    U32(u32),
     /// Signed integer value of 64 bits.
     #[subenum(ScalarTypedValue)]
-    Iint(i64),
+    I64(i64),
+    /// Signed integer value of 32 bits.
+    #[subenum(ScalarTypedValue)]
+    I32(i32),
     /// Boolean.
     #[subenum(ScalarTypedValue)]
     Bool(bool),
@@ -75,8 +81,10 @@ pub enum Value {
 macro_rules! all_values {
     () => {
         $crate::host::variable::Value::String(_)
-            | $crate::host::variable::Value::Uint(_)
-            | $crate::host::variable::Value::Iint(_)
+            | $crate::host::variable::Value::U64(_)
+            | $crate::host::variable::Value::U32(_)
+            | $crate::host::variable::Value::I64(_)
+            | $crate::host::variable::Value::I32(_)
             | $crate::host::variable::Value::Bool(_)
             | $crate::host::variable::Value::Char(_)
             | $crate::host::variable::Value::Null(_)
@@ -93,8 +101,10 @@ impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Value::String(a), Value::String(b)) => a == b,
-            (Value::Uint(a), Value::Uint(b)) => a == b,
-            (Value::Iint(a), Value::Iint(b)) => a == b,
+            (Value::U64(a), Value::U64(b)) => a == b,
+            (Value::U32(a), Value::U32(b)) => a == b,
+            (Value::I64(a), Value::I64(b)) => a == b,
+            (Value::I32(a), Value::I32(b)) => a == b,
             (Value::Bool(a), Value::Bool(b)) => a == b,
             (Value::Char(a), Value::Char(b)) => a == b,
             (Value::Null(()), Value::Null(())) => true,
@@ -134,25 +144,25 @@ impl From<&str> for Value {
 
 impl From<u64> for Value {
     fn from(value: u64) -> Self {
-        Self::Uint(value)
+        Self::U64(value)
     }
 }
 
 impl From<u32> for Value {
     fn from(value: u32) -> Self {
-        Self::Uint(value as u64)
+        Self::U32(value)
     }
 }
 
 impl From<i64> for Value {
     fn from(value: i64) -> Self {
-        Self::Iint(value)
+        Self::I64(value)
     }
 }
 
 impl From<i32> for Value {
     fn from(value: i32) -> Self {
-        Self::Iint(value as i64)
+        Self::I32(value)
     }
 }
 
@@ -166,8 +176,10 @@ impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::String(value) => write!(f, "\"{value}\""),
-            Value::Uint(value) => write!(f, "{value}"),
-            Value::Iint(value) => write!(f, "{value}"),
+            Value::U64(value) => write!(f, "{value}"),
+            Value::U32(value) => write!(f, "{value}"),
+            Value::I64(value) => write!(f, "{value}"),
+            Value::I32(value) => write!(f, "{value}"),
             Value::Bool(value) => write!(f, "{value}"),
             Value::Char(value) => write!(f, "'{value}'"),
             Value::Null(()) => write!(f, "null"),

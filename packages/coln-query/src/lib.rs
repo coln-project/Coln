@@ -107,29 +107,29 @@ mod test {
         let initialization = vec![Stmt::from(VarStmt {
             name: "a".to_string(),
             initializer: Some(Expr::from(LiteralExpr {
-                value: Literal::Uint(1),
+                value: Literal::U64(1),
             })),
         })];
-        assert_eq!(Pipeline::run(initialization)?.unwrap(), Value::Uint(1));
+        assert_eq!(Pipeline::run(initialization)?.unwrap(), Value::U64(1));
 
         // Reassignment evaluates to the assigned value.
         let reassignment = vec![
             Stmt::from(VarStmt {
                 name: "a".to_string(),
                 initializer: Some(Expr::from(LiteralExpr {
-                    value: Literal::Uint(1),
+                    value: Literal::U64(1),
                 })),
             }),
             Stmt::from(ExprStmt {
                 expr: Expr::from(AssignExpr::new(
                     "a",
                     Expr::from(LiteralExpr {
-                        value: Literal::Uint(2),
+                        value: Literal::U64(2),
                     }),
                 )),
             }),
         ];
-        assert_eq!(Pipeline::run(reassignment)?.unwrap(), Value::Uint(2));
+        assert_eq!(Pipeline::run(reassignment)?.unwrap(), Value::U64(2));
 
         Ok(())
     }
@@ -166,10 +166,10 @@ mod test {
                     callee: Expr::from(VarExpr::new("add")),
                     arguments: vec![
                         Expr::from(LiteralExpr {
-                            value: Literal::Uint(1),
+                            value: Literal::U64(1),
                         }),
                         Expr::from(LiteralExpr {
-                            value: Literal::Uint(2),
+                            value: Literal::U64(2),
                         }),
                     ],
                 }),
@@ -177,7 +177,7 @@ mod test {
         ];
 
         let result = Pipeline::run(function_call)?.unwrap();
-        assert_eq!(Value::Uint(3), result);
+        assert_eq!(Value::U64(3), result);
 
         Ok(())
     }
@@ -192,7 +192,7 @@ mod test {
             Stmt::from(VarStmt {
                 name: "constant".to_string(),
                 initializer: Some(Expr::from(LiteralExpr {
-                    value: Literal::Uint(1),
+                    value: Literal::U64(1),
                 })),
             }),
             Stmt::from(VarStmt {
@@ -212,7 +212,7 @@ mod test {
                                 arguments: vec![
                                     Expr::from(VarExpr::new("constant")),
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ],
                             }),
@@ -608,7 +608,7 @@ mod test {
     #[test]
     fn a_constant_relation_delivers_its_multiplicities_once() -> anyhow::Result<()> {
         let constant = ConstantExpr::new(
-            table_schema("digits", [("d", ScalarType::Uint)], []),
+            table_schema("digits", [("d", ScalarType::U64)], []),
             [
                 (tuple!(1u64), Multiplicity::new(2).expect("two copies")),
                 (tuple!(2u64), Multiplicity::ONE),
@@ -798,7 +798,7 @@ mod test {
                                 (
                                     "hopcount",
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ),
                             ]
@@ -840,7 +840,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -884,7 +884,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -928,7 +928,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -1025,7 +1025,7 @@ mod test {
                                 (
                                     "hopcount",
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ),
                             ]
@@ -1072,7 +1072,7 @@ mod test {
                                         operator: Operator::Addition,
                                         left: Expr::from(VarExpr::new("cur.hopcount")),
                                         right: Expr::from(LiteralExpr {
-                                            value: Literal::Uint(1),
+                                            value: Literal::U64(1),
                                         }),
                                     }),
                                 ),
@@ -1174,13 +1174,13 @@ mod test {
         //
         // A plan with no sources at all, hence nothing to feed before the commit.
         let seed = ConstantExpr::set(
-            table_schema("seed", [("node", ScalarType::Uint)], []),
+            table_schema("seed", [("node", ScalarType::U64)], []),
             [tuple!(0_u64)],
         )?;
         let edges = ConstantExpr::set(
             table_schema(
                 "edges",
-                [("from", ScalarType::Uint), ("to", ScalarType::Uint)],
+                [("from", ScalarType::U64), ("to", ScalarType::U64)],
                 [],
             ),
             [
@@ -1320,7 +1320,7 @@ mod test {
     /// seeded and derived red is reported once, as the incremental backend
     /// counts derivations otherwise.
     fn colouring_plan(steps: Vec<Stmt>) -> Vec<Stmt> {
-        let node = || table_schema("node", [("node", ScalarType::Uint)], []);
+        let node = || table_schema("node", [("node", ScalarType::U64)], []);
         let colour = |name: &str, index: u64| {
             Stmt::from(VarStmt {
                 name: name.to_string(),
@@ -1433,7 +1433,7 @@ mod test {
         // so the step below reaches `blue` two tuples deep. Both are root values
         // the step reads only by indexing, so each element has to be bridged
         // into the step's nested circuit before the union may use it.
-        let node = table_schema("node", [("node", ScalarType::Uint)], []);
+        let node = table_schema("node", [("node", ScalarType::U64)], []);
         let index = |target: Expr, index: u64| {
             Expr::from(GetIndexExpr {
                 target,
@@ -1766,8 +1766,8 @@ mod test {
             TableSchema::new(
                 EntityRef::from("cells"),
                 vec![
-                    Column::new("id", ScalarType::Uint),
-                    Column::new("delta", ScalarType::Iint),
+                    Column::new("id", ScalarType::U64),
+                    Column::new("delta", ScalarType::I64),
                     Column::new("label", ScalarType::String),
                     Column::new("flag", ScalarType::Bool),
                     Column::new("initial", ScalarType::Char),
@@ -1866,7 +1866,7 @@ mod test {
 
         let uint_column = TableSchema::new(
             EntityRef::from("t"),
-            vec![Column::new("n", ScalarType::Uint)],
+            vec![Column::new("n", ScalarType::U64)],
             vec![],
         );
         let mut rt = Pipeline::batch().runtime(&mut TestProgram::new(plan(), [uint_column]))?;
@@ -1883,8 +1883,10 @@ mod test {
     fn typed_cell(ty: ScalarType, x: u64) -> ScalarTypedValue {
         use crate::scalarial::ScalarType;
         match ty {
-            ScalarType::Uint => ScalarTypedValue::Uint(u64::MAX - x),
-            ScalarType::Iint => ScalarTypedValue::Iint(x as i64 - 5),
+            ScalarType::U64 => ScalarTypedValue::U64(u64::MAX - x),
+            ScalarType::U32 => ScalarTypedValue::U32(u32::MAX - (x as u32)),
+            ScalarType::I64 => ScalarTypedValue::I64(x as i64 - 5),
+            ScalarType::I32 => ScalarTypedValue::I32(x as i32 - 5),
             ScalarType::Bool => {
                 assert!(x < 2, "boolean instances use the domain 0..2");
                 ScalarTypedValue::Bool(x == 1)
@@ -1898,8 +1900,8 @@ mod test {
     }
 
     const STORED_TYPES: [ScalarType; 5] = [
-        ScalarType::Uint,
-        ScalarType::Iint,
+        ScalarType::U64,
+        ScalarType::I64,
         ScalarType::Bool,
         ScalarType::Char,
         ScalarType::String,

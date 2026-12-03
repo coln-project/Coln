@@ -9,19 +9,6 @@
 pub use crate::host::variable::ScalarTypedValue;
 use std::fmt::{self, Display, Formatter};
 
-macro_rules! expect_data {
-    ( $instance:expr, $variant:path ) => {{
-        match $instance {
-            $variant(data) => data,
-            _ => panic!(
-                "Expected a value of type `{}` but got `{}`",
-                stringify!($variant),
-                $instance
-            ),
-        }
-    }};
-}
-
 impl ScalarTypedValue {
     /// Which [`ScalarType`] this value is of. The value side of the same
     /// distinction the type side spells out, so a consumer holding data and a
@@ -29,30 +16,14 @@ impl ScalarTypedValue {
     pub fn scalar_type(&self) -> ScalarType {
         match self {
             ScalarTypedValue::String(_) => ScalarType::String,
-            ScalarTypedValue::Uint(_) => ScalarType::Uint,
-            ScalarTypedValue::Iint(_) => ScalarType::Iint,
+            ScalarTypedValue::U64(_) => ScalarType::U64,
+            ScalarTypedValue::U32(_) => ScalarType::U32,
+            ScalarTypedValue::I64(_) => ScalarType::I64,
+            ScalarTypedValue::I32(_) => ScalarType::I32,
             ScalarTypedValue::Bool(_) => ScalarType::Bool,
             ScalarTypedValue::Char(_) => ScalarType::Char,
             ScalarTypedValue::Null(()) => ScalarType::Null,
         }
-    }
-    pub fn unwrap_into_string(&self) -> String {
-        expect_data!(self, ScalarTypedValue::String).clone()
-    }
-    pub fn unwrap_into_uint(&self) -> u64 {
-        *expect_data!(self, ScalarTypedValue::Uint)
-    }
-    pub fn unwrap_into_iint(&self) -> i64 {
-        *expect_data!(self, ScalarTypedValue::Iint)
-    }
-    pub fn unwrap_into_bool(&self) -> bool {
-        *expect_data!(self, ScalarTypedValue::Bool)
-    }
-    pub fn unwrap_into_char(&self) -> char {
-        *expect_data!(self, ScalarTypedValue::Char)
-    }
-    pub fn unwrap_into_null(&self) {
-        *expect_data!(self, ScalarTypedValue::Null)
     }
 }
 
@@ -76,13 +47,13 @@ impl From<&str> for ScalarTypedValue {
 
 impl From<u64> for ScalarTypedValue {
     fn from(value: u64) -> Self {
-        ScalarTypedValue::Uint(value)
+        ScalarTypedValue::U64(value)
     }
 }
 
 impl From<i64> for ScalarTypedValue {
     fn from(value: i64) -> Self {
-        ScalarTypedValue::Iint(value)
+        ScalarTypedValue::I64(value)
     }
 }
 
@@ -110,8 +81,10 @@ impl Display for ScalarTypedValue {
             // Quoted and escaped, as a bare string would be indistinguishable
             // from a variable of the same name when printed as a literal.
             ScalarTypedValue::String(value) => write!(f, "{value:?}"),
-            ScalarTypedValue::Uint(value) => write!(f, "{value}"),
-            ScalarTypedValue::Iint(value) => write!(f, "{value}"),
+            ScalarTypedValue::U64(value) => write!(f, "{value}"),
+            ScalarTypedValue::U32(value) => write!(f, "{value}"),
+            ScalarTypedValue::I64(value) => write!(f, "{value}"),
+            ScalarTypedValue::I32(value) => write!(f, "{value}"),
             ScalarTypedValue::Bool(value) => write!(f, "{value}"),
             ScalarTypedValue::Char(value) => write!(f, "{value:?}"),
             ScalarTypedValue::Null(()) => write!(f, "null"),
@@ -122,8 +95,10 @@ impl Display for ScalarTypedValue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScalarType {
     String,
-    Uint,
-    Iint,
+    U64,
+    U32,
+    I64,
+    I32,
     Bool,
     Char,
     Null,
@@ -133,8 +108,10 @@ impl Display for ScalarType {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let name = match self {
             ScalarType::String => "string",
-            ScalarType::Uint => "uint",
-            ScalarType::Iint => "iint",
+            ScalarType::U64 => "u64",
+            ScalarType::U32 => "u32",
+            ScalarType::I64 => "i64",
+            ScalarType::I32 => "i32",
             ScalarType::Bool => "bool",
             ScalarType::Char => "char",
             ScalarType::Null => "null",
