@@ -10,7 +10,7 @@
 
 use coln_flir_rs::{
     engine::tx::TxRowId,
-    ffi::js::{JsPublicTuple, JsTxTuple},
+    ffi::js::{JsPublicTuple, JsStoreDelta, JsTxTuple},
     fragment::Fragment,
     query::WhereClause,
 };
@@ -27,7 +27,9 @@ const HEADER: &str = "\
 // Aliases keeping the names from before the JS-specific tuple types.
 export type PublicTuple = JsPublicTuple;
 export type TxTuple = JsTxTuple;
-export type PublicScalar<RowId> = JsScalarValue<RowId>;";
+export type PublicScalar<RowId> = JsScalarValue<RowId>;
+export type PublicDerivedDataDelta = JsStoreDelta;
+export type PublicViolations = JsStoreDelta;";
 
 fn main() {
     let out = std::env::args().nth(1).unwrap_or_else(|| {
@@ -43,8 +45,7 @@ fn main() {
     types.register_mut::<JsTxTuple>();
     types.register_mut::<TxRowId>();
     types.register_mut::<Fragment>();
-    // The deltas are not exported yet: their `zweight` is an `i64`, which
-    // specta refuses to export, and no binding serializes them so far.
+    types.register_mut::<JsStoreDelta>();
     Typescript::default()
         .header(HEADER)
         .export_to(&out, &types, specta_serde::Format)

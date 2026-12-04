@@ -8,6 +8,7 @@
 
 use crate::{
     engine::{
+        delta::{Consolidated, StoreDelta, TableDelta, ZRow, ZWeight},
         packed::StoreScalarType,
         public::{PublicRowId, PublicScalarValue, PublicTuple},
         tx::{TxRowId, TxTuple},
@@ -73,6 +74,83 @@ impl TryFrom<TxTuple> for JsTxTuple {
     }
 }
 
+/// The JS counterpart of a [`ZWeight`].
+pub type JsZWeight = f64;
+
+/// The JS counterpart of a [`ZRow`] on the output path.
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+pub struct JsZRow {
+    // Typed as `i32` for specta only, see `JsScalarValue::Number`.
+    #[specta(type = i32)]
+    zweight: JsZWeight,
+    tuple: JsPublicTuple,
+}
+
+/// The JS counterpart of a [`TableDelta`] on the output path.
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+pub struct JsTableDelta {
+    entity: ir::Path,
+    rows: Vec<JsZRow>,
+}
+
+/// The JS counterpart of a [`StoreDelta`] on the output path. Its consolidation
+/// marker only matters in Rust and is therefore dropped.
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+#[serde(transparent)]
+pub struct JsStoreDelta(Vec<JsTableDelta>);
+
+/// The JS counterpart of
+/// [`PublicDerivedDataDelta`](crate::engine::public::PublicDerivedDataDelta).
+pub type JsPublicDerivedDataDelta = JsStoreDelta;
+
+/// The JS counterpart of
+/// [`PublicViolations`](crate::engine::public::PublicViolations).
+pub type JsPublicViolations = JsStoreDelta;
+
+impl TryFrom<ZRow<PublicTuple>> for JsZRow {
+    type Error = JsFfiError;
+
+    fn try_from(value: ZRow<PublicTuple>) -> Result<Self, Self::Error> {
+        let zweight = value.zweight();
+        Ok(Self {
+            zweight: safe_f64(zweight).ok_or(JsFfiError::ZWeight { zweight })?,
+            tuple: value.into_tuple().try_into()?,
+        })
+    }
+}
+
+impl TryFrom<TableDelta<PublicTuple>> for JsTableDelta {
+    type Error = JsFfiError;
+
+    fn try_from(value: TableDelta<PublicTuple>) -> Result<Self, Self::Error> {
+        let (entity, rows) = value.into_parts();
+        Ok(Self {
+            entity,
+            rows: rows
+                .into_iter()
+                .map(JsZRow::try_from)
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+/// Covers both
+/// [`PublicDerivedDataDelta`](crate::engine::public::PublicDerivedDataDelta)
+/// and [`PublicViolations`](crate::engine::public::PublicViolations),
+/// which are the same type.
+impl TryFrom<StoreDelta<Consolidated, PublicTuple>> for JsStoreDelta {
+    type Error = JsFfiError;
+
+    fn try_from(value: StoreDelta<Consolidated, PublicTuple>) -> Result<Self, Self::Error> {
+        value
+            .into_table_deltas()
+            .into_iter()
+            .map(JsTableDelta::try_from)
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+}
+
 type JsPublicScalarValue = JsScalarValue<PublicRowId>;
 
 type JsTxScalarValue = JsScalarValue<TxRowId>;
@@ -119,20 +197,30 @@ impl<RowId> TryFrom<NativeScalar<RowId>> for JsScalarValue<RowId> {
             NativeScalar::I32(v) => Ok(JsScalarValue::Number(v.into())),
             NativeScalar::U32(v) => Ok(JsScalarValue::Number(v.into())),
             NativeScalar::String(v) => Ok(JsScalarValue::String(v)),
-            NativeScalar::I64(v) if (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&v) => {
-                Ok(JsScalarValue::Number(v as f64))
+            NativeScalar::I64(v) => {
+                safe_f64(v)
+                    .map(JsScalarValue::Number)
+                    .ok_or(JsFfiError::Conversion {
+                        from: PublicScalarValue::I64(v),
+                    })
             }
-            NativeScalar::I64(v) => Err(JsFfiError::Conversion {
-                from: PublicScalarValue::I64(v),
-            }),
-            NativeScalar::U64(v) if v <= MAX_SAFE_INTEGER as u64 => {
-                Ok(JsScalarValue::Number(v as f64))
-            }
-            NativeScalar::U64(v) => Err(JsFfiError::Conversion {
-                from: PublicScalarValue::U64(v),
-            }),
+            NativeScalar::U64(v) => i64::try_from(v)
+                .ok()
+                .and_then(safe_f64)
+                .map(JsScalarValue::Number)
+                .ok_or(JsFfiError::Conversion {
+                    from: PublicScalarValue::U64(v),
+                }),
         }
     }
+}
+
+/// `Some` iff `v` lies within ±[`MAX_SAFE_INTEGER`], in which case the
+/// conversion to [`f64`] is exact.
+fn safe_f64(v: i64) -> Option<f64> {
+    (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER)
+        .contains(&v)
+        .then_some(v as f64)
 }
 
 impl<RowId> JsScalarValue<RowId> {
@@ -213,6 +301,8 @@ pub enum JsFfiError {
         value: f64,
         expected: StoreScalarType,
     },
+    #[error("cannot represent zweight {zweight} as a JS number")]
+    ZWeight { zweight: ZWeight },
 }
 
 #[cfg(test)]
@@ -221,7 +311,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        engine::tx::{PendingRowId, TxScalarValue},
+        engine::{
+            delta::StoreDelta,
+            public::PublicViolations,
+            tx::{PendingRowId, TxScalarValue},
+        },
         ffi::hash::ALL_ZERO_HASH,
         ir::{BuiltinTy, ColType, ColumnEntry, Path},
     };
@@ -374,5 +468,29 @@ mod tests {
         assert!(!ok(PublicScalarValue::I64(MAX_SAFE_INTEGER + 1)));
         assert!(!ok(PublicScalarValue::I64(-MAX_SAFE_INTEGER - 1)));
         assert!(!ok(PublicScalarValue::U64(MAX_SAFE_INTEGER as u64 + 1)));
+    }
+
+    fn store_delta(zweight: ZWeight) -> PublicViolations {
+        let tuple = PublicTuple::from(vec![PublicScalarValue::I32(7)]);
+        StoreDelta::new([TableDelta::new("T", [ZRow::new_unchecked(zweight, tuple)])]).consolidate()
+    }
+
+    #[test]
+    fn store_delta_json_shape() {
+        let js = JsPublicViolations::try_from(store_delta(-2)).unwrap();
+        assert_eq!(
+            serde_json::to_value(&js).unwrap(),
+            json!([{ "entity": "T", "rows": [{ "zweight": -2.0, "tuple": [7.0] }] }])
+        );
+    }
+
+    #[test]
+    fn store_delta_rejects_unsafe_zweight() {
+        for zweight in [MAX_SAFE_INTEGER + 1, i64::MIN] {
+            assert!(matches!(
+                JsPublicViolations::try_from(store_delta(zweight)),
+                Err(JsFfiError::ZWeight { zweight: z }) if z == zweight
+            ));
+        }
     }
 }

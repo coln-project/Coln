@@ -8,14 +8,13 @@
 
 use crate::ir;
 use indexmap::{IndexMap, IndexSet};
-use specta::Type;
 use std::{fmt, marker::PhantomData};
 
 pub type ZWeight = i64;
 
 /// An update of a row of some table. It either represents an insertion or a
 /// deletion of a row from a table, see [`zweight`](Self::zweight()) documentation.
-#[derive(Debug, Clone, PartialEq, Eq, Type)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ZRow<Tuple> {
     /// See [Self::zweight] documentation.
     zweight: ZWeight,
@@ -106,7 +105,7 @@ impl<Tuple: fmt::Display> fmt::Display for ZRow<Tuple> {
 }
 
 /// An update to some [entity](Self::for_entity()).
-#[derive(Debug, Clone, PartialEq, Eq, Type)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableDelta<Tuple> {
     /// A unique identifier of an entity.
     entity: ir::Path,
@@ -231,17 +230,17 @@ impl<Tuple: fmt::Display> fmt::Display for TableDelta<Tuple> {
 /// T2 w
 /// T1 x      // T2 prevents this one from being collapsed into the earlier T1.
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PartialConsolidated;
 /// A marker indicating that the [`TableDelta`]s stored in [`StoreDelta`]
 /// are guaranteed to be [fully consolidated](StoreDelta::is_fully_consolidated()).
 /// See [StoreDelta::consolidate()] for its meaning.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Consolidated;
 
 /// An update of the EDB or IDB, that is, insertions or deletions of either
 /// base or derived facts. The context determines of which exactly.
-#[derive(Clone, Debug, PartialEq, Eq, Type)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreDelta<Marker, Tuple> {
     inner: Vec<TableDelta<Tuple>>,
     marker: PhantomData<Marker>,

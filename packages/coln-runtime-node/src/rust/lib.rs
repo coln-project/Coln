@@ -82,9 +82,7 @@ fn read_exists(r: &impl ReadTxnable, query: &str) -> Result<bool> {
 }
 
 fn read_scan_table(r: &impl ReadTxnable, table: String) -> Result<Option<String>> {
-    r.scan_table(&ir::Path(table))
-        .map(rows_to_json)
-        .transpose()
+    r.scan_table(&ir::Path(table)).map(rows_to_json).transpose()
 }
 
 #[napi]
