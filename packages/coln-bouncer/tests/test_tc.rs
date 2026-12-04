@@ -6,12 +6,12 @@ use std::collections::BTreeSet;
 
 use coln_bouncer::bouncer::{Bouncer, ReadTxnable as _};
 use coln_bouncer::error::BouncerError;
+use coln_flir_rs::engine::public::{PublicRowId, PublicScalarValue};
 use coln_flir_rs::engine::{
     schema::ColnDef,
     tx::{TxRowId, TxTuple},
 };
 use coln_flir_rs::ir::{FlatRealm, Path};
-use coln_flir_rs::public::{PublicRowId, PublicScalarValue};
 use coln_store::store::{
     Store,
     error::{CommitApplyError, StoreError},

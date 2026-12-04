@@ -9,6 +9,9 @@ license = "MIT OR Apache-2.0"
 
 exclude = ["/.gitignore"]
 
+[features]
+test-utils = []
+
 [lib]
 
 [dependencies]
@@ -22,6 +25,7 @@ serde_json.workspace = true
 specta.workspace = true
 specta-typescript = "0.0.12"
 subenum.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 # This is a self-referential dev-dependency to have the feature-gated
@@ -29,6 +33,3 @@ subenum.workspace = true
 coln-flir-rs = { path = ".", features = ["test-utils"] }
 specta-serde = "0.0.12"
 specta-typescript = { version = "0.0.12", features = ["serde"] }
-
-[features]
-test-utils = []

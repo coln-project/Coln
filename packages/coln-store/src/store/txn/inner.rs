@@ -114,12 +114,10 @@ impl TxnData {
                 .iter()
                 .cloned()
                 .map(|value| {
-                    value
-                        .try_map(|id| match id {
-                            TxRowId::Existing(id) => view.id_lookup().packed(&id),
-                            TxRowId::Pending(_) => None,
-                        })
-                        .map(Into::into)
+                    value.try_map(|id| match id {
+                        TxRowId::Existing(id) => view.id_lookup().packed(&id),
+                        TxRowId::Pending(_) => None,
+                    })
                 })
                 .collect();
             if let Some(key) = key

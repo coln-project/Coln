@@ -2,12 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use std::fmt;
-use std::ops::Deref;
-
-use ena::unify::UnifyValue;
-use serde::{Deserialize, Serialize};
-use specta::Type;
+//! Public facing [tuples](PublicTuple) and its supported
+//! [scalar values](PublicScalarValue). Also, how row ids are exposed to the
+//! public: [PublicRowId].
 
 use crate::{
     engine::{
@@ -16,10 +13,15 @@ use crate::{
         tx::{TxRowId, TxTuple},
     },
     ffi::hash::CommitHash,
-    tuple::{NativeScalarType, PublicScalar, ScalarKind, Tuple},
+    tuple::{NativeScalar, NativeScalarType, ScalarKind, Tuple},
 };
+use ena::unify::UnifyValue;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use std::fmt;
+use std::ops::Deref;
 
-/// The unique id that identifies each row in a table.
+/// The unique id that identifies each row in a table, a (hash, counter)-pair.
 ///
 /// It is managed by the database and read-only for the user.
 #[derive(
@@ -48,7 +50,7 @@ impl UnifyValue for PublicRowId {
     }
 }
 
-pub type PublicScalarValue = PublicScalar<PublicRowId>;
+pub type PublicScalarValue = NativeScalar<PublicRowId>;
 
 impl ScalarKind for PublicRowId {
     type Ty = PublicRowIdType;
@@ -72,9 +74,9 @@ impl fmt::Display for PublicRowIdType {
 /// world.
 pub type PublicScalarType = NativeScalarType<PublicRowIdType>;
 
-/// A public facing value, consumed by the FFI/user, where the row_ids are resolved
-/// to be (hash, counter)
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+/// A public facing tuple value, consumed by the Rust API or FFIs, where the row
+/// ids are resolved to be (hash, counter) pairs.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicTuple(pub(crate) Tuple<PublicScalarValue>);
 
 impl WithRowId for PublicTuple {
@@ -116,7 +118,7 @@ impl PublicTuple {
             .0
             .inner
             .into_iter()
-            .map(|scalar| scalar.map(&unpack).expect_public())
+            .map(|scalar| scalar.map(&unpack))
             .collect();
         Self(Tuple { inner })
     }
@@ -170,65 +172,3 @@ pub type PublicDerivedDataDelta = StoreDelta<Consolidated, PublicTuple>;
 /// coln-query reports for hard violations is a valid delta, too. For monitored
 /// laws, a negative zweight is a violation that was resolved.
 pub type PublicViolations = StoreDelta<Consolidated, PublicTuple>;
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-    use crate::engine::tx::{PendingRowId, TxScalarValue};
-    use crate::ffi::hash::ALL_ZERO_HASH;
-
-    // The JS side relies on scalars being untagged: a row id is an object, an
-    // int a number and a string a string.
-    #[test]
-    fn public_tuple_json_is_untagged() {
-        let id = PublicRowId {
-            commit: ALL_ZERO_HASH,
-            counter: 3,
-        };
-        let tuple = PublicTuple::from(vec![
-            PublicScalarValue::RowId(id),
-            PublicScalarValue::I32(-7),
-            PublicScalarValue::String("a".into()),
-        ]);
-        let expected = json!([{ "commit": "00".repeat(32), "counter": 3 }, -7, "a"]);
-        assert_eq!(serde_json::to_value(&tuple).unwrap(), expected);
-        assert_eq!(
-            serde_json::from_value::<PublicTuple>(expected).unwrap(),
-            tuple
-        );
-    }
-
-    #[test]
-    fn tx_tuple_json_is_untagged() {
-        let id = PublicRowId {
-            commit: ALL_ZERO_HASH,
-            counter: 3,
-        };
-        let json = json!([
-            { "type": "Pending", "value": 0 },
-            { "type": "Existing", "value": { "commit": "00".repeat(32), "counter": 3 } },
-            5,
-            "x",
-        ]);
-        let tuple: TxTuple = serde_json::from_value(json.clone()).unwrap();
-        assert_eq!(
-            tuple.as_slice(),
-            [
-                TxScalarValue::RowId(TxRowId::Pending(PendingRowId(0))),
-                TxScalarValue::RowId(TxRowId::Existing(id)),
-                TxScalarValue::I32(5),
-                TxScalarValue::String("x".into()),
-            ]
-        );
-        assert_eq!(serde_json::to_value(&tuple).unwrap(), json);
-    }
-
-    #[test]
-    fn rejects_non_i32_numbers() {
-        for bad in [json!([1.5]), json!([2147483648i64]), json!([true])] {
-            assert!(serde_json::from_value::<PublicTuple>(bad).is_err());
-        }
-    }
-}

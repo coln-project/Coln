@@ -6,12 +6,13 @@
 //! [scalar values](StoreScalarValue). Also, how row ids are represented in
 //! the storage engine: [PackedRowId].
 
+use crate::ir;
+use crate::{
+    engine::public::{PublicRowId, PublicTuple},
+    tuple::{NativeScalar, NativeScalarType, ScalarKind, Tuple},
+};
 use std::fmt;
 use std::ops::Deref;
-
-use crate::ir;
-use crate::public::{PublicRowId, PublicTuple};
-use crate::tuple::{NativeScalar, NativeScalarType, ScalarKind, Tuple};
 
 /// A compact row id representation that dictionary-encodes commit hashes.
 ///
@@ -122,7 +123,7 @@ impl StoreTuple {
             .0
             .inner
             .into_iter()
-            .map(|scalar| scalar.map(&pack).into())
+            .map(|scalar| scalar.map(&pack))
             .collect();
         Self(Tuple { inner })
     }

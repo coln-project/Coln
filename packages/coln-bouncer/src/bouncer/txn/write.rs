@@ -6,6 +6,7 @@
 //! tentatively applied to coln-store, then committed or aborted in both.
 
 use coln_flir_rs::{
+    engine::public::{PublicDerivedDataDelta, PublicRowId, PublicViolations},
     engine::{
         delta::{Consolidated, PartialConsolidated, StoreDelta},
         packed::StoreTuple,
@@ -15,7 +16,6 @@ use coln_flir_rs::{
     },
     hash::CommitHash,
     ir,
-    public::{PublicDerivedDataDelta, PublicRowId, PublicViolations},
 };
 use coln_query::api::{
     ColnQuery,
@@ -148,6 +148,15 @@ impl StoreView for WriteTxn<Pending> {
 }
 
 impl WriteTxn<Prepare> {
+    /// The columns of `table` in their physical order, i.e., the order in
+    /// which [`add`](Self::add) expects its values; `None` if there is no such
+    /// table.
+    pub fn columns(&self, table: &ir::Path) -> Option<&[ir::ColumnEntry]> {
+        self.store_view()
+            .table_at(table)
+            .map(|handle| handle.schema().columns.as_slice())
+    }
+
     pub fn add(
         &mut self,
         table: &ir::Path,

@@ -22,10 +22,11 @@ use coln_bouncer::bouncer::{
 };
 use coln_bouncer::error::BouncerError;
 use coln_flir_rs::{
+    engine::public::{PublicRowId, PublicTuple},
     engine::{schema::ColnDef, tx::TxRowId},
+    ffi::js::{JsPublicTuple, JsTxTuple},
     hash::CommitHash,
     ir,
-    public::PublicRowId,
     query::WhereClause,
 };
 use napi::bindgen_prelude::*;
@@ -48,11 +49,20 @@ fn to_json<T: Serialize>(value: &T) -> Result<String> {
     serde_json::to_string(value).map_err(napi_error)
 }
 
+/// The output path to JS: tuples are serialized in their JS representation.
+fn to_js(tuple: PublicTuple) -> Result<JsPublicTuple> {
+    JsPublicTuple::try_from(tuple).map_err(napi_error)
+}
+
+fn rows_to_json(rows: Vec<PublicTuple>) -> Result<String> {
+    to_json(&rows.into_iter().map(to_js).collect::<Result<Vec<_>>>()?)
+}
+
 /// The JSON-in/JSON-out read API shared by implicit reads and write transactions.
 fn read_all_proj(r: &impl ReadTxnable, query: &str, select: &str) -> Result<String> {
     let query: WhereClause = from_json("where clause", query)?;
     let select: Vec<u32> = from_json("select", select)?;
-    to_json(&r.all_proj(&query, &select).map_err(bouncer_error)?)
+    rows_to_json(r.all_proj(&query, &select).map_err(bouncer_error)?)
 }
 
 fn read_all_row_id(r: &impl ReadTxnable, query: &str) -> Result<String> {
@@ -63,7 +73,7 @@ fn read_all_row_id(r: &impl ReadTxnable, query: &str) -> Result<String> {
 fn read_one_proj(r: &impl ReadTxnable, query: &str, select: &str) -> Result<String> {
     let query: WhereClause = from_json("where clause", query)?;
     let select: Vec<u32> = from_json("select", select)?;
-    to_json(&r.one_proj(&query, &select).map_err(bouncer_error)?)
+    to_json(&to_js(r.one_proj(&query, &select).map_err(bouncer_error)?)?)
 }
 
 fn read_exists(r: &impl ReadTxnable, query: &str) -> Result<bool> {
@@ -73,7 +83,7 @@ fn read_exists(r: &impl ReadTxnable, query: &str) -> Result<bool> {
 
 fn read_scan_table(r: &impl ReadTxnable, table: String) -> Result<Option<String>> {
     r.scan_table(&ir::Path(table))
-        .map(|rows| to_json(&rows))
+        .map(rows_to_json)
         .transpose()
 }
 
@@ -301,11 +311,14 @@ impl WriteTxn {
     /// Queue a row; returns its pending row id as JSON.
     #[napi]
     pub fn add(&self, table_name: String, values: String) -> Result<String> {
-        let values: coln_flir_rs::engine::tx::TxTuple = from_json("tuple", &values)?;
+        let values: JsTxTuple = from_json("tuple", &values)?;
         self.with_open(|txn, added| {
-            let id = txn
-                .add(&ir::Path(table_name), values)
-                .map_err(bouncer_error)?;
+            let table = ir::Path(table_name);
+            let columns = txn
+                .columns(&table)
+                .ok_or_else(|| napi_error(format!("unknown table: {table:?}")))?;
+            let values = values.try_into_tx(columns).map_err(napi_error)?;
+            let id = txn.add(&table, values).map_err(bouncer_error)?;
             added.push(id);
             to_json(&id)
         })

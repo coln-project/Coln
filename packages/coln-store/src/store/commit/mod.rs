@@ -173,9 +173,11 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use coln_flir_rs::engine::packed::{StoreScalarValue, StoreTuple};
+    use coln_flir_rs::engine::{
+        packed::{StoreScalarValue, StoreTuple},
+        public::PublicRowId,
+    };
     use coln_flir_rs::ir::Path;
-    use coln_flir_rs::public::PublicRowId;
 
     use super::*;
     use crate::IdLookup;

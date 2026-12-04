@@ -5,8 +5,8 @@
 //! Depending on the layer, a tuple (think a row) can contain different values
 //! for scalars. For instance, coln-query does _not_ support a column which
 //! contains a pair. The pair needs to be flattened into two columns first.
-//! This module provides the base scalar value and the generic tuple representations
-//! on which other modules can build.
+//! This module provides the base scalar value and the generic tuple
+//! representations which other modules can build upon.
 
 use crate::{engine::query::QueryScalarType, ir};
 use serde::{Deserialize, Serialize};
@@ -14,20 +14,20 @@ use specta::Type;
 use std::{fmt, ops::Deref};
 use subenum::subenum;
 
-// Only indirectly exposed to the public through [`TxTuple`],
-// [`PublicTuple`], [`StoreTuple`], [`QueryTuple`]. If we ever want to switch
-// to a different layout (smallvec, for instance), these types benefit
-// immediately.
+/// The backbone of our tuple representations
+/// [`TxTuple`](crate::engine::tx::TxTuple),
+/// [`PublicTuple`](crate::engine::public::PublicTuple),
+/// [`StoreTuple`](crate::engine::packed::StoreTuple),
+/// [`QueryTuple`](crate::engine::query::QueryTuple).
+/// If we ever want to switch to a different layout (smallvec, for instance),
+/// these types benefit immediately.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(transparent)]
-pub struct Tuple<ScalarValue> {
+pub(crate) struct Tuple<ScalarValue> {
     pub(crate) inner: Vec<ScalarValue>,
 }
 
 impl<V> Tuple<V> {
-    pub fn iter(&self) -> std::slice::Iter<'_, V> {
-        self.inner.iter()
-    }
     pub fn arity(&self) -> usize {
         self.inner.len()
     }
@@ -99,22 +99,15 @@ pub trait ScalarKind: fmt::Display {
     fn ty(instance: &Self) -> Self::Ty;
 }
 
-// Serde is derived per enum rather than on the parent: subenum emits a child's
-// own attributes before the parent's derives, so `serde(untagged)` on
-// `PublicScalar` would otherwise precede the derive that introduces it.
 #[subenum(
     NativeScalar(
-        doc = "The scalars of every layer; [`QueryScalar`] and [`PublicScalar`] are subsets.",
+        doc = "The scalars of every layer; [`QueryScalar`] is a subset.",
         derive(Serialize, Deserialize)
     ),
     QueryScalar(
-        doc = "The scalars coln-query computes with. Row ids are flattened into their parts.",
+        doc = "The scalars coln-query computes with. Row ids are flattened into
+        their parts and represented as two adjacent [`u32`]s.",
         derive(Serialize, Deserialize)
-    ),
-    PublicScalar(
-        doc = "The scalars crossing the public (FFI) boundary: exactly the column types a Coln program can declare.\n\nThere are no 64-bit integers, so every value round-trips through a JS `number` without precision loss. That also makes the untagged encoding unambiguous: a row id is an object, an `I32` a number and a `String` a string. Adding another integer type would require deserializing against the column types instead.",
-        derive(Serialize, Deserialize),
-        serde(untagged)
     )
 )]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord, Hash, Type)]
@@ -126,7 +119,6 @@ pub enum NativeScalar<
     I32 = i32,
     String = std::string::String,
 > {
-    #[subenum(PublicScalar)]
     RowId(RowId),
     #[subenum(QueryScalar)]
     U64(U64),
@@ -134,9 +126,9 @@ pub enum NativeScalar<
     U32(U32),
     #[subenum(QueryScalar)]
     I64(I64),
-    #[subenum(QueryScalar, PublicScalar)]
+    #[subenum(QueryScalar)]
     I32(I32),
-    #[subenum(QueryScalar, PublicScalar)]
+    #[subenum(QueryScalar)]
     String(String),
 }
 
@@ -158,79 +150,6 @@ impl<R1> NativeScalar<R1> {
             I32(x) => I32(x),
             String(s) => String(s),
         })
-    }
-}
-
-impl<R1> PublicScalar<R1> {
-    pub fn map<R2, F: FnOnce(R1) -> R2>(self, f: F) -> PublicScalar<R2> {
-        self.try_map(|r1| Some(f(r1)))
-            .expect("closure is infallible")
-    }
-
-    /// Maps the row id, returning `None` when `f` fails. Non-id scalars are
-    /// always passed through.
-    pub fn try_map<R2, F: FnOnce(R1) -> Option<R2>>(self, f: F) -> Option<PublicScalar<R2>> {
-        // `NativeScalar::try_map` preserves the variant, so narrowing back
-        // to a public scalar cannot fail.
-        Some(NativeScalar::from(self).try_map(f)?.expect_public())
-    }
-}
-
-impl<RowId: ScalarKind> PublicScalar<RowId> {
-    pub fn ty(&self) -> NativeScalarType<RowId::Ty> {
-        match self {
-            Self::RowId(row_id) => NativeScalar::RowId(ScalarKind::ty(row_id)),
-            Self::I32(_) => NativeScalar::I32(()),
-            Self::String(_) => NativeScalar::String(()),
-        }
-    }
-}
-
-impl<RowId> NativeScalar<RowId> {
-    /// Narrows a stored value to a [`PublicScalar`].
-    ///
-    /// # Panics
-    ///
-    /// On the query-only variants. Store columns are typed by
-    /// [`ir::ColType`], which only has public scalar types, so values read
-    /// from the store never panic here.
-    pub fn expect_public(self) -> PublicScalar<RowId> {
-        match self {
-            Self::RowId(id) => PublicScalar::RowId(id),
-            Self::I32(x) => PublicScalar::I32(x),
-            Self::String(s) => PublicScalar::String(s),
-            other @ (Self::U64(_) | Self::U32(_) | Self::I64(_)) => {
-                panic!("{:?} is not a public scalar", other.map(|_| ()))
-            }
-        }
-    }
-}
-
-impl<RowId> From<i32> for PublicScalar<RowId> {
-    fn from(value: i32) -> Self {
-        Self::I32(value)
-    }
-}
-
-impl<RowId> From<std::string::String> for PublicScalar<RowId> {
-    fn from(value: std::string::String) -> Self {
-        Self::String(value)
-    }
-}
-
-impl<RowId> From<&str> for PublicScalar<RowId> {
-    fn from(value: &str) -> Self {
-        Self::String(value.to_owned())
-    }
-}
-
-impl<RowId: fmt::Display> fmt::Display for PublicScalar<RowId> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::RowId(id) => id.fmt(f),
-            Self::I32(x) => write!(f, "{x}"),
-            Self::String(s) => write!(f, "{s:?}"),
-        }
     }
 }
 

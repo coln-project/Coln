@@ -14,7 +14,7 @@ use crate::{
 };
 
 mod rowid {
-    use coln_flir_rs::{hash::CommitHash, public::PublicRowId};
+    use coln_flir_rs::{engine::public::PublicRowId, hash::CommitHash};
 
     use super::*;
 

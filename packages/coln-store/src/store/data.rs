@@ -4,8 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use coln_flir_rs::engine::public::PublicScalarValue;
 use coln_flir_rs::hash::CommitHash;
-use coln_flir_rs::public::PublicScalarValue;
 use tracing::info;
 
 use crate::{

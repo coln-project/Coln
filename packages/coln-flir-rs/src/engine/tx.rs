@@ -2,19 +2,19 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! For dealing with temporary ids in the middle of a transaction.
-
-use std::{fmt, ops::Deref};
-
-use serde::{Deserialize, Serialize};
-use specta::Type;
+//! Public facing [tuples](TxTuple) and its supported
+//! [scalar values](TxScalarValue) **in the middle of a transaction**.
+//! In contrast to a [`PublicTuple`](super::public::PublicTuple) a [`TxTuple`]'s
+//! row id can be [pending](TxRowId::Pending), too.
 
 use crate::{
-    engine::packed::WithRowId,
+    engine::{packed::WithRowId, public::PublicRowId},
     hash::CommitHash,
-    public::PublicRowId,
-    tuple::{NativeScalarType, PublicScalar, ScalarKind, Tuple},
+    tuple::{NativeScalar, NativeScalarType, ScalarKind, Tuple},
 };
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use std::{fmt, ops::Deref};
 
 /// A temporary row ID that is valid only within a transaction.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize, Type)]
@@ -72,17 +72,17 @@ impl fmt::Display for TxRowId {
     }
 }
 
-pub type TxScalarValue = PublicScalar<TxRowId>;
+pub type TxScalarValue = NativeScalar<TxRowId>;
 
 impl From<TxRowId> for TxScalarValue {
     fn from(value: TxRowId) -> Self {
-        PublicScalar::RowId(value)
+        TxScalarValue::RowId(value)
     }
 }
 
 impl From<PublicRowId> for TxScalarValue {
     fn from(value: PublicRowId) -> Self {
-        PublicScalar::RowId(TxRowId::from(value))
+        TxScalarValue::RowId(TxRowId::from(value))
     }
 }
 
@@ -108,8 +108,7 @@ impl fmt::Display for TxRowIdType {
 /// world mid of transaction.
 pub type TxScalarType = NativeScalarType<TxRowIdType>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TxTuple(pub(crate) Tuple<TxScalarValue>);
 
 impl Deref for TxTuple {

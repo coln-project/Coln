@@ -11,9 +11,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail};
-use coln_flir_rs::engine::schema::ColnDef;
-use coln_flir_rs::engine::tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple};
-use coln_flir_rs::public::PublicRowId;
+use coln_flir_rs::engine::{
+    public::PublicRowId,
+    schema::ColnDef,
+    tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple},
+};
 
 use crate::ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant, FlatRealm, Schema};
 use crate::repl::{

@@ -4,8 +4,8 @@
 
 use std::io::Write;
 
+use coln_flir_rs::engine::public::PublicRowId;
 use coln_flir_rs::engine::tx::{PendingRowId, TxRowId, TxScalarValue};
-use coln_flir_rs::ffi::public::PublicRowId;
 use coln_flir_rs::hash::{CommitHash, HASH_SIZE};
 use hexane::{Column, DeltaColumn};
 

@@ -8,12 +8,11 @@
 use crate::{
     engine::{
         packed::{PackedRowId, StoreScalarValue, StoreTuple},
+        public::{PublicRowId, PublicTuple},
         schema::{ColnSchema, DerivedView, NoImplicitRowId},
     },
-    public::{PublicRowId, PublicTuple},
     tuple::{QueryScalar, Tuple},
 };
-use specta::Type;
 use std::{fmt, iter};
 
 /// The _value_ of a scalar in coln-query.
@@ -22,7 +21,7 @@ pub type QueryScalarValue = QueryScalar;
 /// The _type_ representing the supported scalar values by coln-query.
 pub type QueryScalarType = QueryScalar<(), (), (), (), ()>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Type)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryTuple(Tuple<QueryScalarValue>);
 
 impl fmt::Display for QueryTuple {
@@ -58,8 +57,12 @@ impl From<StoreTuple> for QueryTuple {
 }
 
 impl QueryTuple {
-    pub fn inner(&self) -> &Tuple<QueryScalarValue> {
-        &self.0
+    pub fn iter(&self) -> std::slice::Iter<'_, QueryScalarValue> {
+        self.0.iter()
+    }
+
+    pub fn arity(&self) -> usize {
+        self.0.arity()
     }
 
     /// Converts into a [`StoreTuple`] by replacing every row id (which, for
@@ -89,7 +92,7 @@ impl QueryTuple {
         unpack: impl Fn(PackedRowId) -> PublicRowId,
     ) -> PublicTuple {
         self.into_store_values(schema)
-            .map(|scalar| scalar.map(&unpack).expect_public())
+            .map(|scalar| scalar.map(&unpack))
             .collect()
     }
 
@@ -152,7 +155,11 @@ impl FromIterator<QueryScalarValue> for QueryTuple {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{engine::schema::Violations, ffi::hash::CommitHash, ir, public::PublicScalarValue};
+    use crate::{
+        engine::{public::PublicScalarValue, schema::Violations},
+        ffi::hash::CommitHash,
+        ir,
+    };
 
     #[test]
     fn into_public_unpacks_a_flattened_row_id() {

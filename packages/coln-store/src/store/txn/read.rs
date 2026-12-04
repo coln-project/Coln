@@ -6,11 +6,12 @@
 
 use std::sync::Arc;
 
-use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue, StoreTuple};
-use coln_flir_rs::engine::table::{STReadTxn, SortedTable, StoreST};
-use coln_flir_rs::engine::tx::TxRowId;
-use coln_flir_rs::hash::CommitHash;
-use coln_flir_rs::public::PublicRowId;
+use coln_flir_rs::engine::{
+    packed::{PackedRowId, StoreScalarValue, StoreTuple},
+    public::PublicRowId,
+    table::{STReadTxn, SortedTable, StoreST},
+};
+use coln_flir_rs::{engine::tx::TxRowId, hash::CommitHash};
 use parking_lot::{ArcRwLockReadGuard, RawRwLock};
 
 use crate::IdLookup;

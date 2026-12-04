@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue};
-use coln_flir_rs::public::{PublicRowId, PublicScalarValue};
+use coln_flir_rs::engine::{
+    packed::{PackedRowId, StoreScalarValue},
+    public::{PublicRowId, PublicScalarValue},
+};
 
 use crate::commit::hash_dict::HashMapper;
 use crate::op::{PackedOp, PublicOp};
@@ -69,19 +71,19 @@ impl IdPacker {
     }
 
     pub(crate) fn pack_value(&mut self, value: PublicScalarValue) -> StoreScalarValue {
-        value.map(|id| self.pack_row_id(id)).into()
+        value.map(|id| self.pack_row_id(id))
     }
 
     /// Packs a cell without modifying the dictionary.
     ///
     /// Returns `None` when an ID cell's commit hash has not been interned.
     pub(crate) fn try_pack_value(&self, value: &PublicScalarValue) -> Option<StoreScalarValue> {
-        value.clone().try_map(|id| self.packed(&id)).map(Into::into)
+        value.clone().try_map(|id| self.packed(&id))
     }
 
     #[cfg(test)]
     fn unpack_value(&self, value: StoreScalarValue) -> PublicScalarValue {
-        value.map(|id| self.unpack_row_id(id)).expect_public()
+        value.map(|id| self.unpack_row_id(id))
     }
 
     pub(crate) fn pack_row(&mut self, op: PublicOp) -> ZRow<StoreTuple> {

@@ -18,7 +18,7 @@
 mod persist;
 pub mod txn;
 
-use coln_flir_rs::{engine::schema::ColnDef, ir, public::PublicViolations};
+use coln_flir_rs::{engine::public::PublicViolations, engine::schema::ColnDef, ir};
 use coln_query::api::ColnQuery;
 use coln_store::store::Store;
 

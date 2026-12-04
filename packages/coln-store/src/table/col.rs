@@ -5,8 +5,10 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarType, StoreScalarValue};
-use coln_flir_rs::public::PublicScalarValue;
+use coln_flir_rs::engine::{
+    packed::{PackedRowId, StoreScalarType, StoreScalarValue},
+    public::PublicScalarValue,
+};
 
 use crate::pack::IdPacker;
 
@@ -151,7 +153,7 @@ impl Column {
     /// Cell at `row` with its row id resolved through `packer`.
     pub(super) fn get(&self, row: usize, packer: &IdPacker) -> Option<PublicScalarValue> {
         self.get_packed(row)
-            .map(|value| value.map(|id| packer.unpack_row_id(id)).expect_public())
+            .map(|value| value.map(|id| packer.unpack_row_id(id)))
     }
 
     /// Cell at `row` as stored, with packed row ids.

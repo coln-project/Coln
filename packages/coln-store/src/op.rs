@@ -6,11 +6,11 @@ use coln_flir_rs::{
     engine::{
         delta::{TableDelta, ZRow},
         packed::{StoreTuple, WithRowId},
+        public::PublicTuple,
         tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple},
     },
     hash::CommitHash,
     ir,
-    public::PublicTuple,
 };
 
 use crate::table::TableOid;
@@ -126,8 +126,8 @@ impl PendingOp {
 mod tests {
     use super::*;
     use coln_flir_rs::{
+        engine::public::{PublicRowId, PublicScalarValue},
         hash::HASH_SIZE,
-        public::{PublicRowId, PublicScalarValue},
     };
 
     #[test]

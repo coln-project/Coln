@@ -8,12 +8,12 @@ pub(crate) mod index;
 pub mod sorted;
 mod undo;
 
-use coln_flir_rs::engine::delta::ZRow;
-use coln_flir_rs::engine::packed::{
-    PackedRowId, StoreScalarType, StoreScalarValue, StoreTuple, WithRowId,
+use coln_flir_rs::engine::{
+    delta::ZRow,
+    packed::{PackedRowId, StoreScalarType, StoreScalarValue, StoreTuple, WithRowId},
+    public::{PublicScalarType, PublicScalarValue},
 };
 use coln_flir_rs::ir::{EntityVariant, Materialization};
-use coln_flir_rs::public::{PublicScalarType, PublicScalarValue};
 pub use handle::TableHandle;
 
 use std::collections::{HashMap, HashSet};

@@ -146,7 +146,7 @@ impl Rowing {
 
 #[cfg(test)]
 mod tests {
-    use coln_flir_rs::public::PublicRowId;
+    use coln_flir_rs::engine::public::PublicRowId;
     use rstest::rstest;
 
     use crate::test_utils::zerocounter_row_id;

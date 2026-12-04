@@ -4,12 +4,14 @@
 
 use std::{collections::BTreeSet, sync::Once};
 
-use coln_flir_rs::engine::packed::{StoreScalarValue, WithRowId};
-use coln_flir_rs::engine::schema::ColnDef;
-use coln_flir_rs::engine::tx::TxTuple;
+use coln_flir_rs::engine::{
+    packed::{StoreScalarValue, WithRowId},
+    public::PublicRowId,
+    schema::ColnDef,
+    tx::TxTuple,
+};
 use coln_flir_rs::hash::CommitHash;
 use coln_flir_rs::ir::{self, FlatRealm, Path};
-use coln_flir_rs::public::PublicRowId;
 use coln_store::store::txn::ReadTxnable;
 use coln_store::{
     IdLookup,

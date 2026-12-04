@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use coln_flir_rs::{
+    engine::public::{PublicRowId, PublicTuple},
     engine::{packed::StoreTuple, tx::TxRowId},
     fragment::Fragment,
     hash::CommitHash,
     ir,
-    public::{PublicRowId, PublicTuple},
     query::WhereClause,
 };
 use coln_store::store::{IdLookup, ReadView, error::StoreError, txn::ReadTxnable as _};

@@ -2,9 +2,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue, StoreTuple, WithRowId};
-use coln_flir_rs::hash::CommitHash;
-use coln_flir_rs::public::{PublicRowId, PublicScalarValue};
+use coln_flir_rs::{
+    engine::{
+        packed::{PackedRowId, StoreScalarValue, StoreTuple, WithRowId},
+        public::{PublicRowId, PublicScalarValue},
+    },
+    hash::CommitHash,
+};
 use rstest::rstest;
 
 use super::*;

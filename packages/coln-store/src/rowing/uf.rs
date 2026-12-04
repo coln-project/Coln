@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::public::PublicRowId;
+use coln_flir_rs::engine::public::PublicRowId;
 use ena::unify::{InPlaceUnificationTable, UnifyKey};
 
 pub(super) type UnionFind = InPlaceUnificationTable<NodeId>;

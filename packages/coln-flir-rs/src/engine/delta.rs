@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-//! An interface for passing deltas of row-oriented data. There is
-//! [ZRow], [TableDelta], and [StoreDelta].
+//! Data structures for passing deltas of row-oriented data, agnostic to the
+//! concrete `Tuple` representation. There is [ZRow], [TableDelta],
+//! and [StoreDelta].
 
 use crate::ir;
 use indexmap::{IndexMap, IndexSet};

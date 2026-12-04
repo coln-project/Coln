@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::{engine::schema::ColnDef, fragment::Fragment, ir, public::PublicScalarValue};
+use coln_flir_rs::{
+    engine::public::PublicScalarValue, engine::schema::ColnDef, fragment::Fragment, ir,
+};
 use coln_store::{
     store::{Store, error::StoreError, txn::ReadTxnable},
     table::ValidationError,

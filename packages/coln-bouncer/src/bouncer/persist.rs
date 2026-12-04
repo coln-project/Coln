@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::public::PublicViolations;
+use coln_flir_rs::engine::public::PublicViolations;
 use coln_query::api::ColnQuery;
 use coln_store::store::{Store, error::StoreError, txn::ReadTxnable};
 

@@ -106,8 +106,7 @@ impl CliTableRow for TupleValue {
 
 impl CliTableRow for QueryTuple {
     fn as_cli_table_row(&self) -> impl Iterator<Item = CellStruct> + use<> {
-        self.inner()
-            .iter()
+        self.iter()
             .map(|field| {
                 let justification = match field {
                     QueryScalarValue::String(_) => Justify::Left,
@@ -140,10 +139,7 @@ impl TableDeltaExt for TableDelta {
     /// A base table delta carries no schema, so its columns are numbered by
     /// position, with the arity taken from the first row.
     fn cli_table_header(&self) -> impl CliTableHeader {
-        let columns = self
-            .delta()
-            .first()
-            .map_or(0, |row| row.tuple().inner().arity());
+        let columns = self.delta().first().map_or(0, |row| row.tuple().arity());
         ZWeightedHeader(PositionalHeader::new(columns))
     }
 }

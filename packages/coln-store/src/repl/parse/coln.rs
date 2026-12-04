@@ -4,9 +4,11 @@
 
 use std::collections::HashMap;
 
-use coln_flir_rs::engine::tx::{PendingRowId, TxRowId, TxScalarValue};
+use coln_flir_rs::engine::{
+    public::{PublicRowId, PublicScalarValue},
+    tx::{PendingRowId, TxRowId, TxScalarValue},
+};
 use coln_flir_rs::hash::{CommitHash, HASH_SIZE};
-use coln_flir_rs::public::{PublicRowId, PublicScalarValue};
 
 use crate::ir::{BuiltinTy, ColType};
 

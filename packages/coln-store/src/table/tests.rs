@@ -2,8 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue, StoreTuple, WithRowId};
-use coln_flir_rs::public::PublicScalarValue;
+use coln_flir_rs::engine::{
+    packed::{PackedRowId, StoreScalarValue, StoreTuple, WithRowId},
+    public::PublicScalarValue,
+};
 use rstest::{fixture, rstest};
 
 use super::*;
