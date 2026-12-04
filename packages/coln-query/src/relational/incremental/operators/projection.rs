@@ -5,6 +5,7 @@
 use super::super::super::relation::{Tuple, TupleValue};
 use super::super::schema::{StreamSchema, TupleKey};
 use crate::{
+    error::BuildError,
     host::InterpreterContext,
     host::expr::Expr,
     scalarial::{RowScalarEngine, ScalarTypedValue},
@@ -40,23 +41,26 @@ impl ProjectionHelper {
         let (attributes, maps) = attributes.iter().cloned().unzip();
         Self { attributes, maps }
     }
+    // A type alias cannot name the returned closure's `impl Fn` type on stable.
+    #[allow(clippy::type_complexity)]
     pub fn prepare<E: RowScalarEngine>(
         self,
         schema: &StreamSchema,
         engine: E,
-    ) -> (
-        StreamSchema,
-        impl Fn(InterpreterContext) -> (TupleKey, TupleValue) + Clone + use<E>,
-    ) {
+    ) -> Result<
+        (
+            StreamSchema,
+            impl Fn(InterpreterContext) -> (TupleKey, TupleValue) + Clone + use<E>,
+        ),
+        BuildError,
+    > {
         let schema = schema.project(self.attributes);
         // Compile each attribute expression once, off the per-tuple hot path.
         let programs = self
             .maps
             .iter()
             .map(|map| engine.compile(map))
-            .collect::<Result<Vec<_>, _>>()
-            // TODO: beautify.
-            .expect("Attribute expression compilation error");
+            .collect::<Result<Vec<_>, _>>()?;
         let projection = move |mut ctx: InterpreterContext| {
             let value: TupleValue = programs
                 .iter()
@@ -71,7 +75,7 @@ impl ProjectionHelper {
                 .collect();
             (TupleKey::empty(), value)
         };
-        (schema, projection)
+        Ok((schema, projection))
     }
 }
 

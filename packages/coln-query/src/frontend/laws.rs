@@ -63,11 +63,9 @@ pub struct Law<L: Language> {
     name: L::PredId,
     /// The rule deriving the law's violations.
     rule_id: L::RuleId,
-    /// The variables a violation lists, in this order. Only the ones the
-    /// antecedent grounds make it into a violation: a variable only the
-    /// consequent grounds is existential and has no value a violation could
-    /// carry.
-    vars: Vec<L::Var>,
+    /// The variables a violation lists, in this order. See
+    /// [`new`](Self::new) for which ones these are.
+    violation_vars: Vec<L::Var>,
     /// Can be empty, as it then demands the consequent to be true at all times.
     antecedent: Conjunction<L>,
     /// Has to be non-empty. An empty consequent holds trivially, so a law
@@ -80,31 +78,46 @@ pub struct Law<L: Language> {
 impl<L: Language> Law<L> {
     /// Create a new [`Law`]. Regarding the fields meaning refer to the
     /// respective field doc.
+    ///
+    /// `vars` are all variables of the law, in the order a violation should
+    /// list them. Of those, a violation lists only the ones the antecedent
+    /// grounds, as a variable only the consequent grounds is existential and
+    /// has no value a violation could carry.
     pub fn new(
         name: L::PredId,
         rule_id: L::RuleId,
-        vars: Vec<L::Var>,
+        vars: impl IntoIterator<Item = L::Var>,
         antecedent: Conjunction<L>,
         consequent: Conjunction<L>,
         meta: L::RuleMeta,
     ) -> Self {
+        let grounded = antecedent.grounded_vars();
+        let violation_vars = vars
+            .into_iter()
+            .filter(|var| grounded.contains_key(var.id()))
+            .collect();
         Self {
             name,
             rule_id,
-            vars,
+            violation_vars,
             antecedent,
             consequent,
             meta,
         }
     }
+    /// The variables a violation lists, in this order, and hence the columns
+    /// of the law's predicate [`lower`](Self::lower) returns.
+    pub fn violation_vars(&self) -> &[L::Var] {
+        &self.violation_vars
+    }
     /// The law's predicate, deriving its violations, and, unless the
     /// consequent is inlined, the helper predicate deriving its consequent, in
-    /// this order. Each is defined by a single rule.
+    /// this order. *Each is defined by a single rule*.
     pub fn lower(self) -> (Predicate<L>, Option<Predicate<L>>) {
         let Law {
             name,
             rule_id,
-            vars,
+            violation_vars,
             mut antecedent,
             consequent,
             meta,
@@ -115,10 +128,6 @@ impl<L: Language> Law<L> {
         );
 
         let grounded = antecedent.grounded_vars();
-        let law_vars: Vec<L::Var> = vars
-            .into_iter()
-            .filter(|var| grounded.contains_key(var.id()))
-            .collect();
         let consequent = match <[_; 1]>::try_from(consequent.0) {
             Ok([lone])
                 if lone
@@ -138,10 +147,10 @@ impl<L: Language> Law<L> {
                 true => consequent,
                 false => antecedent.clone().into_iter().chain(consequent).collect(),
             };
-            // Of the law's columns, the helper exposes the ones its body grounds.
+            // Of the law's vars, the helper exposes the ones its body grounds.
             let helper_vars: Vec<L::Var> = {
                 let helper = helper_body.grounded_vars();
-                law_vars
+                violation_vars
                     .iter()
                     .filter(|var| helper.contains_key(var.id()))
                     .cloned()
@@ -167,10 +176,10 @@ impl<L: Language> Law<L> {
         });
         let law = Predicate {
             name: name.clone(),
-            columns: law_vars.iter().map(TypedVar::column).collect(),
+            columns: violation_vars.iter().map(TypedVar::column).collect(),
             rules: vec![Rule {
                 id: rule_id,
-                head: Atom::new_head(name, law_vars.into_iter().map(Bind::Var).collect()),
+                head: Atom::new_head(name, violation_vars.into_iter().map(Bind::Var).collect()),
                 body: antecedent,
                 meta,
             }],
@@ -187,14 +196,14 @@ mod tests {
     /// The law `m` over `vars`, `antecedent => consequent`, each side a
     /// [`conjunction`] spec.
     fn law(vars: &[&str], antecedent: &[&str], consequent: &[&str]) -> Law<TestLanguage> {
-        Law {
-            name: "m".into(),
-            rule_id: "m".into(),
-            vars: vars.iter().map(|name| var(name)).collect(),
-            antecedent: conjunction(antecedent),
-            consequent: conjunction(consequent),
-            meta: (),
-        }
+        Law::new(
+            "m".into(),
+            "m".into(),
+            vars.iter().map(|name| var(name)),
+            conjunction(antecedent),
+            conjunction(consequent),
+            (),
+        )
     }
 
     /// The law's predicate and its helper predicate, if any, printed in that
@@ -209,8 +218,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x"], &["t(x)"], &["u(x)", "x == 1"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- u(x), x == 1.".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- u(x), x == 1.".into()),
             )
         );
     }
@@ -221,8 +230,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x"], &["t(x)"], &["x > 1", "x < 5"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- t(x), x > 1, x < 5.".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- t(x), x > 1, x < 5.".into()),
             )
         );
     }
@@ -234,8 +243,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x", "y"], &["t(x)"], &["u(x, y)"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- u(x, y).".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- u(x, y).".into()),
             )
         );
     }
@@ -246,7 +255,7 @@ mod tests {
         assert_eq!(
             lowered(law(&["x", "y"], &["t(x)"], &["u(y)"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent().".into(),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent().".into(),
                 Some(".decl m#consequent()\nm#consequent() :- u(y).".into()),
             )
         );
@@ -257,10 +266,9 @@ mod tests {
         assert_eq!(
             lowered(law(&["y", "x"], &["t(x, y)"], &["u(x, y, z)"])),
             (
-                ".decl m(y: uint, x: uint)\nm(y, x) :- t(x, y), !m#consequent(y, x).".into(),
+                ".decl m(y: u64, x: u64)\nm(y, x) :- t(x, y), !m#consequent(y, x).".into(),
                 Some(
-                    ".decl m#consequent(y: uint, x: uint)\nm#consequent(y, x) :- u(x, y, z)."
-                        .into()
+                    ".decl m#consequent(y: u64, x: u64)\nm#consequent(y, x) :- u(x, y, z).".into()
                 ),
             )
         );
@@ -271,7 +279,7 @@ mod tests {
         for (consequent, negated) in [("u(x)", "!u(x)"), ("!u(x)", "u(x)"), ("x == 1", "x != 1")] {
             assert_eq!(
                 lowered(law(&["x"], &["t(x)"], &[consequent])),
-                (format!(".decl m(x: uint)\nm(x) :- t(x), {negated}."), None)
+                (format!(".decl m(x: u64)\nm(x) :- t(x), {negated}."), None)
             );
         }
         assert_eq!(
@@ -287,8 +295,8 @@ mod tests {
         assert_eq!(
             lowered(law(&["x"], &["t(x)"], &["!u(x, y)"])),
             (
-                ".decl m(x: uint)\nm(x) :- t(x), !m#consequent(x).".into(),
-                Some(".decl m#consequent(x: uint)\nm#consequent(x) :- t(x), !u(x, y).".into()),
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
+                Some(".decl m#consequent(x: u64)\nm#consequent(x) :- t(x), !u(x, y).".into()),
             )
         );
         // An empty antecedent grounds nothing.

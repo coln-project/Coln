@@ -17,12 +17,13 @@ use crate::relational::{
 };
 use crate::scalarial::ScalarType;
 use coln_flir_rs::{
-    ir::{self, El, FlatRealm},
-    schema::{
-        ColnSchema, ColnSchemaWrapper, CompilerColIdx, DerivedView, GroundTable, NativeScalarType,
-        QueryEngineCol, QueryEngineScalarType, ResolveCompilerIdxToQueryView, RuleVars,
-        StoreEngineCols,
+    engine::query::QueryScalarType,
+    engine::schema::{
+        ColnSchema, CompilerColIdx, DerivedView, EntitySchema, GroundTable, NoImplicitRowId,
+        QueryEngineCol, QueryEngineCols, ReferenceableSchema, ResolveCompilerIdxToQueryView,
+        RuleVars, Violations,
     },
+    ir::{self, El, FlatRealm},
 };
 use indexmap::IndexMap;
 use std::borrow::Cow;
@@ -86,21 +87,24 @@ pub struct PredicateMeta<Marker> {
 #[derive(Debug)]
 pub struct LawMeta {
     kind: ir::RuleVariant,
-    output_schema: TableSchema,
+    meta: PredicateMeta<Violations>,
 }
 
 impl LawMeta {
-    fn new(kind: ir::RuleVariant, output_schema: TableSchema) -> Self {
+    fn new(kind: ir::RuleVariant, coln_schema: ColnSchema<Violations>) -> Self {
         LawMeta {
             kind,
-            output_schema,
+            meta: PredicateMeta {
+                output_schema: TableSchema::from(&coln_schema),
+                coln_schema,
+            },
         }
     }
     pub fn kind(&self) -> ir::RuleVariant {
         self.kind
     }
     pub fn schema(&self) -> &TableSchema {
-        &self.output_schema
+        &self.meta.output_schema
     }
 }
 
@@ -148,40 +152,55 @@ impl From<&ColnSchema<GroundTable>> for TableSchema {
 /// For a derived view, we lack the implicit row id primary key.
 impl From<&ColnSchema<DerivedView>> for TableSchema {
     fn from(value: &ColnSchema<DerivedView>) -> Self {
-        let columns = value
-            .query_cols()
-            .inner()
-            .iter()
-            .map(|col| Column::new(col.name().to_string(), *col.ty()))
-            .collect();
-        let declared_keys = value.primary_keys().iter().filter_map(|key| {
-            if !key.is_empty() {
-                Some(
-                    key.iter()
-                        .flat_map(|idx| match idx {
-                            CompilerColIdx::RowId => {
-                                panic!("Extra primary key specified as RowId idx")
-                            }
-                            CompilerColIdx::Column(idx) => {
-                                value.resolve_query_cols(*idx).map(|(idx, _)| idx.0)
-                            }
-                        })
-                        .collect(),
-                )
-            } else {
-                // The compiler reports an empty primary key to denote that
-                // there can be at most one row. This is a coln-store concern,
-                // coln-query ignores this, as this provides no way to uniquely
-                // identify an element.
-                None
-            }
-        });
-        TableSchema::new(
-            EntityRef::from(value.name()),
-            columns,
-            declared_keys.collect(),
-        )
+        without_implicit_row_id(value)
     }
+}
+
+/// For a law's violations, we lack the implicit row id primary key, and there
+/// is no declared key either.
+impl From<&ColnSchema<Violations>> for TableSchema {
+    fn from(value: &ColnSchema<Violations>) -> Self {
+        without_implicit_row_id(value)
+    }
+}
+
+/// The shared body of the [`From`] impls for the schemas without an implicit
+/// row id. A blanket impl over [`NoImplicitRowId`] would overlap with the one
+/// for [`GroundTable`].
+fn without_implicit_row_id<Marker: NoImplicitRowId>(value: &ColnSchema<Marker>) -> TableSchema {
+    let columns = value
+        .query_cols()
+        .inner()
+        .iter()
+        .map(|col| Column::new(col.name().to_string(), *col.ty()))
+        .collect();
+    let declared_keys = value.primary_keys().iter().filter_map(|key| {
+        if !key.is_empty() {
+            Some(
+                key.iter()
+                    .flat_map(|idx| match idx {
+                        CompilerColIdx::RowId => {
+                            panic!("Extra primary key specified as RowId idx")
+                        }
+                        CompilerColIdx::Column(idx) => {
+                            value.resolve_query_cols(*idx).map(|(idx, _)| idx.0)
+                        }
+                    })
+                    .collect(),
+            )
+        } else {
+            // The compiler reports an empty primary key to denote that
+            // there can be at most one row. This is a coln-store concern,
+            // coln-query ignores this, as this provides no way to uniquely
+            // identify an element.
+            None
+        }
+    });
+    TableSchema::new(
+        EntityRef::from(value.name()),
+        columns,
+        declared_keys.collect(),
+    )
 }
 
 impl FlirProgram {
@@ -287,6 +306,32 @@ impl FlirLogicalProgram {
     pub fn derived_view_meta(&self, sink: &SinkId) -> Option<&PredicateMeta<DerivedView>> {
         self.derived_views.get(&DerivedViewName::from(sink))
     }
+
+    /// The schema of `entity`, whichever of a ground table, a derived view,
+    /// or a law it is.
+    ///
+    /// Names are unique across the three only once the program is
+    /// [verified](LogicalProgram::verify), which rejects a duplicate
+    /// declaration. Before, the lookup prefers a ground table over a derived
+    /// view over a law.
+    pub fn schema(&self, entity: &EntityRef) -> Option<EntitySchema<'_>> {
+        let ground_table = || {
+            self.ground_tables
+                .get(entity)
+                .map(|meta| EntitySchema::GroundTable(&meta.coln_schema))
+        };
+        let derived_view = || {
+            self.derived_views
+                .get(entity)
+                .map(|meta| EntitySchema::DerivedView(&meta.coln_schema))
+        };
+        let law = || {
+            self.laws
+                .get(entity)
+                .map(|meta| EntitySchema::Violations(&meta.meta.coln_schema))
+        };
+        ground_table().or_else(derived_view).or_else(law)
+    }
 }
 
 impl Catalog for FlirProgram {
@@ -355,9 +400,9 @@ impl FlirContext {
     fn schema(&self, entity: &ir::Path) -> Option<impl ResolveCompilerIdxToQueryView> {
         self.ground_tables
             .get(entity)
-            .map(|meta| ColnSchemaWrapper::GroundTable(&meta.coln_schema))
+            .map(|meta| ReferenceableSchema::GroundTable(&meta.coln_schema))
             .or_else(|| {
-                Some(ColnSchemaWrapper::DerivedView(
+                Some(ReferenceableSchema::DerivedView(
                     self.derived_views
                         .get(entity)
                         .map(|meta| &meta.coln_schema)?,
@@ -394,24 +439,39 @@ impl FlirContext {
         law: &ir::RuleEntry,
     ) -> Result<(frontend::Predicate<Flir>, Option<frontend::Predicate<Flir>>), SyntaxError> {
         let mut rule_scope = self.enter_rule_scope(&law.rule.vars);
-        let (violations, consequent) = frontend::Law::new(
+        let lowerable = frontend::Law::new(
             law.path.clone(),
             law.path.clone(),
-            rule_scope.query_vars().collect(),
+            rule_scope.query_vars(),
             resolve_propositions(&law.rule.antecedents, &rule_scope)?,
             resolve_propositions(&law.rule.consequents, &rule_scope)?,
             (),
-        )
-        .lower();
-        let output_schema = TableSchema::new(
-            EntityRef::from(&law.path),
-            violations.columns().cloned().collect(),
-            vec![],
         );
-        rule_scope.laws.insert(
-            law.path.clone(),
-            LawMeta::new(law.rule.rule_variant, output_schema),
+        // The rule's variables the violation's query variables are flattened
+        // from.
+        let mut origins: Vec<ir::VarIdx> = lowerable
+            .violation_vars()
+            .iter()
+            .map(|var| var.origin.expect("a law's variable stems from its rule"))
+            .collect();
+        // A row id's query variables are adjacent, so collapse them.
+        origins.dedup();
+        let rule_vars = rule_scope.rule_vars().compiler_cols().inner();
+        let coln_schema = ColnSchema::<Violations>::for_law(
+            &law.path,
+            origins.into_iter().map(|idx| {
+                let var = &rule_vars[idx as usize];
+                (var.name(), var.ty())
+            }),
         );
+        let (violations, consequent) = lowerable.lower();
+        let law_meta = LawMeta::new(law.rule.rule_variant, coln_schema);
+        debug_assert!(
+            law_meta.schema().columns().iter().eq(violations.columns()),
+            "law '{}' lists other columns than its violations predicate",
+            law.path
+        );
+        rule_scope.laws.insert(law.path.clone(), law_meta);
         Ok((violations, consequent))
     }
     /// The declarations of the ground tables and the derived views. A law's
@@ -448,15 +508,21 @@ trait ResolveFlirVarIdx {
 
 impl ResolveFlirVarIdx for RuleScopeGuard<'_> {
     fn resolve_flir_var_idx(&self, idx: ir::VarIdx) -> (FlirVar, Option<FlirVar>) {
-        let mut vars = self.rule_vars().resolve_query_cols(idx).map(FlirVar::from);
+        let mut vars = self
+            .rule_vars()
+            .resolve_query_cols(idx)
+            .map(|col| FlirVar::of_rule_var(col, idx));
         (vars.next().expect("At least one variable"), vars.next())
     }
+    /// In the order of the rule's [query columns](RuleVars::query_cols), as
+    /// each rule variable flattens in place.
     fn query_vars(&self) -> impl Iterator<Item = FlirVar> {
-        self.rule_vars()
-            .query_cols()
-            .inner()
-            .iter()
-            .map(FlirVar::from)
+        let rule_vars = self.rule_vars();
+        (0..rule_vars.compiler_cols().inner().len() as ir::VarIdx).flat_map(move |idx| {
+            rule_vars
+                .resolve_query_cols(idx)
+                .map(move |col| FlirVar::of_rule_var(col, idx))
+        })
     }
 }
 
@@ -612,7 +678,7 @@ impl frontend::Atom<Flir> {
     fn from_atom(atom: &ir::Atom, resolver: &RuleScopeGuard) -> Result<Self, SyntaxError> {
         let mut bindings = Vec::with_capacity(
             if atom.row_id.is_some() {
-                StoreEngineCols::ROW_ID_COLS
+                QueryEngineCols::ROW_ID_COLS
             } else {
                 0
             } + atom.values.len(),
@@ -784,6 +850,22 @@ impl frontend::Cond<Flir> {
 pub struct FlirVar {
     name: ir::Path,
     ty: ScalarType,
+    /// The rule's variable this one is flattened from, as a row id variable
+    /// flattens into two. [`None`] for a variable stemming from a column
+    /// rather than a rule, e.g., in a ground table's head.
+    ///
+    /// No part of the variable's [identity](frontend::Identifiable::id).
+    origin: Option<ir::VarIdx>,
+}
+
+impl FlirVar {
+    /// The variable `col`, flattened from the rule's variable `origin`.
+    fn of_rule_var(col: &QueryEngineCol, origin: ir::VarIdx) -> Self {
+        Self {
+            origin: Some(origin),
+            ..Self::from(col)
+        }
+    }
 }
 
 impl From<&QueryEngineCol> for FlirVar {
@@ -791,6 +873,7 @@ impl From<&QueryEngineCol> for FlirVar {
         Self {
             name: value.name().clone(),
             ty: (*value.ty()).into(),
+            origin: None,
         }
     }
 }
@@ -843,29 +926,20 @@ impl From<ir::Path> for EntityRef {
 impl From<&ir::Lit> for expr::Literal {
     fn from(value: &ir::Lit) -> Self {
         match value {
-            ir::Lit::Int { value } => expr::Literal::Iint(*value as i64),
+            ir::Lit::Int { value } => expr::Literal::I32(*value),
             ir::Lit::String { value } => expr::Literal::String(value.clone()),
         }
     }
 }
 
-impl From<NativeScalarType> for ScalarType {
-    fn from(value: NativeScalarType) -> Self {
+impl From<QueryScalarType> for ScalarType {
+    fn from(value: QueryScalarType) -> Self {
         match value {
-            NativeScalarType::Iint => ScalarType::Iint,
-            NativeScalarType::Uint => ScalarType::Uint,
-            NativeScalarType::String => ScalarType::String,
-        }
-    }
-}
-
-impl From<QueryEngineScalarType> for ScalarType {
-    fn from(value: QueryEngineScalarType) -> Self {
-        match value {
-            // A row id's two halves reach the query engine as plain unsigned
-            // integers, so every query-engine type is a native one by this
-            // point.
-            QueryEngineScalarType::Native(native) => ScalarType::from(native),
+            QueryScalarType::I32(()) => ScalarType::I32,
+            QueryScalarType::I64(()) => ScalarType::I64,
+            QueryScalarType::U32(()) => ScalarType::U32,
+            QueryScalarType::U64(()) => ScalarType::U64,
+            QueryScalarType::String(()) => ScalarType::String,
         }
     }
 }
@@ -961,5 +1035,54 @@ mod tests {
     #[should_panic(expected = "binds compiler column RowId")]
     fn transitive_closure_set_flir() {
         query_program_from_json_flir("TransitiveClosureSetRealm.json");
+    }
+
+    /// `u(ref = r) => t(row_id = r, a = y)`: every `u` references some `t`.
+    /// The violations list the row id `r` but not `y`, which only the
+    /// consequent grounds.
+    #[test]
+    fn schema_resolves_a_law_s_violations_with_its_row_id() {
+        use crate::test_utils::flir_builders::*;
+        let realm = ir::FlatRealm {
+            tables: vec![
+                table_entry("t", vec![("a", builtin_int())]),
+                table_entry("u", vec![("ref", row_id_of("t"))]),
+            ],
+            definitions: vec![],
+            rules: vec![rule_entry(
+                "law",
+                ir::RuleVariant::Enforced,
+                [("r", row_id_of("t")), ("y", builtin_int())],
+                atom_props(vec![atom("u", None, vec![(0, var_term(0))])]),
+                atom_props(vec![atom("t", Some(var_term(0)), vec![(0, var_term(1))])]),
+            )],
+        };
+        let program = FlirProgram::from_flat_realm(&realm).expect("a valid program");
+        let logical = program.logical();
+
+        let Some(EntitySchema::Violations(law)) = logical.schema(&EntityRef::from("law")) else {
+            panic!("law resolves to its violations' schema");
+        };
+        let compiler: Vec<_> = law
+            .compiler_cols()
+            .inner()
+            .iter()
+            .map(|col| (col.name().to_string(), col.ty().clone()))
+            .collect();
+        assert_eq!(compiler, [("r".to_string(), row_id_of("t"))]);
+        let query: Vec<_> = law
+            .query_cols()
+            .inner()
+            .iter()
+            .map(|col| col.name().to_string())
+            .collect();
+        assert_eq!(query, ["r.RowIdHash", "r.RowIdCtr"]);
+        assert!(law.primary_keys().is_empty());
+
+        assert!(matches!(
+            logical.schema(&EntityRef::from("u")),
+            Some(EntitySchema::GroundTable(_))
+        ));
+        assert!(logical.schema(&EntityRef::from("nope")).is_none());
     }
 }

@@ -310,12 +310,11 @@ mod tests {
             cluster("c2", Node::new_component().sink()),
             // A predicate's name, its columns, and its rule count, each
             // section below a line.
-            "<B>path</B></TD></TR><HR/><TR><TD ALIGN=\"LEFT\">x: uint</TD></TR>\
+            "<B>path</B></TD></TR><HR/><TR><TD ALIGN=\"LEFT\">x: u64</TD></TR>\
              <HR/><TR><TD ALIGN=\"LEFT\">2 rules</TD></TR>"
                 .to_string(),
             // An EDB predicate shows no rule count.
-            "<B>edge</B></TD></TR><HR/><TR><TD ALIGN=\"LEFT\">x: uint</TD></TR></TABLE>"
-                .to_string(),
+            "<B>edge</B></TD></TR><HR/><TR><TD ALIGN=\"LEFT\">x: u64</TD></TR></TABLE>".to_string(),
             // Within a component, between components, and negative.
             edge(1, 1, Edge::new().positive()),
             edge(1, 0, Edge::new().inter().positive()),
@@ -334,6 +333,6 @@ mod tests {
             ),
             "{dot}"
         );
-        assert!(!dot.contains("x: uint"), "{dot}");
+        assert!(!dot.contains("x: u64"), "{dot}");
     }
 }

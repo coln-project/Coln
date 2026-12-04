@@ -830,7 +830,7 @@ mod tests {
                     &output.relation,
                     Expr::GetIndex(get_index) if matches!(
                         &get_index.index,
-                        Expr::Literal(literal) if literal.value == Literal::Uint(index as u64)
+                        Expr::Literal(literal) if literal.value == Literal::U64(index as u64)
                     )
                 ),
                 "'{member}' does not read element {index} of the fixed point:\n{}",

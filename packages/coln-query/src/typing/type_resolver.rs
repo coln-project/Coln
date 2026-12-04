@@ -90,7 +90,7 @@ impl<'a> TypeResolver<'a> {
     fn const_eval_uint(&self, expr: &Expr) -> Option<u64> {
         match expr {
             Expr::Literal(literal) => match literal.value {
-                Literal::Uint(n) => Some(n),
+                Literal::U64(n) => Some(n),
                 _ => None,
             },
             Expr::Grouping(grouping) => self.const_eval_uint(&grouping.expr),
@@ -215,10 +215,10 @@ impl ExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         let index_type = self.visit_expr(&expr.index, ctx).and_then(|expr_type| {
             let scalar_type = assert_type!(expr_type, ExprType::Scalar)?;
             match scalar_type {
-                ScalarType::Uint => Ok(scalar_type),
+                ScalarType::U64 => Ok(scalar_type),
                 _ => Err(SyntaxError::new(format!(
                     "expected {} type, got: {}",
-                    ScalarType::Uint,
+                    ScalarType::U64,
                     scalar_type
                 ))),
             }
