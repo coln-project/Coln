@@ -302,8 +302,8 @@ mod tests {
             counter: 7,
         };
         let pending = vec![
-            PendingOp::add(PendingRowId(0), 0, vec![1i32].into()),
-            PendingOp::add(
+            PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into()),
+            PendingOp::add_pending(
                 PendingRowId(1),
                 1,
                 vec![
@@ -345,11 +345,9 @@ mod tests {
             .expect("resolve ops");
         assert_eq!(got, expected);
         assert_eq!(got[0].id(), PendingRowId(0).resolve(hash));
-        let PublicOp::Add { values, .. } = &got[1] else {
-            panic!("expected an add operation");
-        };
+        assert!(got[1].is_add(), "expected an add operation");
         assert_eq!(
-            &values[..],
+            &got[1].tuple()[..],
             &[
                 PublicScalarValue::RowId(PendingRowId(1).resolve(hash)),
                 PublicScalarValue::RowId(rid),
@@ -426,13 +424,13 @@ mod tests {
 
     #[rstest]
     fn different_ops_produce_different_hashes(table_metadata: TestTableMetadata) {
-        let op = PendingOp::add(PendingRowId(0), 0, vec![42].into());
+        let op = PendingOp::add_pending(PendingRowId(0), 0, vec![42].into());
         let a = Commit::from_commit_data(data(vec![], Author::foo(), 0, None, vec![op]), |oid| {
             table_metadata.int_for_oid(oid)
         })
         .expect("build a");
 
-        let op2 = PendingOp::add(PendingRowId(0), 0, vec![99].into());
+        let op2 = PendingOp::add_pending(PendingRowId(0), 0, vec![99].into());
         let b = Commit::from_commit_data(data(vec![], Author::foo(), 0, None, vec![op2]), |oid| {
             table_metadata.int_for_oid(oid)
         })
@@ -481,8 +479,8 @@ mod tests {
             commit: dep,
             counter: 7,
         };
-        let op0 = PendingOp::add(PendingRowId(0), 0, vec![1i32].into());
-        let op1 = PendingOp::add(
+        let op0 = PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into());
+        let op1 = PendingOp::add_pending(
             PendingRowId(1),
             1,
             vec![
@@ -524,8 +522,8 @@ mod tests {
             commit: dep,
             counter: 7,
         };
-        let op0 = PendingOp::add(PendingRowId(0), 0, vec![1i32].into());
-        let op1 = PendingOp::add(
+        let op0 = PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into());
+        let op1 = PendingOp::add_pending(
             PendingRowId(1),
             1,
             vec![
@@ -572,7 +570,7 @@ mod tests {
             counter: 99,
         };
 
-        let op0 = PendingOp::add(
+        let op0 = PendingOp::add_pending(
             PendingRowId(0),
             0,
             vec![
@@ -581,7 +579,7 @@ mod tests {
             ]
             .into(),
         );
-        let op1 = PendingOp::add(
+        let op1 = PendingOp::add_pending(
             PendingRowId(1),
             0,
             vec![
@@ -601,7 +599,7 @@ mod tests {
             "hash dict lists each referenced commit once, in first-seen order"
         );
 
-        let op_int = PendingOp::add(PendingRowId(0), 0, vec![42].into());
+        let op_int = PendingOp::add_pending(PendingRowId(0), 0, vec![42].into());
         let no_row_refs =
             Commit::from_commit_data(data(vec![], Author::foo(), 0, None, vec![op_int]), |oid| {
                 table_metadata.int_for_oid(oid)

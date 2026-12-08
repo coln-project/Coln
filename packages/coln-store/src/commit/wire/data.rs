@@ -21,7 +21,7 @@ use crate::{
         utils::read_slice,
     },
     ir::{BuiltinTy, ColType, Path, Schema},
-    op::{OP_KIND_ADD, PendingOp},
+    op::{OP_KIND_ADD, OP_KIND_DELETE, PendingOp},
     table::{TableMeta, TableOid},
 };
 
@@ -171,7 +171,11 @@ where
         };
         groups[group_index].1.push(op);
         table_sequence.push(group_index as u32);
-        op_kinds.push(OP_KIND_ADD);
+        op_kinds.push(if op.is_delete() {
+            OP_KIND_DELETE
+        } else {
+            OP_KIND_ADD
+        });
     }
 
     let mut buf = Vec::new();
@@ -444,7 +448,7 @@ where
             .into();
         group_offsets[group_idx] += 1;
 
-        pending.push(PendingOp::add(
+        pending.push(PendingOp::add_pending(
             PendingRowId(op_idx as u32),
             group.table,
             values,
@@ -848,7 +852,7 @@ mod tests {
         let mut hash_mapper = HashMapper::new();
         hash_mapper.insert(ha);
         let ops = [
-            PendingOp::add(
+            PendingOp::add_pending(
                 PendingRowId(0),
                 table_oid,
                 vec![
@@ -861,7 +865,7 @@ mod tests {
                 ]
                 .into(),
             ),
-            PendingOp::add(
+            PendingOp::add_pending(
                 PendingRowId(1),
                 table_oid,
                 vec![
@@ -917,7 +921,7 @@ mod tests {
             columns: vec![],
             primary_key: None,
         };
-        let op = PendingOp::add(PendingRowId(0), 1, TxTuple::empty());
+        let op = PendingOp::add_pending(PendingRowId(0), 1, TxTuple::empty());
         let err = encode_op_group(&Path::from("T"), 0, &schema, &[&op], &HashMapper::new())
             .expect_err("table mismatch");
         assert!(matches!(err, CodecError::SchemaError(_)));
@@ -936,7 +940,7 @@ mod tests {
             }],
             primary_key: None,
         };
-        let op = PendingOp::add(PendingRowId(0), 0, TxTuple::empty());
+        let op = PendingOp::add_pending(PendingRowId(0), 0, TxTuple::empty());
         let err = encode_op_group(&table, 0, &schema, &[&op], &HashMapper::new())
             .expect_err("column count mismatch");
         assert!(matches!(err, CodecError::SchemaError(_)));
@@ -971,9 +975,9 @@ mod tests {
             TableMeta::new(table_b, 1, schema_b),
         ];
         let pending = vec![
-            PendingOp::add(PendingRowId(0), 0, vec![1i32].into()),
-            PendingOp::add(PendingRowId(1), 1, vec!["x"].into()),
-            PendingOp::add(PendingRowId(2), 0, vec![2i32].into()),
+            PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into()),
+            PendingOp::add_pending(PendingRowId(1), 1, vec!["x"].into()),
+            PendingOp::add_pending(PendingRowId(2), 0, vec![2i32].into()),
         ];
 
         let encoded = encode_commit_body(
@@ -1062,9 +1066,9 @@ mod tests {
         let encode_table_meta = |oid: TableOid| schemas.iter().find(|meta| meta.oid == oid);
         let decode_table_meta = |path: &Path| schemas.iter().find(|meta| &meta.path == path);
         let pending = vec![
-            PendingOp::add(PendingRowId(0), 0, vec![1i32].into()),
-            PendingOp::add(PendingRowId(1), 1, vec!["x"].into()),
-            PendingOp::add(PendingRowId(2), 0, vec![2i32].into()),
+            PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into()),
+            PendingOp::add_pending(PendingRowId(1), 1, vec!["x"].into()),
+            PendingOp::add_pending(PendingRowId(2), 0, vec![2i32].into()),
         ];
 
         let encoded = encode_commit_body(&pending, encode_table_meta, &HashMapper::new())
@@ -1085,7 +1089,7 @@ mod tests {
             primary_key: None,
         };
         let meta = TableMeta::new("T", 0, schema);
-        let pending = vec![PendingOp::add(PendingRowId(0), 0, TxTuple::empty())];
+        let pending = vec![PendingOp::add_pending(PendingRowId(0), 0, TxTuple::empty())];
         let encoded = encode_commit_body(
             &pending,
             |oid| (oid == 0).then_some(&meta),
@@ -1101,7 +1105,7 @@ mod tests {
 
     #[test]
     fn commit_body_rejects_missing_schema() {
-        let pending = vec![PendingOp::add(PendingRowId(0), 0, TxTuple::empty())];
+        let pending = vec![PendingOp::add_pending(PendingRowId(0), 0, TxTuple::empty())];
 
         let err =
             encode_commit_body(&pending, |_| None, &HashMapper::new()).expect_err("missing schema");

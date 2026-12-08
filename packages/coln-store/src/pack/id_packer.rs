@@ -8,9 +8,9 @@ use coln_flir_rs::engine::{
 };
 
 use crate::commit::hash_dict::HashMapper;
-use crate::op::{PackedOp, PublicOp};
+use crate::op::{Op, PublicOp};
 use crate::rollback::Rollback;
-use coln_flir_rs::engine::{delta::ZRow, packed::StoreTuple};
+use coln_flir_rs::engine::packed::StoreTuple;
 
 /// A packer doing dictionary encoding while supporting rollbacks.
 #[derive(Debug)]
@@ -86,37 +86,14 @@ impl IdPacker {
         value.map(|id| self.unpack_row_id(id))
     }
 
-    pub(crate) fn pack_row(&mut self, op: PublicOp) -> ZRow<StoreTuple> {
-        let (weight, values) = match op {
-            PublicOp::Add { values, .. } => (1, values),
-            PublicOp::Delete { values, .. } => (-1, values),
-        };
-        ZRow::new_unchecked(
-            weight,
-            values
+    /// Packs every row id in the op's tuple, interning unseen commit hashes.
+    pub(crate) fn pack_op(&mut self, op: PublicOp) -> Op<StoreTuple> {
+        op.map(|tuple| {
+            tuple
                 .into_iter()
                 .map(|value| self.pack_value(value))
-                .collect(),
-        )
-    }
-
-    pub(crate) fn pack_op(&mut self, op: PublicOp) -> PackedOp {
-        match op {
-            PublicOp::Add { table, values } => PackedOp::Add {
-                table,
-                values: values
-                    .into_iter()
-                    .map(|value| self.pack_value(value))
-                    .collect(),
-            },
-            PublicOp::Delete { table, values } => PackedOp::Delete {
-                table,
-                values: values
-                    .into_iter()
-                    .map(|value| self.pack_value(value))
-                    .collect(),
-            },
-        }
+                .collect()
+        })
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -172,18 +149,11 @@ mod tests {
             PublicScalarValue::RowId(row_id_from(2, 8)),
         ];
 
-        let PackedOp::Add {
-            table,
-            values: packed,
-        } = packer.pack_op(PublicOp::Add {
-            table: 3,
-            values: values.clone().into(),
-        })
-        else {
-            panic!("expected PackedOp::Add");
-        };
+        let op = packer.pack_op(PublicOp::add(3, values.clone().into()));
 
-        assert_eq!(table, 3);
+        assert_eq!(op.table(), 3);
+        assert!(op.is_add());
+        let packed = op.into_row().into_tuple();
         assert_eq!(
             packed.row_id(),
             PackedRowId {

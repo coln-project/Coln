@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use coln_flir_rs::engine::delta::{Consolidated, PartialConsolidated, StoreDelta};
+use coln_flir_rs::engine::delta::{Consolidated, PartialConsolidated, StoreDelta, TableDelta};
 use coln_flir_rs::engine::packed::StoreTuple;
 use coln_flir_rs::hash::CommitHash;
 use parking_lot::{ArcRwLockWriteGuard, RawRwLock};
@@ -273,12 +273,12 @@ impl BatchGuard {
         let sd: StoreDelta<PartialConsolidated, StoreTuple> = ops
             .iter()
             .map(|op| {
-                let packed = self.store_data.id_packer.pack_op(op.clone());
                 let meta = self
                     .catalog
                     .table_meta(op.table())
                     .expect("prechecked commit with valid table oid");
-                packed.map_oid(|_| meta.path.clone()).into()
+                let row = self.store_data.id_packer.pack_op(op.clone()).into_row();
+                TableDelta::new(meta.path.clone(), std::iter::once(row))
             })
             .collect();
 

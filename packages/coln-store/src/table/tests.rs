@@ -117,22 +117,22 @@ fn rollback_removes_applied_rows_and_index_entries(
         .expect("existing row is valid");
 
     let snapshot = test_table.table.snapshot();
-    test_table.as_mut().stage(PublicOp::Add {
-        table: 0,
-        values: vec![
+    test_table.as_mut().stage(PublicOp::add(
+        0,
+        vec![
             PublicScalarValue::RowId(first_public),
             PublicScalarValue::I32(2),
         ]
         .into(),
-    });
-    test_table.as_mut().stage(PublicOp::Add {
-        table: 0,
-        values: vec![
+    ));
+    test_table.as_mut().stage(PublicOp::add(
+        0,
+        vec![
             PublicScalarValue::RowId(second_public),
             PublicScalarValue::I32(3),
         ]
         .into(),
-    });
+    ));
     test_table
         .as_mut()
         .apply_staged()
@@ -428,14 +428,14 @@ fn commit_snapshot_keeps_rows_and_discards_undo_log(
     let public_id = zerohash_row_id(0);
 
     let snapshot = test_table.table.snapshot();
-    test_table.as_mut().stage(PublicOp::Add {
-        table: 0,
-        values: vec![
+    test_table.as_mut().stage(PublicOp::add(
+        0,
+        vec![
             PublicScalarValue::RowId(public_id),
             PublicScalarValue::I32(7),
         ]
         .into(),
-    });
+    ));
     test_table
         .as_mut()
         .apply_staged()
@@ -462,14 +462,14 @@ fn rollback_discards_updates_staged_after_snapshot(
     #[with("staged_rollback", int_schema(vec!["value"], None))] mut test_table: TestTable,
 ) {
     let snapshot = test_table.table.snapshot();
-    test_table.as_mut().stage(PublicOp::Add {
-        table: 0,
-        values: vec![
+    test_table.as_mut().stage(PublicOp::add(
+        0,
+        vec![
             PublicScalarValue::RowId(zerohash_row_id(0)),
             PublicScalarValue::I32(7),
         ]
         .into(),
-    });
+    ));
     test_table.table.rollback_to(snapshot);
 
     assert_eq!(test_table.handle().row_count(), 0);

@@ -421,7 +421,7 @@ impl Table {
                 let values = self.remove_packed(row_id);
                 Ok(UndoOp::UndoDelete { row_id, values })
             }
-            _ => panic!("got zweight other than 1 or -1"),
+            _ => unreachable!("got zweight other than 1 or -1"),
         }
     }
 

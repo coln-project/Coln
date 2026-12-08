@@ -292,9 +292,9 @@ fn constructor_add_reuses_id_when_a_reference_is_a_noncanonical_alias(
                 0,
                 None,
                 vec![
-                    PendingOp::add(PendingRowId(0), term_oid, vec![7i32].into()),
-                    PendingOp::add(PendingRowId(1), refs_oid, vec![first].into()),
-                    PendingOp::add(PendingRowId(2), term_oid, vec![7i32].into()),
+                    PendingOp::add_pending(PendingRowId(0), term_oid, vec![7i32].into()),
+                    PendingOp::add_pending(PendingRowId(1), refs_oid, vec![first].into()),
+                    PendingOp::add_pending(PendingRowId(2), term_oid, vec![7i32].into()),
                 ],
             ),
             |oid| read.read().catalog.table_meta(oid),
@@ -346,8 +346,8 @@ fn constructor_add_reuses_pending_id_when_references_are_aliases(
                 0,
                 None,
                 vec![
-                    PendingOp::add(PendingRowId(0), term_oid, vec![7i32].into()),
-                    PendingOp::add(PendingRowId(1), term_oid, vec![7i32].into()),
+                    PendingOp::add_pending(PendingRowId(0), term_oid, vec![7i32].into()),
+                    PendingOp::add_pending(PendingRowId(1), term_oid, vec![7i32].into()),
                 ],
             ),
             |oid| read.read().catalog.table_meta(oid),

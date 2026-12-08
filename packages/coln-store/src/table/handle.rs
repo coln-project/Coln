@@ -125,8 +125,8 @@ impl<'a> TableMut<'a> {
 
     pub fn stage(&mut self, op: PublicOp) {
         debug_assert_eq!(op.table(), self.inner.oid());
-        let op = self.id_packer.pack_row(op);
-        self.inner.stage_update(op);
+        let op = self.id_packer.pack_op(op);
+        self.inner.stage_update(op.into_row());
     }
 
     pub fn stage_delete(&mut self, tuple: StoreTuple) {

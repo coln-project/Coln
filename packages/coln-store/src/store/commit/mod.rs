@@ -196,7 +196,7 @@ mod tests {
         let table = store
             .create_table(path.clone(), int_schema(vec!["value"], Some(vec![0])))
             .expect("create table");
-        let pending = PendingOp::add(PendingRowId(0), table, vec![42i32].into());
+        let pending = PendingOp::add_pending(PendingRowId(0), table, vec![42i32].into());
         let mut commit_data = CommitData::new(
             store.begin_read().heads(),
             Author::foo(),
@@ -220,9 +220,11 @@ mod tests {
             .expect("valid row");
         assert_eq!(checked.ops, vec![op]);
 
-        commit_data
-            .pending
-            .push(PendingOp::add(PendingRowId(1), table, vec![42i32].into()));
+        commit_data.pending.push(PendingOp::add_pending(
+            PendingRowId(1),
+            table,
+            vec![42i32].into(),
+        ));
         let duplicate = DataCommit::from_commit_data(commit_data, |oid| store.table_meta(oid))
             .expect("build duplicate-key commit");
         assert!(matches!(

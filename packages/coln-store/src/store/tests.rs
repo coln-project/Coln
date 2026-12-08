@@ -319,14 +319,14 @@ mod rowing {
         rid: PublicRowId,
         values: Vec<PublicScalarValue>,
     ) -> PublicOp {
-        PublicOp::Add {
-            table: store
+        PublicOp::add(
+            store
                 .resolve_table(&Path::from(table))
                 .expect("test table exists"),
-            values: std::iter::once(PublicScalarValue::RowId(rid))
+            std::iter::once(PublicScalarValue::RowId(rid))
                 .chain(values)
                 .collect(),
-        }
+        )
     }
 
     fn apply_ops_and_rebuild(store: &mut Store, ops: Vec<PublicOp>) -> Result<(), StoreError> {

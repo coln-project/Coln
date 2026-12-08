@@ -138,7 +138,7 @@ impl TxnData {
                 .push(temp_id);
         }
         self.pending
-            .push(PendingOp::add(temp_id, meta.oid(), values));
+            .push(PendingOp::add_pending(temp_id, meta.oid(), values));
         Ok(TxRowId::Pending(temp_id))
     }
 

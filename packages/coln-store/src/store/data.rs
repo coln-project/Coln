@@ -124,11 +124,11 @@ impl StoreData {
         let mut affected = HashSet::new();
         for op in ops {
             let oid = op.table();
-            let op = self.id_packer.pack_row(op);
+            let op = self.id_packer.pack_op(op);
             self.tables
                 .get_mut(&oid)
                 .expect("validated batch")
-                .stage_update(op);
+                .stage_update(op.into_row());
             affected.insert(oid);
         }
         affected.into_iter().collect()
@@ -191,19 +191,20 @@ impl StoreData {
         // TODO also need to validate that ids in op is referring to an existing id
         let mut pending_pk: HashMap<TableOid, Vec<Vec<PublicScalarValue>>> = HashMap::new();
         for op in &ops {
-            let (table_oid, values) = match op {
-                PublicOp::Add { table, values } => (table, values),
-                PublicOp::Delete { .. } => todo!("validate delete operations"),
-            };
+            if op.is_delete() {
+                todo!("validate delete operations");
+            }
+            let table_oid = op.table();
+            let values = op.column_values();
             let t = self
                 .tables
-                .get(table_oid)
-                .ok_or(ValidationError::UnknownTableOid { oid: *table_oid })?;
-            t.validate_insert(&values[1..], &self.id_packer)?;
+                .get(&table_oid)
+                .ok_or(ValidationError::UnknownTableOid { oid: table_oid })?;
+            t.validate_insert(values, &self.id_packer)?;
 
             // Check primary key conflicts within ops batch
-            if let Some(key) = t.primary_key_values(&values[1..]) {
-                let keys = pending_pk.entry(*table_oid).or_default();
+            if let Some(key) = t.primary_key_values(values) {
+                let keys = pending_pk.entry(table_oid).or_default();
                 if keys.iter().any(|k| k == &key) {
                     return Err(ValidationError::DuplicatePrimaryKey.into());
                 }
