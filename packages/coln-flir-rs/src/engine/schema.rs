@@ -20,10 +20,18 @@ use std::{marker::PhantomData, ops::Range};
 /// and, therefore, has (implicit) row ids.
 #[derive(Debug, Clone)]
 pub struct GroundTable(());
+/// Typestate marker whether the [`ColnSchema`] represents a hash cons table
+/// and, therefore, has (implicit) row ids.
+#[derive(Debug, Clone)]
+pub struct HashConsTable(());
 /// Typestate marker whether the [`ColnSchema`] represents a derived view
 /// and, therefore, does _not_ have (implicit) row ids.
 #[derive(Debug, Clone)]
 pub struct DerivedView(());
+/// Typestate marker whether the [`ColnSchema`] represents a union view
+/// and, therefore, does _not_ have (implicit) row ids.
+#[derive(Debug, Clone)]
+pub struct UnionView(());
 /// Typestate marker whether the [`ColnSchema`] represents a law's violations
 /// and, therefore, does _not_ have (implicit) row ids.
 ///
@@ -34,15 +42,67 @@ pub struct Violations(());
 
 mod sealed {
     pub trait Sealed {}
+    impl Sealed for super::GroundTable {}
+    impl Sealed for super::HashConsTable {}
     impl Sealed for super::DerivedView {}
+    impl Sealed for super::UnionView {}
     impl Sealed for super::Violations {}
 }
 
+/// The typestate markers of a [`ColnSchema`], stating whether its entity has
+/// an implicit row id and, accordingly, how a column of it is addressed.
+///
+/// This is a single trait with an associated type, rather than two disjoint
+/// traits, because Rust cannot prove two traits mutually exclusive: two
+/// inherent impls bounded by either would overlap.
+pub trait RowIdMode: sealed::Sealed {
+    /// Whether the entity has an implicit row id, that is, whether its rows
+    /// are externally inserted rather than derived.
+    const IMPLICIT_ROW_ID: bool;
+    /// How a column of the entity is addressed: an entity with an implicit
+    /// row id can address it in addition to its declared columns.
+    type Idx: Copy;
+    /// The declared column `idx` addresses, or [`None`] if it addresses the
+    /// implicit row id.
+    fn column_of(idx: Self::Idx) -> Option<ir::ColumnIdx>;
+}
+
+macro_rules! impl_row_id_mode {
+    (with_implicit_row_id: $($marker:ty),*) => {$(
+        impl RowIdMode for $marker {
+            const IMPLICIT_ROW_ID: bool = true;
+            type Idx = CompilerColIdx;
+            fn column_of(idx: CompilerColIdx) -> Option<ir::ColumnIdx> {
+                match idx {
+                    CompilerColIdx::RowId => None,
+                    CompilerColIdx::Column(idx) => Some(idx),
+                }
+            }
+        }
+        impl WithImplicitRowId for $marker {}
+    )*};
+    (no_implicit_row_id: $($marker:ty),*) => {$(
+        impl RowIdMode for $marker {
+            const IMPLICIT_ROW_ID: bool = false;
+            type Idx = ir::ColumnIdx;
+            fn column_of(idx: ir::ColumnIdx) -> Option<ir::ColumnIdx> {
+                Some(idx)
+            }
+        }
+        impl NoImplicitRowId for $marker {}
+    )*};
+}
+
+/// The markers of a [`ColnSchema`] whose entity has an implicit row id, that
+/// is, whose rows are externally inserted.
+pub trait WithImplicitRowId: RowIdMode<Idx = CompilerColIdx> {}
+
 /// The markers of a [`ColnSchema`] whose entity has no implicit row id, that
 /// is, whose rows are derived rather than inserted.
-pub trait NoImplicitRowId: sealed::Sealed {}
-impl NoImplicitRowId for DerivedView {}
-impl NoImplicitRowId for Violations {}
+pub trait NoImplicitRowId: RowIdMode<Idx = ir::ColumnIdx> {}
+
+impl_row_id_mode!(with_implicit_row_id: GroundTable, HashConsTable);
+impl_row_id_mode!(no_implicit_row_id: DerivedView, UnionView, Violations);
 
 // @Leo, I think best to describe this with the [`ir::Schema`]? We kind of have
 // two representations for a schema right now.
@@ -83,7 +143,7 @@ pub struct ColnSchema<Marker> {
     primary_keys: Vec<Vec<CompilerColIdx>>,
 }
 
-impl<Marker> ColnSchema<Marker> {
+impl<Marker: RowIdMode> ColnSchema<Marker> {
     /// The name of the ground table.
     pub fn name(&self) -> &ir::Path {
         &self.name
@@ -122,7 +182,6 @@ impl<Marker> ColnSchema<Marker> {
         name: &ir::Path,
         columns: &[ir::ColumnEntry],
         primary_keys: &Option<Vec<ir::ColumnIdx>>,
-        with_implicit_row_id: bool,
     ) -> Self {
         let cols_compiler =
             CompilerCols::from(columns.iter().map(|col| (&col.path, &col.col_type)));
@@ -137,16 +196,15 @@ impl<Marker> ColnSchema<Marker> {
             });
         // Currently, the compiler supports only a single primary key.
         let primary_keys = vec![primary_key];
-        Self::from_compiler_cols(name, cols_compiler, primary_keys, with_implicit_row_id)
+        Self::from_compiler_cols(name, cols_compiler, primary_keys)
     }
     fn from_compiler_cols(
         name: &ir::Path,
         cols_compiler: CompilerCols,
         primary_keys: Vec<Vec<CompilerColIdx>>,
-        with_implicit_row_id: bool,
     ) -> Self {
         let cols_store = StoreEngineCols::from(cols_compiler.0.as_slice());
-        let cols_query = QueryEngineCols::from(cols_compiler.0.as_slice(), with_implicit_row_id);
+        let cols_query = QueryEngineCols::from(cols_compiler.0.as_slice(), Marker::IMPLICIT_ROW_ID);
         ColnSchema {
             name: name.clone(),
             cols_compiler,
@@ -168,31 +226,25 @@ impl ColnSchema<Violations> {
         name: &ir::Path,
         vars: impl IntoIterator<Item = (&'a ir::ColName, &'a ir::ColType)>,
     ) -> Self {
-        Self::from_compiler_cols(name, CompilerCols::from(vars), Vec::new(), false)
+        Self::from_compiler_cols(name, CompilerCols::from(vars), Vec::new())
     }
 }
 
-impl ColnSchema<GroundTable> {
+impl<Marker: RowIdMode> ColnSchema<Marker> {
+    /// The column(s) according to the query engine's view that `idx`, a
+    /// column according to the compiler's view, resolves to.
     pub fn resolve_query_cols(
         &self,
-        idx: CompilerColIdx,
+        idx: Marker::Idx,
     ) -> impl ExactSizeIterator<Item = (QueryEngineColIdx, &QueryEngineCol)> {
-        let query_range = match idx {
-            CompilerColIdx::RowId => 0..QueryEngineCols::ROW_ID_COLS,
-            CompilerColIdx::Column(target_idx) => {
-                compiler_idx_to_query_idx(self.compiler_cols(), target_idx as usize, true)
-            }
+        let query_range = match Marker::column_of(idx) {
+            None => 0..QueryEngineCols::ROW_ID_COLS,
+            Some(target_idx) => compiler_idx_to_query_idx(
+                self.compiler_cols(),
+                target_idx as usize,
+                Marker::IMPLICIT_ROW_ID,
+            ),
         };
-        query_range.map(|query_idx| (QueryEngineColIdx(query_idx), &self.cols_query.0[query_idx]))
-    }
-}
-
-impl<Marker: NoImplicitRowId> ColnSchema<Marker> {
-    pub fn resolve_query_cols(
-        &self,
-        idx: ir::ColumnIdx,
-    ) -> impl ExactSizeIterator<Item = (QueryEngineColIdx, &QueryEngineCol)> {
-        let query_range = compiler_idx_to_query_idx(self.compiler_cols(), idx as usize, false);
         query_range.map(|query_idx| (QueryEngineColIdx(query_idx), &self.cols_query.0[query_idx]))
     }
 }
@@ -257,7 +309,6 @@ impl From<&ir::TableEntry> for Option<ColnSchema<GroundTable>> {
             &value.path,
             &schema.columns,
             &schema.primary_key,
-            true,
         ))
     }
 }
@@ -272,7 +323,6 @@ impl From<&ir::TableEntry> for Option<ColnSchema<DerivedView>> {
             &value.path,
             &schema.columns,
             &schema.primary_key,
-            false,
         ))
     }
 }
