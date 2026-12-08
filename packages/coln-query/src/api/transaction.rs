@@ -10,17 +10,18 @@
 //! [TableDelta], [StoreDelta], and [DerivedDataDelta]. A [transaction](Tx) is
 //! processed by a [`ColnQuery`].
 
-use super::{
-    ColnQuery, Engine, EngineGuard,
-    error::{ColnQueryError, UnsafeApplyError},
-    violations::{ViolationsDelta, ViolationsSet},
-};
-use crate::relational::TupleValue;
-use crate::scalarial::ScalarTypedValue;
-use crate::utils::cli_table::CliTableHeader;
-use crate::utils::cli_table::{
-    Cell, CellStruct, CliReport, CliTableRow, Justify, PositionalHeader, ToCliReport,
-    ZWeightedHeader,
+use crate::{
+    api::{
+        ColnQuery, Engine, EngineGuard,
+        error::{ColnQueryError, UnsafeApplyError},
+        violations::{ViolationsDelta, ViolationsSet},
+    },
+    relational::TupleValue,
+    scalarial::ScalarTypedValue,
+    utils::cli_table::{
+        Cell, CellStruct, CliReport, CliTableHeader, CliTableRow, Justify, PositionalHeader,
+        ToCliReport, ZWeightedHeader,
+    },
 };
 use coln_flir_rs::engine::delta::Consolidated;
 pub use coln_flir_rs::engine::{
@@ -30,8 +31,7 @@ pub use coln_flir_rs::engine::{
     },
     query::{QueryScalarValue, QueryTuple},
 };
-use std::io;
-use std::iter;
+use std::{io, iter};
 
 impl From<QueryScalarValue> for ScalarTypedValue {
     fn from(value: QueryScalarValue) -> Self {

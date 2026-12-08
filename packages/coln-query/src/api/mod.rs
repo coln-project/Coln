@@ -8,6 +8,7 @@
 use crate::{
     api::{
         error::ColnQueryError,
+        query::FlirProgram,
         transaction::{DataDelta, DerivedDataDelta, StoreDelta, TableDelta, TxOutcome},
         violations::{ViolationsDelta, ViolationsSet},
     },
@@ -22,7 +23,6 @@ use coln_flir_rs::{
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
-use query::FlirProgram;
 use std::sync::Arc;
 
 pub mod error;

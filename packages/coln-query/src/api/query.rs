@@ -6,22 +6,26 @@
 //! (FLIR) into a [logical program (Datalog)](LogicalProgram) and into
 //! [QueryIr] which can eventually be executed by the query engine(s).
 
-use crate::error::{Frame, SyntaxError};
-use crate::frontend::{self, Identifiable, LogicalProgram, Prepared, Prop};
-use crate::host::{QueryIr, expr, operator::Operator};
-use crate::program::QueryProgram;
-use crate::relational::{
-    catalog::Catalog,
-    expr::{SinkId, SourceId},
-    schema::{Column, EntityRef, TableSchema},
+use crate::{
+    error::{Frame, SyntaxError},
+    frontend::{self, Identifiable, LogicalProgram, Prepared, Prop},
+    host::{QueryIr, expr, operator::Operator},
+    program::QueryProgram,
+    relational::{
+        catalog::Catalog,
+        expr::{SinkId, SourceId},
+        schema::{Column, EntityRef, TableSchema},
+    },
+    scalarial::ScalarType,
 };
-use crate::scalarial::ScalarType;
 use coln_flir_rs::{
-    engine::query::QueryScalarType,
-    engine::schema::{
-        ColnSchema, CompilerColIdx, DerivedView, EntitySchema, GroundTable, NoImplicitRowId,
-        QueryEngineCol, QueryEngineCols, ReferenceableSchema, ResolveCompilerIdxToQueryView,
-        RuleVars, Violations,
+    engine::{
+        query::QueryScalarType,
+        schema::{
+            ColnSchema, CompilerColIdx, DerivedView, EntitySchema, GroundTable, NoImplicitRowId,
+            QueryEngineCol, QueryEngineCols, ReferenceableSchema, ResolveCompilerIdxToQueryView,
+            RuleVars, Violations,
+        },
     },
     ir::{self, El, FlatRealm},
 };
