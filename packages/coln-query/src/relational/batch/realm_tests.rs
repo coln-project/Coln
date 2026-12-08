@@ -13,7 +13,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use anyhow::Result;
-use coln_flir_rs::ir::EntityVariant;
+use coln_flir_rs::{engine::schema_store::SchemaStore, ir::EntityVariant};
 use dbsp::typed_batch::IndexedZSetReader;
 
 use super::views::ViewProgram;
@@ -32,10 +32,12 @@ use crate::test_utils::flir::{
 /// each with the incremental backend. Returns the number of rows per view.
 fn views_match_incremental<R: JsonFlir>(rows: StoreDelta) -> Result<Vec<(String, usize)>> {
     let realm = R::load();
-    let mut batch =
-        Pipeline::batch().runtime(&mut ViewProgram::new(FlirProgram::from_flat_realm(&realm)?))?;
+    let schemas = SchemaStore::try_from(&realm)?;
+    let mut batch = Pipeline::batch().runtime(&mut ViewProgram::new(
+        FlirProgram::from_flat_realm(&realm, &schemas)?,
+    ))?;
     let mut incremental =
-        Pipeline::incremental().runtime(&mut FlirProgram::from_flat_realm(&realm)?)?;
+        Pipeline::incremental().runtime(&mut FlirProgram::from_flat_realm(&realm, &schemas)?)?;
 
     for table in rows.into_table_deltas() {
         let (entity, delta) = table.into_parts();

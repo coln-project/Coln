@@ -11,7 +11,6 @@ use coln_flir_rs::{
         delta::{Consolidated, PartialConsolidated, StoreDelta},
         packed::StoreTuple,
         query::QueryTuple,
-        schema::EntitySchema,
         tx::{TxRowId, TxTuple},
     },
     hash::CommitHash,
@@ -174,10 +173,10 @@ impl WriteTxn<Prepare> {
         let (mut pending_query_tx, num_ops) = validate_and_derive(&query, &store, delta)?;
         let hash = store.prepared_hash();
         let monitored_violations =
-            violations_to_public(&query, &store, pending_query_tx.take_soft_violations());
+            violations_to_public(&store, pending_query_tx.take_soft_violations());
         let derived_data_delta = pending_query_tx.take_derived_data_delta();
         let derived_data_delta =
-            query_delta_to_store_delta(&query, &store, derived_data_delta, hash, num_ops);
+            query_delta_to_store_delta(&store, derived_data_delta, hash, num_ops);
         // We must clone here because coln-store consumes the packed tuples
         // while the user gets their public form. Unpacking works before
         // applying because `query_to_store` already packed this commit's hash.
@@ -298,7 +297,6 @@ impl ImportTxn<'_> {
                 }
             };
             let derived = query_delta_to_store_delta(
-                self.query,
                 &prepared,
                 committed.take_derived_data_delta(),
                 hash,
@@ -308,7 +306,6 @@ impl ImportTxn<'_> {
                 .apply_derived_view(derived)
                 .expect("applying derived data from coln-query should not fail");
             reports.push(violations_to_public(
-                self.query,
                 &prepared,
                 committed.take_soft_violations(),
             ));
@@ -340,7 +337,6 @@ fn validate_and_derive(
     match tx.try_commit(coln_query) {
         Ok(TryCommitOk::Pending(pending)) => Ok((pending, num_ops)),
         Ok(TryCommitOk::Rejected(mut rejected)) => Err(BouncerError::Law(violations_to_public(
-            coln_query,
             read,
             rejected.take_hard_violations(),
         ))),
@@ -362,9 +358,9 @@ fn store_delta_to_public_delta(
 }
 
 /// Convert a store delta of [`QueryTuple`]s into a store delta of
-/// [`StoreTuple`]s. Row ids are allocated starting from `num_ops`.
+/// [`StoreTuple`]s, by the schemas `read` knows each derived view by. Row ids
+/// are allocated starting from `num_ops`.
 fn query_delta_to_store_delta(
-    coln_query: &ColnQuery,
     read: &impl ReadTxnable,
     query_store_delta: StoreDelta<Consolidated, QueryTuple>,
     cmt_hash: CommitHash,
@@ -381,32 +377,34 @@ fn query_delta_to_store_delta(
             .expect("hash already packed")
     };
     query_store_delta.map(|td| {
-        let Some(EntitySchema::DerivedView(schema)) = coln_query.schema(td.for_entity()) else {
-            panic!(
-                "coln-query reports delta of '{}', which is no known derived view",
-                td.for_entity()
-            )
-        };
+        let schema = read
+            .schemas()
+            .derived_view(td.for_entity())
+            .unwrap_or_else(|| {
+                panic!(
+                    "coln-query reports delta of '{}', which is no known derived view",
+                    td.for_entity()
+                )
+            });
         td.map(|qt| qt.into_store(schema, &mut id_alloc))
     })
 }
 
-/// Convert `violations` into their public form, by the schema `query` knows
+/// Convert `violations` into their public form, by the schemas `read` knows
 /// each law's violations by, unpacking row ids through `read`.
 fn violations_to_public<I: Interpretation>(
-    coln_query: &ColnQuery,
     read: &impl ReadTxnable,
     violations: Violations<I>,
 ) -> PublicViolations {
     StoreDelta::<Consolidated, QueryTuple>::from(violations).map(|td| {
-        let Some(EntitySchema::Violations(schema)) = coln_query.schema(td.for_entity()) else {
+        let law = read.schemas().law(td.for_entity()).unwrap_or_else(|| {
             panic!(
                 "coln-query reports violations of '{}', which is no known law",
                 td.for_entity()
             )
-        };
+        });
         td.map(|tuple| {
-            tuple.into_public(schema, |id| {
+            tuple.into_public(law.violations(), |id| {
                 read.id_lookup()
                     .unpacked(&id)
                     .expect("a violation's row id can be unpacked")

@@ -18,7 +18,7 @@ impl Bouncer {
     pub fn decode_store(data: &[u8]) -> Result<(Self, Vec<PublicViolations>), BouncerError> {
         let (store, commits) = Store::decode(data)?;
 
-        let query = ColnQuery::init(store.ir())?;
+        let query = ColnQuery::init(store.ir(), store.schemas())?;
         let bouncer = Bouncer::new_from_store_query(store, query);
 
         let batch = bouncer.store.prepare_commits(commits, false)?;

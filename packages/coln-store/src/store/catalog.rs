@@ -4,7 +4,10 @@
 
 use std::collections::HashMap;
 
-use coln_flir_rs::{engine::schema::ColnDef, ir};
+use coln_flir_rs::{
+    engine::{schema_store::SchemaStore, schema_table::ColnDef},
+    ir,
+};
 
 use crate::{
     commit::wire::RootCommitData,
@@ -18,6 +21,9 @@ pub struct Catalog {
     pub(super) root_data: RootCommitData,
     pub(super) table_meta: Vec<TableMeta>,
     pub(super) ir: ir::FlatRealm,
+    /// The schema of every entity `ir` declares, shared with coln-query and
+    /// coln-bouncer.
+    pub(super) schemas: SchemaStore,
 }
 
 impl Catalog {
@@ -40,6 +46,10 @@ impl Catalog {
 
     pub(super) fn ir(&self) -> &ir::FlatRealm {
         &self.ir
+    }
+
+    pub(super) fn schemas(&self) -> &SchemaStore {
+        &self.schemas
     }
 
     pub(super) fn coln_def(&self) -> &ColnDef {

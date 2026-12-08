@@ -14,12 +14,10 @@ use crate::{
     },
     error::{QueryEngineError, RuntimeError},
     pipeline::Pipeline,
-    relational::{
-        Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime, schema::EntityRef,
-    },
+    relational::{Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime},
 };
 use coln_flir_rs::{
-    engine::{query::QueryTuple, schema::EntitySchema},
+    engine::{query::QueryTuple, schema_store::SchemaStore},
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
@@ -51,8 +49,10 @@ pub struct ColnQuery {
 }
 
 impl ColnQuery {
-    pub fn init(realm: &FlatRealm) -> Result<Self, ColnQueryError> {
-        Ok(FlirProgram::from_flat_realm(realm)
+    /// Lowers the rules of `realm` into the incremental engine, reading every
+    /// entity's schema from `schemas`, which must stem from the same `realm`.
+    pub fn init(realm: &FlatRealm, schemas: &SchemaStore) -> Result<Self, ColnQueryError> {
+        Ok(FlirProgram::from_flat_realm(realm, schemas)
             .map_err(QueryEngineError::from)
             .and_then(Self::with_flir_program)?)
     }
@@ -65,12 +65,6 @@ impl ColnQuery {
                 ongoing_tx: None,
             })),
         })
-    }
-    /// The schema of `entity`, as named by a [`TableDelta`], whichever of a
-    /// ground table, a derived view, or a law it is. Guides converting a
-    /// reported [`QueryTuple`] into another engine's tuple.
-    pub fn schema(&self, entity: &ir::Path) -> Option<EntitySchema<'_>> {
-        self.flir_program.logical().schema(&EntityRef::from(entity))
     }
     /// Take the engine for one transaction, failing instead of blocking if
     /// another one holds it.
@@ -296,13 +290,20 @@ mod test {
     };
     use anyhow::{Error, Result};
 
+    /// [`ColnQuery::init`] with the [`SchemaStore`] built from `realm`, as
+    /// coln-store would do.
+    fn init(realm: &FlatRealm) -> Result<ColnQuery> {
+        let schemas = SchemaStore::try_from(realm)?;
+        Ok(ColnQuery::init(realm, &schemas)?)
+    }
+
     fn main_usage() -> Result<(), Error> {
         let flat_realm = FlatRealm {
             tables: vec![],
             definitions: vec![],
             rules: vec![],
         };
-        let coln_query = ColnQuery::init(&flat_realm)?;
+        let coln_query = init(&flat_realm)?;
 
         let mut tx = Tx::empty();
         // You can add deltas for tables until you call try_commit() on the tx.
@@ -364,7 +365,7 @@ mod test {
             definitions: vec![],
             rules: vec![],
         };
-        let coln_query = ColnQuery::init(&flat_realm)?;
+        let coln_query = init(&flat_realm)?;
 
         // In a previous session all data we feed in here must have gone through
         // the transaction dance shown above. Make sure to feed in the whole DB
@@ -394,7 +395,8 @@ mod test {
 
         let mut driver = Flir::<GraphRealm>::new();
         let flat_realm = driver.load();
-        let flir_program = FlirProgram::from_flat_realm(&flat_realm)?;
+        let schemas = SchemaStore::try_from(&flat_realm)?;
+        let flir_program = FlirProgram::from_flat_realm(&flat_realm, &schemas)?;
         let coln_query = ColnQuery::with_flir_program(flir_program)?;
 
         let mut tx0 = Tx::empty();
@@ -473,7 +475,7 @@ mod test {
         use flir::{Edge, TriangleRealm, Vertex};
 
         let mut driver = Flir::<TriangleRealm>::new();
-        let coln_query = ColnQuery::init(&driver.load())?;
+        let coln_query = init(&driver.load())?;
 
         let mut tx0 = Tx::empty();
         let [v0, v1, v2, v3] = [(); 4].map(|()| driver.insert(Vertex::new));
@@ -514,7 +516,7 @@ mod test {
         use flir::{Edge, TransitiveClosureRealm, Vertex};
 
         let mut driver = Flir::<TransitiveClosureRealm>::new();
-        let coln_query = ColnQuery::init(&driver.load())?;
+        let coln_query = init(&driver.load())?;
 
         let mut tx0 = Tx::empty();
         let [v0, v1, v2, v3] = [(); 4].map(|()| driver.insert(Vertex::new));
@@ -579,7 +581,7 @@ mod test {
         use flir::{BipartiteGraphRealm, Blue, BlueRed, Red, RedBlue};
 
         let mut driver = Flir::<BipartiteGraphRealm>::new();
-        let coln_query = ColnQuery::init(&driver.load())?;
+        let coln_query = init(&driver.load())?;
 
         // An alternating chain r0 → b0 → r1 → b1 → r2 → b2. `red-red` connects
         // two red nodes through a `blue-blue` connection, and vice versa, so
@@ -649,7 +651,7 @@ mod test {
         };
 
         let mut driver = Flir::<BipartiteGraphOverRealm>::new();
-        let coln_query = ColnQuery::init(&driver.load())?;
+        let coln_query = init(&driver.load())?;
 
         // r0 → b0 → r1 over annotated nodes. The mutually recursive pair is
         // seeded only by lifting the reflexive `red-red` and `blue-blue` and
@@ -701,7 +703,7 @@ mod test {
     fn analysis_flir_without_base_case_is_rejected() {
         // Every rule of the component of `points-to` and `points-to-field`
         // reads one of the two, so nothing seeds their fixed point.
-        let error = ColnQuery::init(&flir::AnalysisRealm::load())
+        let error = init(&flir::AnalysisRealm::load())
             .expect_err("a component without a base case is rejected");
         let error = format!("{error:#}");
         assert!(
@@ -721,7 +723,7 @@ mod test {
     fn a_transaction_repairing_a_monitored_violation_reports_it_as_resolved() -> Result<()> {
         use test_utils::monitored_flir::{self as monitored, PERMITTED, RULE, TABLE};
 
-        let coln_query = ColnQuery::init(&monitored::realm())?;
+        let coln_query = init(&monitored::realm())?;
         // `PERMITTED` is the only value of `a` the rule tolerates, so this row
         // violates it and no other.
         let offending = monitored::row(0, 0, PERMITTED + 1);
@@ -801,7 +803,7 @@ mod test {
                 flir::atom_props(vec![flir::atom("u", None, vec![(0, flir::var_term(1))])]),
             )],
         };
-        let coln_query = ColnQuery::init(&realm)?;
+        let coln_query = init(&realm)?;
         let insert = |table, row| {
             let mut tx = Tx::empty();
             tx.insert(Some(TableDelta::new(

@@ -12,7 +12,6 @@ use crate::{
     },
     ir::{self, Path},
 };
-use either::Either;
 use serde::{Deserialize, Serialize};
 use std::{marker::PhantomData, ops::Range};
 
@@ -22,6 +21,8 @@ use std::{marker::PhantomData, ops::Range};
 pub struct GroundTable(());
 /// Typestate marker whether the [`ColnSchema`] represents a hash cons table
 /// and, therefore, has (implicit) row ids.
+///
+/// Note: Unused until the new sexpr FLIR introduces it.
 #[derive(Debug, Clone)]
 pub struct HashConsTable(());
 /// Typestate marker whether the [`ColnSchema`] represents a derived view
@@ -30,6 +31,8 @@ pub struct HashConsTable(());
 pub struct DerivedView(());
 /// Typestate marker whether the [`ColnSchema`] represents a union view
 /// and, therefore, does _not_ have (implicit) row ids.
+///
+/// Note: Unused until the new sexpr FLIR introduces it.
 #[derive(Debug, Clone)]
 pub struct UnionView(());
 /// Typestate marker whether the [`ColnSchema`] represents a law's violations
@@ -104,31 +107,21 @@ pub trait NoImplicitRowId: RowIdMode<Idx = ir::ColumnIdx> {}
 impl_row_id_mode!(with_implicit_row_id: GroundTable, HashConsTable);
 impl_row_id_mode!(no_implicit_row_id: DerivedView, UnionView, Violations);
 
-// @Leo, I think best to describe this with the [`ir::Schema`]? We kind of have
-// two representations for a schema right now.
-// @Vincent: I see what you mean but I think we want a layer on top of that.
-// Anything from ir::* is not within our power and can change anytime
-// because coln-compiler has authority over it. And the shape in ir::* is rarely
-// the shape I want, see this module here.
-//
-// Also we probably need to store a map somewhere from table name to their schema,
-// so the `name` field is redundant?
-// @Vincent: If we have this, yes, why not.
-//
-// Finally the map I mentioned above for schemas, do we want to store that in
-// bouncer/store/query? Seems a bit wasteful to store three copies, but I guess
-// all of them would need to use the schema.... The alternative is to store it
-// in coln-store and provide APIs ask for the schema.
-// @Vincent: Yes, I'm all in to lift this component and make it available as
-// our central schema provider somewhere. The question is where exactly?
+/// The schema of one entity, restating [`ir::Schema`] in the column views of
+/// coln-compiler, coln-store, and coln-query.
+///
+/// This is a layer on top of [`ir::Schema`] rather than [`ir::Schema`] itself
+/// because coln-compiler has authority over the latter's shape, which is
+/// rarely the one the engines need.
+///
+/// A [`ColnSchema`] does not know the entity's name: it is the key it is
+/// stored under in the [`SchemaStore`](super::schema_store::SchemaStore).
 #[derive(Debug, Clone)]
 pub struct ColnSchema<Marker> {
     /// Indicates whether this table schema is for a ground table (by using the
     /// [`GroundTable`] marker), a derived view (by using the [`DerivedView`]
     /// marker), or a law's violations (by using the [`Violations`] marker).
     marker: PhantomData<Marker>,
-    /// The table's unique identifier/name.
-    name: ir::Path,
     /// Fields of the table in their physical order from the perspective
     /// of the _compiler_. The columns _do not_ include the implicit row id.
     cols_compiler: CompilerCols,
@@ -144,10 +137,6 @@ pub struct ColnSchema<Marker> {
 }
 
 impl<Marker: RowIdMode> ColnSchema<Marker> {
-    /// The name of the ground table.
-    pub fn name(&self) -> &ir::Path {
-        &self.name
-    }
     pub fn compiler_cols(&self) -> &CompilerCols {
         &self.cols_compiler
     }
@@ -178,11 +167,7 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
     pub fn primary_keys(&self) -> &Vec<Vec<CompilerColIdx>> {
         &self.primary_keys
     }
-    fn new(
-        name: &ir::Path,
-        columns: &[ir::ColumnEntry],
-        primary_keys: &Option<Vec<ir::ColumnIdx>>,
-    ) -> Self {
+    fn new(columns: &[ir::ColumnEntry], primary_keys: &Option<Vec<ir::ColumnIdx>>) -> Self {
         let cols_compiler =
             CompilerCols::from(columns.iter().map(|col| (&col.path, &col.col_type)));
         let primary_key = primary_keys
@@ -196,17 +181,15 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
             });
         // Currently, the compiler supports only a single primary key.
         let primary_keys = vec![primary_key];
-        Self::from_compiler_cols(name, cols_compiler, primary_keys)
+        Self::from_compiler_cols(cols_compiler, primary_keys)
     }
     fn from_compiler_cols(
-        name: &ir::Path,
         cols_compiler: CompilerCols,
         primary_keys: Vec<Vec<CompilerColIdx>>,
     ) -> Self {
         let cols_store = StoreEngineCols::from(cols_compiler.0.as_slice());
         let cols_query = QueryEngineCols::from(cols_compiler.0.as_slice(), Marker::IMPLICIT_ROW_ID);
         ColnSchema {
-            name: name.clone(),
             cols_compiler,
             cols_store,
             cols_query,
@@ -214,23 +197,6 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
             marker: PhantomData,
         }
     }
-}
-
-impl ColnSchema<Violations> {
-    /// The schema of the violations of law `name`, which lists the given rule
-    /// `vars` in this order.
-    ///
-    /// A violation set declares no keys at all, not even the empty one
-    /// denoting at most one row.
-    pub fn for_law<'a>(
-        name: &ir::Path,
-        vars: impl IntoIterator<Item = (&'a ir::ColName, &'a ir::ColType)>,
-    ) -> Self {
-        Self::from_compiler_cols(name, CompilerCols::from(vars), Vec::new())
-    }
-}
-
-impl<Marker: RowIdMode> ColnSchema<Marker> {
     /// The column(s) according to the query engine's view that `idx`, a
     /// column according to the compiler's view, resolves to.
     pub fn resolve_query_cols(
@@ -249,81 +215,32 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
     }
 }
 
-pub trait ResolveCompilerIdxToQueryView {
-    /// Given a [`CompilerColIdx`] from the FLIR, indexing into the columns of
-    /// the compiler view, what are the corresponding column(s) according to the
-    /// query engine's view? This translation is necessary because row ids
-    /// flatten into two columns from the perspective of the query engine,
-    /// hence, a (compiler) index resolving to a row id column can result in
-    /// two columns. A (compiler) index to a non row id column results in
-    /// exactly one column.
-    fn resolve_query_cols(
-        &self,
-        idx: CompilerColIdx,
-    ) -> Option<impl ExactSizeIterator<Item = (QueryEngineColIdx, &QueryEngineCol)>>;
-}
-
-/// The schema of an entity an atom in a rule's body may reference, that is,
-/// a ground table or a derived view, but not a law's violations.
-pub enum ReferenceableSchema<'a> {
-    GroundTable(&'a ColnSchema<GroundTable>),
-    DerivedView(&'a ColnSchema<DerivedView>),
-}
-
-impl ResolveCompilerIdxToQueryView for ReferenceableSchema<'_> {
-    fn resolve_query_cols(
-        &self,
-        idx: CompilerColIdx,
-    ) -> Option<impl ExactSizeIterator<Item = (QueryEngineColIdx, &QueryEngineCol)>> {
-        match self {
-            ReferenceableSchema::GroundTable(ground) => {
-                Some(Either::Left(ground.resolve_query_cols(idx)))
-            }
-            ReferenceableSchema::DerivedView(view) => match idx {
-                CompilerColIdx::RowId => None,
-                CompilerColIdx::Column(idx) => Some(Either::Right(view.resolve_query_cols(idx))),
-            },
-        }
+impl ColnSchema<Violations> {
+    /// The schema of a law's violations, which lists the given rule `vars` in
+    /// this order.
+    ///
+    /// A violation set declares no keys at all, not even the empty one
+    /// denoting at most one row.
+    pub fn for_law<'a>(vars: impl IntoIterator<Item = (&'a ir::ColName, &'a ir::ColType)>) -> Self {
+        Self::from_compiler_cols(CompilerCols::from(vars), Vec::new())
     }
 }
 
-/// The schema of any entity, be it a ground table, a derived view, or a law's
-/// violations, for when the entity is known by name only.
-///
-/// Unlike [`ReferenceableSchema`], which only covers what a rule may
-/// reference, this covers everything a program declares.
-#[derive(Debug, Clone, Copy)]
-pub enum EntitySchema<'a> {
-    GroundTable(&'a ColnSchema<GroundTable>),
-    DerivedView(&'a ColnSchema<DerivedView>),
-    Violations(&'a ColnSchema<Violations>),
-}
-
-impl From<&ir::TableEntry> for Option<ColnSchema<GroundTable>> {
-    fn from(value: &ir::TableEntry) -> Self {
-        let schema = &value.table;
+impl From<&ir::Schema> for Option<ColnSchema<GroundTable>> {
+    fn from(schema: &ir::Schema) -> Self {
         if !matches!(schema.entity_variant, ir::EntityVariant::Table) {
             return None; // Only ground tables allowed.
         }
-        Some(ColnSchema::new(
-            &value.path,
-            &schema.columns,
-            &schema.primary_key,
-        ))
+        Some(ColnSchema::new(&schema.columns, &schema.primary_key))
     }
 }
 
-impl From<&ir::TableEntry> for Option<ColnSchema<DerivedView>> {
-    fn from(value: &ir::TableEntry) -> Self {
-        let schema = &value.table;
+impl From<&ir::Schema> for Option<ColnSchema<DerivedView>> {
+    fn from(schema: &ir::Schema) -> Self {
         if !matches!(schema.entity_variant, ir::EntityVariant::View { .. }) {
             return None; // Only derived views allowed.
         }
-        Some(ColnSchema::new(
-            &value.path,
-            &schema.columns,
-            &schema.primary_key,
-        ))
+        Some(ColnSchema::new(&schema.columns, &schema.primary_key))
     }
 }
 
@@ -359,6 +276,8 @@ impl RuleVars {
     }
 }
 
+/// A helper function to resolve a single compiler index (`target_idx`) to at
+/// most two, consecutive query indexes.
 fn compiler_idx_to_query_idx(
     compiler_cols: &CompilerCols,
     target_idx: usize,

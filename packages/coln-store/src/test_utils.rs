@@ -124,7 +124,7 @@ mod schema {
 }
 
 mod root {
-    use coln_flir_rs::engine::schema::ColnDef;
+    use coln_flir_rs::engine::schema_table::ColnDef;
 
     use super::*;
 
@@ -216,7 +216,7 @@ mod root {
 }
 
 mod store {
-    use coln_flir_rs::engine::schema::ColnDef;
+    use coln_flir_rs::engine::schema_table::ColnDef;
     use coln_flir_rs::hash::CommitHash;
 
     use super::root::empty_colndef;

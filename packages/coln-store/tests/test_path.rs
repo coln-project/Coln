@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, sync::Once};
 use coln_flir_rs::engine::{
     packed::{StoreScalarValue, WithRowId},
     public::PublicRowId,
-    schema::ColnDef,
+    schema_table::ColnDef,
     tx::TxTuple,
 };
 use coln_flir_rs::hash::CommitHash;

@@ -13,7 +13,7 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 use coln_flir_rs::engine::{
     public::PublicRowId,
-    schema::ColnDef,
+    schema_table::ColnDef,
     tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple},
 };
 

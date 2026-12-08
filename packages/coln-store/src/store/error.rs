@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::hash::CommitHash;
+use coln_flir_rs::{engine::schema_store::SchemaError, hash::CommitHash};
 
 use crate::commit::error::CodecError;
 use crate::table::ValidationError;
@@ -18,6 +18,8 @@ pub enum StoreError {
     Encode(#[from] CodecError),
     #[error(transparent)]
     Commit(#[from] CommitApplyError),
+    #[error(transparent)]
+    Schema(#[from] SchemaError),
 }
 
 #[derive(Debug, thiserror::Error)]

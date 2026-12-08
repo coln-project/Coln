@@ -110,6 +110,51 @@ mod root_metadata {
         assert_eq!(actual.theory, expected_theory);
         assert_eq!(actual.realm, expected_realm);
     }
+
+    #[rstest]
+    fn schemas_survive_a_round_trip_through_bytes(non_empty_root_commit_data: RootCommitData) {
+        let root = non_empty_root_commit_data;
+        let source = Store::try_from_ir(&root.ir, root.coln_def).expect("build store");
+        let bytes = source.encode().expect("encode store");
+        let (restored, _) = Store::decode(&bytes).expect("decode store");
+
+        let paths = |store: &Store| {
+            store
+                .schemas()
+                .iter()
+                .map(|(path, _)| path.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(paths(&restored), paths(&source));
+        assert!(restored.schemas().ground_table(&Path::from("T")).is_some());
+    }
+}
+
+mod schemas {
+    use super::*;
+    use crate::test_utils::{int_schema, single_int_store};
+
+    #[rstest]
+    fn a_created_table_has_a_schema(#[from(single_int_store)] mut store: Store) {
+        let path = Path::from("Other");
+        assert!(store.schemas().ground_table(&path).is_none());
+
+        store
+            .create_table(path.clone(), int_schema(vec!["value"], None))
+            .expect("create table");
+
+        assert!(store.schemas().ground_table(&path).is_some());
+    }
+
+    #[rstest]
+    fn a_table_cannot_be_created_twice(#[from(single_int_store)] mut store: Store) {
+        let error = store
+            .create_table(Path::from("T"), int_schema(vec!["value"], None))
+            .expect_err("T exists already");
+
+        assert!(matches!(error, StoreError::Schema(_)));
+        assert_eq!(store.table_count(), 1);
+    }
 }
 
 mod writes {

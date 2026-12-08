@@ -9,6 +9,7 @@ use std::sync::Arc;
 use coln_flir_rs::engine::{
     packed::{PackedRowId, StoreScalarValue, StoreTuple},
     public::PublicRowId,
+    schema_store::SchemaStore,
     table::{STReadTxn, SortedTable, StoreST},
 };
 use coln_flir_rs::{engine::tx::TxRowId, hash::CommitHash};
@@ -68,6 +69,10 @@ pub trait ReadTxnable {
 
     fn id_lookup(&self) -> &impl IdLookup {
         self.read().id_lookup()
+    }
+
+    fn schemas(&self) -> &SchemaStore {
+        self.read().schemas()
     }
 
     fn canonical_row_id(&self, row_id: &PublicRowId) -> Option<PublicRowId> {
@@ -167,6 +172,11 @@ impl<'a> ReadView<'a> {
     /// [`CommitGraph::root_commit`](crate::commit::graph::CommitGraph::root_commit).
     pub fn commit_by_hash(&self, hash: &CommitHash) -> Option<&'a DataCommit> {
         self.data.commit_by_hash(hash)
+    }
+
+    /// The schema of every entity the store's IR declares, as of this view.
+    pub fn schemas(&self) -> &'a SchemaStore {
+        self.catalog.schemas()
     }
 
     /// Read-only access to the id dictionary, for converting between public

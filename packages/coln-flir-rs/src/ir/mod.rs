@@ -5,7 +5,10 @@
 use serde::de::Error as DeError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use specta::Type;
-use std::fmt::{self, Display};
+use std::{
+    collections::HashSet,
+    fmt::{self, Display},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(transparent)]
@@ -268,6 +271,41 @@ pub struct Rule {
     pub consequents: Vec<Prop>,
 }
 
+impl Rule {
+    /// The variables a violation of this rule lists, in the order of
+    /// [`vars`](Self::vars), each with its index into the latter.
+    ///
+    /// These are the variables an atom of the [antecedents](Self::antecedents)
+    /// binds. A variable only the consequents bind is existential, and one only
+    /// an [equality](Prop::Eq) uses is not bound at all, so neither has a value
+    /// a violation could carry.
+    ///
+    /// This relies on the FLIR having no negated atoms, as a negated atom
+    /// would not bind its variables either. coln-query lowers a law along the
+    /// same lines and checks that both agree.
+    pub fn violation_vars(&self) -> impl Iterator<Item = (VarIdx, &(ColName, ColType))> {
+        let bound: HashSet<VarIdx> = self
+            .antecedents
+            .iter()
+            .filter_map(|prop| match prop {
+                Prop::Atom { atom } => Some(atom),
+                Prop::Eq { .. } => None,
+            })
+            .flat_map(|atom| {
+                let values = atom.values.iter().map(|value| &value.term);
+                atom.row_id.iter().chain(values)
+            })
+            .filter_map(|el| match el {
+                El::Var { index } => Some(*index),
+                El::Lit { .. } => None,
+            })
+            .collect();
+        (0..)
+            .zip(&self.vars)
+            .filter(move |(idx, _)| bound.contains(idx))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Definition {
@@ -310,4 +348,116 @@ pub struct FlatRealm {
     pub definitions: Vec<DefinitionEntry>,
     /// The rules (laws) of the flattened realm.
     pub rules: Vec<RuleEntry>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn int() -> ColType {
+        ColType::BuiltinTy {
+            builtin_ty: BuiltinTy::BuiltinInt,
+        }
+    }
+
+    fn var(index: VarIdx) -> El {
+        El::Var { index }
+    }
+
+    fn atom(entity: &str, row_id: Option<El>, values: Vec<El>) -> Prop {
+        Prop::Atom {
+            atom: Atom {
+                entity: Path::from(entity),
+                row_id,
+                values: (0..)
+                    .zip(values)
+                    .map(|(column, term)| ValueEntry { column, term })
+                    .collect(),
+            },
+        }
+    }
+
+    fn eq(left: El, right: El) -> Prop {
+        Prop::Eq {
+            equality: Equality { left, right },
+        }
+    }
+
+    /// A rule over the variables `names`, all of them ints.
+    fn rule(names: &[&str], antecedents: Vec<Prop>, consequents: Vec<Prop>) -> Rule {
+        Rule {
+            rule_variant: RuleVariant::Monitored,
+            vars: names
+                .iter()
+                .map(|name| (Path::from(*name), int()))
+                .collect(),
+            antecedents,
+            consequents,
+        }
+    }
+
+    fn violation_var_names(rule: &Rule) -> Vec<&str> {
+        rule.violation_vars()
+            .map(|(_, (name, _))| name.as_ref())
+            .collect()
+    }
+
+    #[test]
+    fn a_violation_lists_the_variables_the_antecedent_binds_in_declaration_order() {
+        // `t(y, x)` binds both, but the violation keeps the order of `vars`.
+        let rule = rule(
+            &["x", "y"],
+            vec![atom("t", None, vec![var(1), var(0)])],
+            vec![atom("u", None, vec![var(0)])],
+        );
+        assert_eq!(violation_var_names(&rule), ["x", "y"]);
+        assert_eq!(
+            rule.violation_vars()
+                .map(|(idx, _)| idx)
+                .collect::<Vec<_>>(),
+            [0, 1]
+        );
+    }
+
+    #[test]
+    fn a_variable_only_the_consequent_binds_is_existential() {
+        let rule = rule(
+            &["x", "y"],
+            vec![atom("t", None, vec![var(0)])],
+            vec![atom("u", None, vec![var(0), var(1)])],
+        );
+        assert_eq!(violation_var_names(&rule), ["x"]);
+    }
+
+    #[test]
+    fn an_equality_binds_no_variable() {
+        let rule = rule(
+            &["x", "y"],
+            vec![atom("t", None, vec![var(0)]), eq(var(0), var(1))],
+            vec![atom("u", None, vec![var(0)])],
+        );
+        assert_eq!(violation_var_names(&rule), ["x"]);
+    }
+
+    #[test]
+    fn a_row_id_binds_its_variable() {
+        let rule = rule(
+            &["r", "x"],
+            vec![atom(
+                "t",
+                Some(var(0)),
+                vec![El::Lit {
+                    lit: Lit::Int { value: 1 },
+                }],
+            )],
+            vec![atom("u", None, vec![var(0)])],
+        );
+        assert_eq!(violation_var_names(&rule), ["r"]);
+    }
+
+    #[test]
+    fn an_empty_antecedent_binds_nothing() {
+        let rule = rule(&["x"], vec![], vec![atom("u", None, vec![var(0)])]);
+        assert!(violation_var_names(&rule).is_empty());
+    }
 }

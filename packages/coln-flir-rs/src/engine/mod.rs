@@ -20,6 +20,7 @@ pub mod delta;
 pub mod packed;
 pub mod public;
 pub mod query;
-pub mod schema;
+pub mod schema_store;
+pub mod schema_table;
 pub mod table;
 pub mod tx;

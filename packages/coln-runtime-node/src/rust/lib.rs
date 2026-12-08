@@ -23,7 +23,7 @@ use coln_bouncer::bouncer::{
 use coln_bouncer::error::BouncerError;
 use coln_flir_rs::{
     engine::public::{PublicRowId, PublicTuple},
-    engine::{schema::ColnDef, tx::TxRowId},
+    engine::{schema_table::ColnDef, tx::TxRowId},
     ffi::js::{JsPublicTuple, JsTxTuple},
     hash::CommitHash,
     ir,

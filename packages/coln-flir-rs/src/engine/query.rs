@@ -9,7 +9,7 @@ use crate::{
     engine::{
         packed::{PackedRowId, StoreScalarValue, StoreTuple},
         public::{PublicRowId, PublicTuple},
-        schema::{ColnSchema, DerivedView, NoImplicitRowId},
+        schema_table::{ColnSchema, DerivedView, NoImplicitRowId},
     },
     tuple::{QueryScalar, Tuple},
 };
@@ -156,7 +156,7 @@ impl FromIterator<QueryScalarValue> for QueryTuple {
 mod tests {
     use super::*;
     use crate::{
-        engine::{public::PublicScalarValue, schema::Violations},
+        engine::{public::PublicScalarValue, schema_table::Violations},
         ffi::hash::CommitHash,
         ir,
     };
@@ -175,8 +175,7 @@ mod tests {
                 builtin_ty: ir::BuiltinTy::BuiltinInt,
             },
         );
-        let schema =
-            ColnSchema::<Violations>::for_law(&ir::Path::from("law"), [(&r.0, &r.1), (&x.0, &x.1)]);
+        let schema = ColnSchema::<Violations>::for_law([(&r.0, &r.1), (&x.0, &x.1)]);
         let tuple: QueryTuple = [
             QueryScalarValue::U32(3),
             QueryScalarValue::U32(7),

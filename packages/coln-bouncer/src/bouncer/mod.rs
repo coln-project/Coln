@@ -18,7 +18,7 @@
 mod persist;
 pub mod txn;
 
-use coln_flir_rs::{engine::public::PublicViolations, engine::schema::ColnDef, ir};
+use coln_flir_rs::{engine::public::PublicViolations, engine::schema_table::ColnDef, ir};
 use coln_query::api::ColnQuery;
 use coln_store::store::Store;
 
@@ -35,7 +35,7 @@ impl Bouncer {
     /// Creates a new [`Bouncer`] from the IR `ir` and coln source `coln_def`.
     pub fn try_new(ir: ir::FlatRealm, coln_def: ColnDef) -> Result<Self, BouncerError> {
         let store = Store::try_from_ir(&ir, coln_def)?;
-        let query = ColnQuery::init(&ir)?;
+        let query = ColnQuery::init(store.ir(), store.schemas())?;
         Ok(Bouncer { store, query })
     }
 
@@ -65,7 +65,7 @@ impl Bouncer {
     ) -> Result<(Self, Vec<PublicViolations>), BouncerError> {
         let (store, commits) = Store::try_from_commits_bytes(bytes)?;
         // nothing to drain here
-        let query = ColnQuery::init(store.ir())?;
+        let query = ColnQuery::init(store.ir(), store.schemas())?;
         let bouncer = Bouncer::new_from_store_query(store, query);
 
         let batch = bouncer.store.prepare_commits(commits, false)?;

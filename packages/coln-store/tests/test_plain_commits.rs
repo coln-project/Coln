@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::engine::{schema::ColnDef, tx::TxTuple};
+use coln_flir_rs::engine::{schema_table::ColnDef, tx::TxTuple};
 use coln_flir_rs::ir::{FlatRealm, Path};
 use coln_store::store::Store;
 use coln_store::store::txn::ReadTxnable;

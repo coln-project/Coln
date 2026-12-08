@@ -5,7 +5,7 @@
 //! Integration tests for REPL commands.
 //! Integration tests for `begin batch` … `commit` REPL semantics.
 
-use coln_flir_rs::engine::schema::ColnDef;
+use coln_flir_rs::engine::schema_table::ColnDef;
 use coln_flir_rs::ir::{FlatRealm, Path};
 use coln_store::store::txn::ReadTxnable as _;
 use coln_store::{

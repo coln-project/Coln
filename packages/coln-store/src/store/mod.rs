@@ -13,7 +13,7 @@ pub mod txn;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use coln_flir_rs::engine::schema::ColnDef;
+use coln_flir_rs::engine::{schema_store::SchemaStore, schema_table::ColnDef};
 use parking_lot::RwLock;
 use tracing::info;
 
@@ -69,6 +69,7 @@ impl Store {
             "building store from theory"
         );
 
+        let schemas = SchemaStore::try_from(ir)?;
         let mut path_to_oid = HashMap::new();
         let mut table_meta = Vec::with_capacity(ir.tables.len());
         let mut tables = HashMap::new();
@@ -97,6 +98,7 @@ impl Store {
                 root_data,
                 table_meta,
                 ir: ir.clone(),
+                schemas,
             }),
             data,
         })
@@ -234,6 +236,12 @@ impl Store {
         self.catalog.ir()
     }
 
+    /// The schema of every entity the [IR](Self::ir) declares. Cheap to
+    /// clone, as all clones share the same schemas.
+    pub fn schemas(&self) -> &SchemaStore {
+        self.catalog.schemas()
+    }
+
     pub fn coln_def(&self) -> &ColnDef {
         self.catalog.coln_def()
     }
@@ -259,14 +267,15 @@ impl Store {
             .ok_or(StoreError::StoreInUse)?
             .get_mut();
 
-        // Build the new root commit before mutating, so a codec error leaves
-        // the store unchanged.
+        // Build the new root commit and schemas before mutating, so a codec
+        // or schema error leaves the store unchanged.
         let oid = data.tables.len();
         let mut ir = catalog.ir.clone();
         ir.tables.push(ir::TableEntry {
             path: path.clone(),
             table: schema.clone(),
         });
+        let schemas = SchemaStore::try_from(&ir)?;
         let root_data = RootCommitData::new(ir, catalog.root_data.coln_def.clone());
         let commits = Self::graph_with_root_commit(&root_data)?;
 
@@ -275,6 +284,7 @@ impl Store {
         catalog.table_meta.push(table.meta());
         catalog.ir = root_data.ir.clone();
         catalog.root_data = root_data;
+        catalog.schemas = schemas;
         data.tables.insert(oid, table);
         data.commits = commits;
         Ok(oid)
