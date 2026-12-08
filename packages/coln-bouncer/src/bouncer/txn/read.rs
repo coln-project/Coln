@@ -4,7 +4,7 @@
 
 use coln_flir_rs::{
     engine::public::{PublicRowId, PublicTuple},
-    engine::{packed::StoreTuple, tx::TxRowId},
+    engine::{packed::StoreTuple, schema_store::SchemaStore, tx::TxRowId},
     fragment::Fragment,
     hash::CommitHash,
     ir,
@@ -64,6 +64,12 @@ pub trait ReadTxnable: sealed::StoreView {
 
     fn canonical_row_id(&self, row_id: &PublicRowId) -> Option<PublicRowId> {
         self.store_view().canonical_row_id(row_id)
+    }
+
+    /// The schema of every entity, e.g., to look up which columns an
+    /// [insertable](SchemaStore::insertable) table expects.
+    fn schemas(&self) -> &SchemaStore {
+        self.store_view().schemas()
     }
 
     /// Promote ids after the transaction that produced them has committed.

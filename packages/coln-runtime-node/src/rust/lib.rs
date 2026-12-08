@@ -312,10 +312,13 @@ impl WriteTxn {
         let values: JsTxTuple = from_json("tuple", &values)?;
         self.with_open(|txn, added| {
             let table = ir::Path(table_name);
-            let columns = txn
-                .columns(&table)
-                .ok_or_else(|| napi_error(format!("unknown table: {table:?}")))?;
-            let values = values.try_into_tx(columns).map_err(napi_error)?;
+            let schema = txn
+                .schemas()
+                .insertable(&table)
+                .ok_or_else(|| napi_error(format!("no table to insert into: {table:?}")))?;
+            let values = values
+                .try_into_tx(schema.compiler_cols())
+                .map_err(napi_error)?;
             let id = txn.add(&table, values).map_err(bouncer_error)?;
             added.push(id);
             to_json(&id)

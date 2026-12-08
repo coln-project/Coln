@@ -13,7 +13,7 @@ use rstest::{fixture, rstest};
 
 use crate::{
     bouncer::{Bouncer, ReadTxnable as _},
-    error::BouncerError,
+    error::{BouncerError, UserError},
 };
 
 #[fixture]
@@ -344,4 +344,21 @@ fn discarded_write_does_not_apply_or_validate_queued_rows(only_ones: Bouncer, #[
         read.row_by_id(&ir::Path::from("missing"), &public)
             .is_none()
     );
+}
+
+/// Only a ground table takes inserted rows: a law's violations are derived,
+/// and an unknown name has no schema at all.
+#[rstest]
+fn only_an_insertable_table_takes_added_rows(only_ones: Bouncer) {
+    let mut tx = only_ones.begin_write();
+    for table in ["only_ones", "missing"].map(ir::Path::from) {
+        assert!(tx.schemas().insertable(&table).is_none());
+        assert!(matches!(
+            tx.add(&table, vec![1i32]),
+            Err(BouncerError::UserError(UserError::NotInsertable(path))) if path == table
+        ));
+    }
+    let table = ir::Path::from("t");
+    assert!(tx.schemas().insertable(&table).is_some());
+    tx.add(&table, vec![1i32]).expect("t is insertable");
 }

@@ -11,6 +11,7 @@ use crate::{
         delta::{Consolidated, StoreDelta, TableDelta, ZRow, ZWeight},
         packed::StoreScalarType,
         public::{PublicRowId, PublicScalarValue, PublicTuple},
+        schema_table::CompilerCols,
         tx::{TxRowId, TxTuple},
     },
     ir,
@@ -40,9 +41,11 @@ pub struct JsTxTuple(pub(crate) Tuple<JsTxScalarValue>);
 
 impl JsTxTuple {
     /// The input path into the database engines: resolves each value against
-    /// the type of its column, given by `columns`, the target table's schema
-    /// columns.
-    pub fn try_into_tx(self, columns: &[ir::ColumnEntry]) -> Result<TxTuple, JsFfiError> {
+    /// the type of its column, given by `columns`, the columns an inserted row
+    /// supplies values for, see
+    /// [`InsertableSchema::compiler_cols`](crate::engine::schema_store::InsertableSchema::compiler_cols).
+    pub fn try_into_tx(self, columns: &CompilerCols) -> Result<TxTuple, JsFfiError> {
+        let columns = columns.inner();
         if self.0.arity() != columns.len() {
             return Err(JsFfiError::ColumnCount {
                 expected: columns.len(),
@@ -54,8 +57,8 @@ impl JsTxTuple {
             .into_iter()
             .zip(columns)
             .enumerate()
-            .map(|(column, (value, entry))| {
-                value.into_native(column, StoreScalarType::from(&entry.col_type))
+            .map(|(column, (value, col))| {
+                value.into_native(column, StoreScalarType::from(col.ty()))
             })
             .collect()
     }
@@ -314,6 +317,7 @@ mod tests {
         engine::{
             delta::StoreDelta,
             public::PublicViolations,
+            schema_table::{ColnSchema, GroundTable},
             tx::{PendingRowId, TxScalarValue},
         },
         ffi::hash::ALL_ZERO_HASH,
@@ -358,6 +362,17 @@ mod tests {
         serde_json::from_value(json).unwrap()
     }
 
+    /// The schema of a ground table with `columns`, whose
+    /// [`compiler_cols`](ColnSchema::compiler_cols) an inserted row supplies.
+    fn ground_table(columns: impl Into<Vec<ColumnEntry>>) -> ColnSchema<GroundTable> {
+        Option::from(&ir::Schema {
+            entity_variant: ir::EntityVariant::Table,
+            columns: columns.into(),
+            primary_key: None,
+        })
+        .expect("a ground table")
+    }
+
     // The JS side relies on scalars being untagged: a row id is an object, an
     // integer a number and a string a string.
     #[test]
@@ -388,9 +403,9 @@ mod tests {
             5,
             "x",
         ]));
-        let columns = [row_id_column(), row_id_column(), int_column(), str_column()];
+        let table = ground_table([row_id_column(), row_id_column(), int_column(), str_column()]);
         assert_eq!(
-            js.try_into_tx(&columns).unwrap().as_slice(),
+            js.try_into_tx(table.compiler_cols()).unwrap().as_slice(),
             [
                 TxScalarValue::RowId(TxRowId::Pending(PendingRowId(0))),
                 TxScalarValue::RowId(TxRowId::Existing(ROW_ID)),
@@ -409,8 +424,9 @@ mod tests {
 
     #[test]
     fn rejects_numbers_not_fitting_the_column() {
+        let table = ground_table([int_column()]);
         for bad in [1.5, 2147483648.0, -2147483649.0] {
-            let err = js_tx_tuple(json!([bad])).try_into_tx(&[int_column()]);
+            let err = js_tx_tuple(json!([bad])).try_into_tx(table.compiler_cols());
             assert!(
                 matches!(err, Err(JsFfiError::NotRepresentable { column: 0, .. })),
                 "{bad}: {err:?}"
@@ -420,7 +436,8 @@ mod tests {
 
     #[test]
     fn rejects_type_mismatch() {
-        let err = js_tx_tuple(json!(["x"])).try_into_tx(&[int_column()]);
+        let err =
+            js_tx_tuple(json!(["x"])).try_into_tx(ground_table([int_column()]).compiler_cols());
         assert!(matches!(
             err,
             Err(JsFfiError::TypeMismatch {
@@ -433,7 +450,8 @@ mod tests {
 
     #[test]
     fn rejects_column_count_mismatch() {
-        let err = js_tx_tuple(json!([1, 2])).try_into_tx(&[int_column()]);
+        let err =
+            js_tx_tuple(json!([1, 2])).try_into_tx(ground_table([int_column()]).compiler_cols());
         assert!(matches!(
             err,
             Err(JsFfiError::ColumnCount {

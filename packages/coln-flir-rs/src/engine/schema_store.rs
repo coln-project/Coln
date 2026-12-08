@@ -7,8 +7,8 @@
 
 use crate::{
     engine::schema_table::{
-        ColnSchema, CompilerColIdx, DerivedView, GroundTable, QueryEngineCol, QueryEngineColIdx,
-        Violations,
+        ColnSchema, CompilerColIdx, CompilerCols, DerivedView, GroundTable, QueryEngineCol,
+        QueryEngineColIdx, Violations,
     },
     ir,
 };
@@ -50,6 +50,24 @@ pub enum EntitySchema {
     GroundTable(ColnSchema<GroundTable>),
     DerivedView(ColnSchema<DerivedView>),
     Law(LawSchema),
+}
+
+/// The schema of an entity a transaction may _insert_ rows into, that is, a
+/// ground table, but neither a derived view nor a law's violations, whose
+/// rows are derived.
+pub enum InsertableSchema<'a> {
+    GroundTable(&'a ColnSchema<GroundTable>),
+    // In the future also HashConsTable, that's why here is an enum already.
+}
+
+impl InsertableSchema<'_> {
+    /// The columns an inserted row supplies values for, in this order. They
+    /// exclude the implicit row id, which the store assigns.
+    pub fn compiler_cols(&self) -> &CompilerCols {
+        match self {
+            InsertableSchema::GroundTable(schema) => schema.compiler_cols(),
+        }
+    }
 }
 
 /// The schema of an entity an atom in a rule's body may _reference_, that is,
@@ -167,6 +185,14 @@ impl SchemaStore {
             EntitySchema::GroundTable(schema) => Some(RefEntitySchema::GroundTable(schema)),
             EntitySchema::DerivedView(schema) => Some(RefEntitySchema::DerivedView(schema)),
             EntitySchema::Law(_) => None,
+        }
+    }
+    /// The schema of `entity` if a transaction may insert rows into it, that
+    /// is, if it is a ground table.
+    pub fn insertable(&self, entity: &ir::Path) -> Option<InsertableSchema<'_>> {
+        match self.get(entity)? {
+            EntitySchema::GroundTable(schema) => Some(InsertableSchema::GroundTable(schema)),
+            EntitySchema::DerivedView(_) | EntitySchema::Law(_) => None,
         }
     }
     /// The schema of the ground table `entity`, if it is one.
@@ -397,6 +423,14 @@ mod tests {
         ));
         assert!(schemas.referenceable(&m).is_none());
         assert!(schemas.referenceable(&nope).is_none());
+
+        assert!(matches!(
+            schemas.insertable(&t),
+            Some(InsertableSchema::GroundTable(_))
+        ));
+        assert!(schemas.insertable(&v).is_none());
+        assert!(schemas.insertable(&m).is_none());
+        assert!(schemas.insertable(&nope).is_none());
 
         // Only a ground table has an implicit row id to resolve.
         let t = schemas.ground_table(&t).expect("checked");

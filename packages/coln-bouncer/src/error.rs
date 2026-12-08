@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs::engine::public::PublicViolations;
+use coln_flir_rs::{engine::public::PublicViolations, ir};
 
 #[derive(Debug, thiserror::Error)]
 pub enum BouncerError {
@@ -22,4 +22,6 @@ pub enum UserError {
     MultipleMatchingTuple,
     #[error("results have zero matching tuple")]
     ZeroMatchingTuple,
+    #[error("'{0}' is no table rows can be inserted into")]
+    NotInsertable(ir::Path),
 }

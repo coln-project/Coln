@@ -29,7 +29,10 @@ use coln_store::store::{
 };
 
 use super::read::{sealed::StoreView, unpack_tuple};
-use crate::{bouncer::Bouncer, error::BouncerError};
+use crate::{
+    bouncer::{Bouncer, ReadTxnable as _},
+    error::{BouncerError, UserError},
+};
 
 // Txn states
 pub trait TxnState {}
@@ -147,20 +150,18 @@ impl StoreView for WriteTxn<Pending> {
 }
 
 impl WriteTxn<Prepare> {
-    /// The columns of `table` in their physical order, i.e., the order in
-    /// which [`add`](Self::add) expects its values; `None` if there is no such
-    /// table.
-    pub fn columns(&self, table: &ir::Path) -> Option<&[ir::ColumnEntry]> {
-        self.store_view()
-            .table_at(table)
-            .map(|handle| handle.schema().columns.as_slice())
-    }
-
+    /// Queues a row of `values` for `table`, in the order of the columns of
+    /// its [insertable](coln_flir_rs::engine::schema_store::SchemaStore::insertable)
+    /// schema. Returns an error if `table` is not insertable, e.g., because
+    /// it is a derived view, whose rows are derived rather than inserted.
     pub fn add(
         &mut self,
         table: &ir::Path,
         values: impl Into<TxTuple>,
     ) -> Result<TxRowId, BouncerError> {
+        if self.schemas().insertable(table).is_none() {
+            return Err(UserError::NotInsertable(table.clone()).into());
+        }
         Ok(self.state.store.add(table, values)?)
     }
 
