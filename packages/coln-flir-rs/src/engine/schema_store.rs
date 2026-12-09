@@ -379,7 +379,7 @@ mod tests {
             .map(|col| col.name().as_ref())
             .collect();
         assert_eq!(query, ["r.RowIdHash", "r.RowIdCtr"]);
-        assert!(violations.primary_keys().is_empty());
+        assert!(violations.primary_key().is_none());
     }
 
     #[test]

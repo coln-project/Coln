@@ -131,9 +131,11 @@ pub struct ColnSchema<Marker> {
     /// Fields of the table in their physical order from the perspective
     /// of the _query engine_.
     cols_query: QueryEngineCols,
-    /// The list of (possibly compound) primary keys into the table, specified
-    /// as indices into the [compiler view](Self::cols_compiler).
-    primary_keys: Vec<Vec<CompilerColIdx>>,
+    /// The (possibly compound) primary key of the table, as indexes into the
+    /// declared columns of the [compiler view](Self::cols_compiler), which
+    /// never include the implicit row id. As in [`ir::Schema::primary_key`],
+    /// [`None`] means no primary key and an empty key means at most one row.
+    primary_key: Option<Vec<ir::ColumnIdx>>,
 }
 
 impl<Marker: RowIdMode> ColnSchema<Marker> {
@@ -159,33 +161,23 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
     pub fn get_query_col(&self, idx: QueryEngineColIdx) -> &QueryEngineCol {
         &self.cols_query.0[idx.0]
     }
-    /// The list of (compound) primary key(s), given as indexes into the
-    /// compiler's column view.
+    /// The (possibly compound) primary key, given as indexes into the
+    /// declared columns of the compiler's view: [`None`] if there is none, and
+    /// an empty key if there is at most one row.
     ///
     /// Hint: Compiler indexes can be converted into other views using the
     /// [`resolve_*`](Self::resolve_query_cols) methods.
-    pub fn primary_keys(&self) -> &Vec<Vec<CompilerColIdx>> {
-        &self.primary_keys
+    pub fn primary_key(&self) -> Option<&[ir::ColumnIdx]> {
+        self.primary_key.as_deref()
     }
-    fn new(columns: &[ir::ColumnEntry], primary_keys: &Option<Vec<ir::ColumnIdx>>) -> Self {
+    fn new(columns: &[ir::ColumnEntry], primary_key: &Option<Vec<ir::ColumnIdx>>) -> Self {
         let cols_compiler =
             CompilerCols::from(columns.iter().map(|col| (&col.path, &col.col_type)));
-        let primary_key = primary_keys
-            .as_ref()
-            // Currently, `null` in JSON becomes the empty vector.
-            .map_or(Vec::new(), |compound_primary_key| {
-                compound_primary_key
-                    .iter()
-                    .map(|primary_key_column| CompilerColIdx::Column(*primary_key_column))
-                    .collect::<Vec<_>>()
-            });
-        // Currently, the compiler supports only a single primary key.
-        let primary_keys = vec![primary_key];
-        Self::from_compiler_cols(cols_compiler, primary_keys)
+        Self::from_compiler_cols(cols_compiler, primary_key.clone())
     }
     fn from_compiler_cols(
         cols_compiler: CompilerCols,
-        primary_keys: Vec<Vec<CompilerColIdx>>,
+        primary_key: Option<Vec<ir::ColumnIdx>>,
     ) -> Self {
         let cols_store = StoreEngineCols::from(cols_compiler.0.as_slice());
         let cols_query = QueryEngineCols::from(cols_compiler.0.as_slice(), Marker::IMPLICIT_ROW_ID);
@@ -193,7 +185,7 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
             cols_compiler,
             cols_store,
             cols_query,
-            primary_keys,
+            primary_key,
             marker: PhantomData,
         }
     }
@@ -219,10 +211,10 @@ impl ColnSchema<Violations> {
     /// The schema of a law's violations, which lists the given rule `vars` in
     /// this order.
     ///
-    /// A violation set declares no keys at all, not even the empty one
+    /// A violation set declares no primary key, not even the empty one
     /// denoting at most one row.
     pub fn for_law<'a>(vars: impl IntoIterator<Item = (&'a ir::ColName, &'a ir::ColType)>) -> Self {
-        Self::from_compiler_cols(CompilerCols::from(vars), Vec::new())
+        Self::from_compiler_cols(CompilerCols::from(vars), None)
     }
 }
 

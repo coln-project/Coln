@@ -131,25 +131,25 @@ impl TableSchema {
             .resolve_query_cols(CompilerColIdx::for_row_id())
             .map(|(idx, _)| idx.0)
             .collect();
-        let declared_keys = value.primary_keys().iter().filter_map(|key| {
-            if !key.is_empty() {
-                Some(
-                    key.iter()
-                        .flat_map(|idx| value.resolve_query_cols(*idx).map(|(idx, _)| idx.0))
-                        .collect(),
-                )
-            } else {
-                // The compiler reports an empty primary key to denote that
-                // there can be at most one row. This is a coln-store concern,
-                // coln-query ignores this, as this provides no way to uniquely
-                // identify an element.
-                None
-            }
-        });
+        // The compiler reports an empty primary key to denote that there can
+        // be at most one row. This is a coln-store concern, coln-query ignores
+        // this, as this provides no way to uniquely identify an element.
+        let declared_key = value
+            .primary_key()
+            .filter(|key| !key.is_empty())
+            .map(|key| {
+                key.iter()
+                    .flat_map(|idx| {
+                        value
+                            .resolve_query_cols(CompilerColIdx::Column(*idx))
+                            .map(|(idx, _)| idx.0)
+                    })
+                    .collect()
+            });
         TableSchema::new(
             EntityRef::from(name),
             columns,
-            std::iter::once(row_id_key).chain(declared_keys).collect(),
+            std::iter::once(row_id_key).chain(declared_key).collect(),
         )
     }
 
@@ -166,29 +166,20 @@ impl TableSchema {
             .iter()
             .map(|col| Column::new(col.name().to_string(), *col.ty()))
             .collect();
-        let declared_keys = value.primary_keys().iter().filter_map(|key| {
-            if !key.is_empty() {
-                Some(
-                    key.iter()
-                        .flat_map(|idx| match idx {
-                            CompilerColIdx::RowId => {
-                                panic!("Extra primary key specified as RowId idx")
-                            }
-                            CompilerColIdx::Column(idx) => {
-                                value.resolve_query_cols(*idx).map(|(idx, _)| idx.0)
-                            }
-                        })
-                        .collect(),
-                )
-            } else {
-                // The compiler reports an empty primary key to denote that
-                // there can be at most one row. This is a coln-store concern,
-                // coln-query ignores this, as this provides no way to uniquely
-                // identify an element.
-                None
-            }
-        });
-        TableSchema::new(EntityRef::from(name), columns, declared_keys.collect())
+        // See `with_implicit_row_id` on why an empty primary key is dropped.
+        let declared_key = value
+            .primary_key()
+            .filter(|key| !key.is_empty())
+            .map(|key| {
+                key.iter()
+                    .flat_map(|idx| value.resolve_query_cols(*idx).map(|(idx, _)| idx.0))
+                    .collect()
+            });
+        TableSchema::new(
+            EntityRef::from(name),
+            columns,
+            declared_key.into_iter().collect(),
+        )
     }
 }
 
