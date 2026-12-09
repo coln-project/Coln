@@ -29,7 +29,8 @@ use std::sync::Arc;
 /// Two kinds of declarations have no schema in here:
 ///
 /// - An [index](ir::EntityVariant::Index), as it declares no entity of its
-///   own (@Vincent to you need it? Is it used yet at all?)
+///   own (@Vincent to you need it? Is it used yet at all?
+///   Not used right now, possibly in the future?)
 /// - A law with no consequents, as it holds trivially and hence has no
 ///   violations to report.
 #[derive(Debug, Clone)]

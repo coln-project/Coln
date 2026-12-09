@@ -19,12 +19,12 @@ use std::{marker::PhantomData, ops::Range};
 /// and, therefore, has (implicit) row ids.
 #[derive(Debug, Clone)]
 pub struct GroundTable(());
-/// Typestate marker whether the [`ColnSchema`] represents a hash cons table
+/// Typestate marker whether the [`ColnSchema`] represents a cons table
 /// and, therefore, has (implicit) row ids.
 ///
 /// Note: Unused until the new sexpr FLIR introduces it.
 #[derive(Debug, Clone)]
-pub struct HashConsTable(());
+pub struct ConsTable(());
 /// Typestate marker whether the [`ColnSchema`] represents a derived view
 /// and, therefore, does _not_ have (implicit) row ids.
 #[derive(Debug, Clone)]
@@ -46,7 +46,7 @@ pub struct Violations(());
 mod sealed {
     pub trait Sealed {}
     impl Sealed for super::GroundTable {}
-    impl Sealed for super::HashConsTable {}
+    impl Sealed for super::ConsTable {}
     impl Sealed for super::DerivedView {}
     impl Sealed for super::UnionView {}
     impl Sealed for super::Violations {}
@@ -104,7 +104,7 @@ pub trait WithImplicitRowId: RowIdMode<Idx = CompilerColIdx> {}
 /// is, whose rows are derived rather than inserted.
 pub trait NoImplicitRowId: RowIdMode<Idx = ir::ColumnIdx> {}
 
-impl_row_id_mode!(with_implicit_row_id: GroundTable, HashConsTable);
+impl_row_id_mode!(with_implicit_row_id: GroundTable, ConsTable);
 impl_row_id_mode!(no_implicit_row_id: DerivedView, UnionView, Violations);
 
 /// The schema of one entity, restating [`ir::Schema`] in the column views of
