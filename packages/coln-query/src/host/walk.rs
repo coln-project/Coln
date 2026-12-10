@@ -174,6 +174,10 @@ impl<'a> Node<'a> {
                         .flat_map(|(left, right)| [Node::from(left), Node::from(right)]),
                 );
             }
+            RelExpr::Aggregate(expr) => {
+                out.push(Node::from(&expr.relation));
+                out.extend(expr.row_exprs().map(Node::from));
+            }
             RelExpr::FixedPointIter(expr) => {
                 out.extend(expr.accumulators.iter().map(|(_, init)| Node::from(init)));
                 out.extend(expr.step.stmts.iter().map(Node::from));

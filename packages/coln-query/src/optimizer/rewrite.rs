@@ -68,9 +68,10 @@ use crate::{
         stmt::{BlockStmt, ExprStmt, Stmt, StmtVisitorOwn, VarStmt},
     },
     relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-        EquiJoinExpr, FixedPointIterExpr, JoinVariable, MultiWayEquiJoinExpr, OutputExpr,
-        ProjectionExpr, RelExpr, RelExprVisitorOwn, RelKind, SelectionExpr, SourceExpr, UnionExpr,
+        Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr,
+        DifferenceExpr, DistinctExpr, EquiJoinExpr, ExtremumAggregate, FixedPointIterExpr,
+        JoinVariable, MultiWayEquiJoinExpr, OutputExpr, ProjectionExpr, RelExpr, RelExprVisitorOwn,
+        RelKind, SelectionExpr, SourceExpr, UnionExpr,
     },
 };
 
@@ -270,6 +271,31 @@ impl Rewriter<'_> {
         attributes
             .map(|attributes| self.attributes(attributes))
             .transpose()
+    }
+
+    fn aggregates(
+        &mut self,
+        aggregates: Vec<(String, Aggregate)>,
+    ) -> VisitorResult<Vec<(String, Aggregate)>> {
+        aggregates
+            .into_iter()
+            .map(|(name, aggregate)| Ok((name, self.aggregate(aggregate)?)))
+            .collect()
+    }
+
+    fn aggregate(&mut self, aggregate: Aggregate) -> VisitorResult<Aggregate> {
+        Ok(match aggregate {
+            Aggregate::Count => Aggregate::Count,
+            Aggregate::Sum(argument) => Aggregate::Sum(self.child(argument)?),
+            Aggregate::Extremum(extremum) => Aggregate::Extremum(ExtremumAggregate {
+                direction: extremum.direction,
+                by: self.child(extremum.by)?,
+                witness: extremum
+                    .witness
+                    .map(|witness| self.child(witness))
+                    .transpose()?,
+            }),
+        })
     }
 
     fn join_variables(&mut self, on: Vec<JoinVariable>) -> VisitorResult<Vec<JoinVariable>> {
@@ -485,6 +511,17 @@ impl RelExprVisitorOwn<VisitorResult<Expr>, ()> for Rewriter<'_> {
         expr.left = self.child(expr.left)?;
         expr.right = self.child(expr.right)?;
         expr.on = self.pairs(expr.on)?;
+        self.offer(expr.into(), Direction::BottomUp)
+    }
+
+    fn visit_aggregate_expr(
+        &mut self,
+        mut expr: Box<AggregateExpr>,
+        _ctx: (),
+    ) -> VisitorResult<Expr> {
+        expr.relation = self.child(expr.relation)?;
+        expr.group_by = self.attributes(expr.group_by)?;
+        expr.aggregates = self.aggregates(expr.aggregates)?;
         self.offer(expr.into(), Direction::BottomUp)
     }
 

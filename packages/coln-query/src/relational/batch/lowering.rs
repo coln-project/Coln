@@ -566,6 +566,11 @@ impl Lowerer {
                 RelExpr::Output(_) => bail!("outputs cannot be nested inside other operators"),
                 RelExpr::MultiWayEquiJoin(join) => self.lower_multi_way(join, frame),
                 RelExpr::AntiJoin(_) => bail!("batch lowering does not support AntiJoin yet"),
+                // When adding support: this backend treats `Distinct` as a no-op
+                // (see above), so it computes sets. `Count` and `Sum` count
+                // multiplicities, so they need multiplicities tracked here, or
+                // to be accepted only directly on top of a `Distinct`.
+                RelExpr::Aggregate(_) => bail!("batch lowering does not support Aggregate yet"),
                 RelExpr::Difference(_) => bail!("batch lowering does not support Difference yet"),
             },
             _ => bail!("batch lowering expects a relational expression here"),
