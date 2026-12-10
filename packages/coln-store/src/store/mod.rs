@@ -61,8 +61,9 @@ impl Store {
 
     // create stores from theory
 
-    /// Builds an empty column store per `theory.tables` and keeps only `theory.rules`
-    /// (schemas are stored on each [`Table`]).
+    /// Builds an empty [`Table`] for every table `ir` declares, with oids in
+    /// order of declaration. The schemas are derived once into a [`SchemaStore`];
+    /// `ir` itself is kept unchanged as the root commit's payload.
     pub fn try_from_ir(ir: &FlatRealm, coln_def: ColnDef) -> Result<Self, StoreError> {
         info!(
             table_count = ir.tables.len(),
@@ -78,7 +79,9 @@ impl Store {
             let table = Table::new(
                 entry.path.clone(),
                 oid,
-                &schemas.referenceable(&entry.path).unwrap(),
+                &schemas
+                    .referenceable(&entry.path)
+                    .expect("ir tables consistent with SchemaStore"),
             );
             path_to_oid.insert(entry.path.clone(), oid);
             tables.insert(oid, table);
@@ -99,7 +102,6 @@ impl Store {
             catalog: Arc::new(Catalog {
                 path_to_oid,
                 root_data,
-                ir: ir.clone(),
                 schemas,
             }),
             data,
@@ -158,7 +160,7 @@ impl Store {
                 match Chunk::from_frame(chunk, |path| {
                     store
                         .resolve_table(path)
-                        .and_then(|oid| store.table_meta_by_oid(oid))
+                        .and_then(|oid| store.table_meta(oid))
                 })? {
                     Chunk::Data(commit) => Ok(commit),
                     Chunk::Root(_) => unreachable!("root frames were filtered out"),
@@ -247,7 +249,7 @@ impl Store {
         self.catalog.coln_def()
     }
 
-    pub fn table_meta_by_oid(&self, oid: TableOid) -> Option<TableMeta<'_>> {
+    pub fn table_meta(&self, oid: TableOid) -> Option<TableMeta<'_>> {
         self.catalog.table_meta(oid)
     }
 }
@@ -271,7 +273,7 @@ impl Store {
         // Build the new root commit and schemas before mutating, so a codec
         // or schema error leaves the store unchanged.
         let oid = data.tables.len();
-        let mut ir = catalog.ir.clone();
+        let mut ir = catalog.ir().clone();
         ir.tables.push(ir::TableEntry {
             path: path.clone(),
             table: schema.clone(),
@@ -282,7 +284,6 @@ impl Store {
 
         let table = Table::new(path.clone(), oid, &schemas.referenceable(&path).unwrap());
         catalog.path_to_oid.insert(path, oid);
-        catalog.ir = root_data.ir.clone();
         catalog.root_data = root_data;
         catalog.schemas = schemas;
         data.tables.insert(oid, table);

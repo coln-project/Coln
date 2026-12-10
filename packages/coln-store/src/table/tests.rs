@@ -167,9 +167,11 @@ fn rollback_removes_applied_rows_and_index_entries(
 
     assert_eq!(test_table.handle().row_count(), 3);
     assert_eq!(
-        test_table
-            .table
-            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict),
+        test_table.table.validate_insert(
+            &[PublicScalarValue::I32(2)],
+            test_table.schema(),
+            &test_table.dict
+        ),
         Err(ValidationError::DuplicatePrimaryKey)
     );
 
@@ -188,13 +190,21 @@ fn rollback_removes_applied_rows_and_index_entries(
     assert!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict)
+            .validate_insert(
+                &[PublicScalarValue::I32(2)],
+                test_table.schema(),
+                &test_table.dict
+            )
             .is_ok()
     );
     assert!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(3)], test_table.schema(), &test_table.dict)
+            .validate_insert(
+                &[PublicScalarValue::I32(3)],
+                test_table.schema(),
+                &test_table.dict
+            )
             .is_ok()
     );
     assert!(test_table.table.undo_log.is_none());
@@ -238,7 +248,11 @@ fn staged_delete_removes_row_and_undo_restores_it(
     assert!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict)
+            .validate_insert(
+                &[PublicScalarValue::I32(2)],
+                test_table.schema(),
+                &test_table.dict
+            )
             .is_ok()
     );
 
@@ -254,9 +268,11 @@ fn staged_delete_removes_row_and_undo_restores_it(
         ]))
     );
     assert_eq!(
-        test_table
-            .table
-            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict),
+        test_table.table.validate_insert(
+            &[PublicScalarValue::I32(2)],
+            test_table.schema(),
+            &test_table.dict
+        ),
         Err(ValidationError::DuplicatePrimaryKey)
     );
 }
@@ -803,7 +819,9 @@ fn multi_column_primary_key_checks_all_columns(
             PublicScalarValue::I32(9),
         ];
         assert_eq!(
-            test_table.table.validate_insert(&dup, test_table.schema(), &test_table.dict),
+            test_table
+                .table
+                .validate_insert(&dup, test_table.schema(), &test_table.dict),
             Err(ValidationError::DuplicatePrimaryKey)
         );
     }

@@ -192,12 +192,12 @@ fn collect_op_hashes(pending: &[PendingOp], hash_mapper: &mut HashMapper) {
 
 #[cfg(test)]
 mod tests {
+    use coln_flir_rs::engine::schema_store::SchemaStore;
     use coln_flir_rs::engine::{
         public::{PublicRowId, PublicScalarValue},
         tx::{PendingRowId, TxRowId, TxScalarValue},
     };
     use coln_flir_rs::hash::HASH_SIZE;
-    use coln_flir_rs::engine::schema_store::SchemaStore;
     use coln_flir_rs::ir::Schema;
     use rstest::{fixture, rstest};
 

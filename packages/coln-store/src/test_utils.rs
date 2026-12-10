@@ -2,11 +2,11 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use coln_flir_rs::engine::schema_store::SchemaStore;
 use coln_flir_rs::ir::{
     Atom, BuiltinTy, ColType, ColumnEntry, El, EntityVariant, FlatRealm, Materialization, Path,
     Prop, Rule, RuleEntry, RuleVariant, Schema, TableEntry, ValueEntry,
 };
-use coln_flir_rs::engine::schema_store::SchemaStore;
 use rstest::fixture;
 
 use crate::{

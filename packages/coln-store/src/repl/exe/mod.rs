@@ -258,12 +258,15 @@ fn format_column(column: &ColumnEntry) -> String {
 
 impl SchemaSummary {
     pub(crate) fn from_store(source: PathBuf, store: &Store) -> Self {
-        let mut summary = Self::from_theory(source, store.ir());
+        let mut summary = Self::in_declaration_order(source, store);
         summary.tables.sort_by(|a, b| a.path.cmp(&b.path));
         summary
     }
 
-    fn from_theory(source: PathBuf, theory: &FlatRealm) -> Self {
+    /// Tables as `store`'s realm declares them, and its laws, that is, its
+    /// rules with consequents: a rule without any holds trivially.
+    fn in_declaration_order(source: PathBuf, store: &Store) -> Self {
+        let theory = store.ir();
         let tables = theory
             .tables
             .iter()
@@ -283,7 +286,7 @@ impl SchemaSummary {
         Self {
             source,
             table_count: theory.tables.len(),
-            law_count: theory.rules.len(),
+            law_count: store.laws().count(),
             tables,
         }
     }
@@ -309,7 +312,6 @@ pub fn load_schema(ir_path: &Path, coln_path: &Path, realm: &str) -> Result<Load
         fs::read_to_string(coln_path)
             .with_context(|| format!("failed to read Coln source {}", coln_path.display()))?
     };
-    let summary = SchemaSummary::from_theory(ir_path.to_path_buf(), &theory);
     let store = Store::try_from_ir(
         &theory,
         ColnDef {
@@ -317,10 +319,8 @@ pub fn load_schema(ir_path: &Path, coln_path: &Path, realm: &str) -> Result<Load
             realm: realm.to_owned(),
         },
     )?;
-    Ok(LoadedState {
-        store,
-        schema: summary,
-    })
+    let schema = SchemaSummary::in_declaration_order(ir_path.to_path_buf(), &store);
+    Ok(LoadedState { store, schema })
 }
 
 pub fn render_schema_summary(schema: Option<&SchemaSummary>) -> String {
@@ -380,7 +380,7 @@ pub fn add_rows(
         .ok_or_else(|| anyhow!("unknown table: {table_name}"))?;
 
     let table = store
-        .table_meta_by_oid(oid)
+        .table_meta(oid)
         .ok_or_else(|| anyhow!("unknown table: {table_name}"))?;
     let mut rows = Vec::new();
     for raw_values in raw_rows {
@@ -409,7 +409,7 @@ pub fn run_transact(store: &mut Store, assignments: &[BatchAssignment]) -> Resul
         let table_path = crate::ir::Path::from(a.table.as_str());
         let table = store
             .resolve_table(&table_path)
-            .and_then(|oid| store.table_meta_by_oid(oid))
+            .and_then(|oid| store.table_meta(oid))
             .ok_or_else(|| anyhow!("unknown table: {}", a.table))?;
 
         let expected = table.schema.compiler_cols().inner().len();
@@ -422,20 +422,19 @@ pub fn run_transact(store: &mut Store, assignments: &[BatchAssignment]) -> Resul
 
         let mut values = Vec::with_capacity(expected);
         for (idx, column) in table.schema.compiler_cols().inner().iter().enumerate() {
-            let v =
-                parse_cell_value_batch(column.ty(), &a.row[idx], &bindings).map_err(|e| {
-                    match e {
-                        coln::ParserError::UnknownBinding(name) => {
-                            anyhow!("unknown binding: {name}")
-                        }
-                        coln::ParserError::InvalidValue(message) => {
-                            anyhow!("column {idx}: {message}")
-                        }
-                        coln::ParserError::InvalidInput(message) => {
-                            anyhow!("invalid intput: {message}")
-                        }
+            let v = parse_cell_value_batch(column.ty(), &a.row[idx], &bindings).map_err(
+                |e| match e {
+                    coln::ParserError::UnknownBinding(name) => {
+                        anyhow!("unknown binding: {name}")
                     }
-                })?;
+                    coln::ParserError::InvalidValue(message) => {
+                        anyhow!("column {idx}: {message}")
+                    }
+                    coln::ParserError::InvalidInput(message) => {
+                        anyhow!("invalid intput: {message}")
+                    }
+                },
+            )?;
             values.push(v);
         }
 
@@ -556,7 +555,8 @@ mod tests {
         let loaded = load_graph_schema();
         assert_eq!(loaded.store.table_count(), 4);
         assert_eq!(loaded.schema.table_count, 4);
-        assert_eq!(loaded.schema.law_count, 2);
+        // The fixture declares two rules, but only one with consequents.
+        assert_eq!(loaded.schema.law_count, 1);
         assert_eq!(loaded.schema.tables[0].path, "root.V");
         let coln_def = loaded.store.coln_def();
         assert!(coln_def.theory.is_empty());

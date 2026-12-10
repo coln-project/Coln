@@ -651,8 +651,8 @@ fn decode_txn_prim_value_column(
 mod tests {
     use super::*;
     use crate::commit::wire::prim::ValueType;
-    use crate::test_utils::schema_store;
     use crate::ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant, Path, Schema};
+    use crate::test_utils::schema_store;
     use coln_flir_rs::engine::tx::TxTuple;
 
     #[test]
@@ -983,8 +983,16 @@ mod tests {
         };
         let store = schema_store([(table_a.clone(), schema_a), (table_b.clone(), schema_b)]);
         let schemas = [
-            TableMeta::new(table_a.clone(), 0, store.referenceable(&table_a).expect("A")),
-            TableMeta::new(table_b.clone(), 1, store.referenceable(&table_b).expect("B")),
+            TableMeta::new(
+                table_a.clone(),
+                0,
+                store.referenceable(&table_a).expect("A"),
+            ),
+            TableMeta::new(
+                table_b.clone(),
+                1,
+                store.referenceable(&table_b).expect("B"),
+            ),
         ];
         let pending = vec![
             PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into()),
@@ -1073,8 +1081,16 @@ mod tests {
         };
         let store = schema_store([(table_a.clone(), schema_a), (table_b.clone(), schema_b)]);
         let schemas = [
-            TableMeta::new(table_a.clone(), 0, store.referenceable(&table_a).expect("A")),
-            TableMeta::new(table_b.clone(), 1, store.referenceable(&table_b).expect("B")),
+            TableMeta::new(
+                table_a.clone(),
+                0,
+                store.referenceable(&table_a).expect("A"),
+            ),
+            TableMeta::new(
+                table_b.clone(),
+                1,
+                store.referenceable(&table_b).expect("B"),
+            ),
         ];
         let encode_table_meta =
             |oid: TableOid| schemas.iter().find(|meta| meta.oid == oid).cloned();
