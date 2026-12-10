@@ -13,12 +13,12 @@
 //! The notation, with `{}` and `{:#}` respectively:
 //!
 //! ```text
-//! .decl path(x: uint, y: uint)
+//! .decl path(x: u64, y: u64)
 //! .output path
 //! path(x, y) :- edge(x, y).
 //! path(x, z) :- path(x, y), edge(y, z), !blocked(z), z != 3.
 //!
-//! .decl path(x: uint, y: uint)
+//! .decl path(x: u64, y: u64)
 //! .output path
 //! // r0
 //! path(x, y) :-
@@ -262,7 +262,7 @@ mod tests {
         .expect("every definand names a declared predicate");
         assert_eq!(
             predicates[0].to_string(),
-            ".decl path(x: uint, y: uint)\n\
+            ".decl path(x: u64, y: u64)\n\
              path(x, y) :- edge(x, y).\n\
              path(x, z) :- path(x, y), edge(y, z)."
         );
@@ -275,10 +275,7 @@ mod tests {
             [rule("r0", "edge(from, to)", &[])],
         )
         .expect("every definand names a declared predicate");
-        assert_eq!(
-            predicates[0].to_string(),
-            ".decl edge(from: uint, to: uint)"
-        );
+        assert_eq!(predicates[0].to_string(), ".decl edge(from: u64, to: u64)");
     }
 
     #[test]
@@ -289,12 +286,12 @@ mod tests {
         ]);
         assert_eq!(
             format!("{:#}", program.display()),
-            ".decl path(x: uint)\n\
+            ".decl path(x: u64)\n\
              .output path\n\
              // path#0\n\
              path(x) :-\n    edge(x).\n\
              \n\
-             .decl reachable(x: uint)\n\
+             .decl reachable(x: u64)\n\
              .output reachable\n\
              // reachable#0\n\
              reachable(x) :-\n    path(x)."

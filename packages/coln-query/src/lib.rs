@@ -42,7 +42,7 @@ mod test {
                 UnionExpr,
             },
             incremental::dbsp::{ZWeight, zset},
-            relation::TupleValue,
+            relation::{TupleValue, ZRowInt},
         },
         scalarial::{ScalarType, ScalarTypedValue},
         test_utils::{
@@ -107,29 +107,29 @@ mod test {
         let initialization = vec![Stmt::from(VarStmt {
             name: "a".to_string(),
             initializer: Some(Expr::from(LiteralExpr {
-                value: Literal::Uint(1),
+                value: Literal::U64(1),
             })),
         })];
-        assert_eq!(Pipeline::run(initialization)?.unwrap(), Value::Uint(1));
+        assert_eq!(Pipeline::run(initialization)?.unwrap(), Value::U64(1));
 
         // Reassignment evaluates to the assigned value.
         let reassignment = vec![
             Stmt::from(VarStmt {
                 name: "a".to_string(),
                 initializer: Some(Expr::from(LiteralExpr {
-                    value: Literal::Uint(1),
+                    value: Literal::U64(1),
                 })),
             }),
             Stmt::from(ExprStmt {
                 expr: Expr::from(AssignExpr::new(
                     "a",
                     Expr::from(LiteralExpr {
-                        value: Literal::Uint(2),
+                        value: Literal::U64(2),
                     }),
                 )),
             }),
         ];
-        assert_eq!(Pipeline::run(reassignment)?.unwrap(), Value::Uint(2));
+        assert_eq!(Pipeline::run(reassignment)?.unwrap(), Value::U64(2));
 
         Ok(())
     }
@@ -166,10 +166,10 @@ mod test {
                     callee: Expr::from(VarExpr::new("add")),
                     arguments: vec![
                         Expr::from(LiteralExpr {
-                            value: Literal::Uint(1),
+                            value: Literal::U64(1),
                         }),
                         Expr::from(LiteralExpr {
-                            value: Literal::Uint(2),
+                            value: Literal::U64(2),
                         }),
                     ],
                 }),
@@ -177,7 +177,7 @@ mod test {
         ];
 
         let result = Pipeline::run(function_call)?.unwrap();
-        assert_eq!(Value::Uint(3), result);
+        assert_eq!(Value::U64(3), result);
 
         Ok(())
     }
@@ -192,7 +192,7 @@ mod test {
             Stmt::from(VarStmt {
                 name: "constant".to_string(),
                 initializer: Some(Expr::from(LiteralExpr {
-                    value: Literal::Uint(1),
+                    value: Literal::U64(1),
                 })),
             }),
             Stmt::from(VarStmt {
@@ -212,7 +212,7 @@ mod test {
                                 arguments: vec![
                                     Expr::from(VarExpr::new("constant")),
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ],
                             }),
@@ -608,7 +608,7 @@ mod test {
     #[test]
     fn a_constant_relation_delivers_its_multiplicities_once() -> anyhow::Result<()> {
         let constant = ConstantExpr::new(
-            table_schema("digits", [("d", ScalarType::Uint)], []),
+            table_schema("digits", [("d", ScalarType::U64)], []),
             [
                 (tuple!(1u64), Multiplicity::new(2).expect("two copies")),
                 (tuple!(2u64), Multiplicity::ONE),
@@ -798,7 +798,7 @@ mod test {
                                 (
                                     "hopcount",
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ),
                             ]
@@ -840,7 +840,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -884,7 +884,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -928,7 +928,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -1025,7 +1025,7 @@ mod test {
                                 (
                                     "hopcount",
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ),
                             ]
@@ -1072,7 +1072,7 @@ mod test {
                                         operator: Operator::Addition,
                                         left: Expr::from(VarExpr::new("cur.hopcount")),
                                         right: Expr::from(LiteralExpr {
-                                            value: Literal::Uint(1),
+                                            value: Literal::U64(1),
                                         }),
                                     }),
                                 ),
@@ -1174,13 +1174,13 @@ mod test {
         //
         // A plan with no sources at all, hence nothing to feed before the commit.
         let seed = ConstantExpr::set(
-            table_schema("seed", [("node", ScalarType::Uint)], []),
+            table_schema("seed", [("node", ScalarType::U64)], []),
             [tuple!(0_u64)],
         )?;
         let edges = ConstantExpr::set(
             table_schema(
                 "edges",
-                [("from", ScalarType::Uint), ("to", ScalarType::Uint)],
+                [("from", ScalarType::U64), ("to", ScalarType::U64)],
                 [],
             ),
             [
@@ -1320,7 +1320,7 @@ mod test {
     /// seeded and derived red is reported once, as the incremental backend
     /// counts derivations otherwise.
     fn colouring_plan(steps: Vec<Stmt>) -> Vec<Stmt> {
-        let node = || table_schema("node", [("node", ScalarType::Uint)], []);
+        let node = || table_schema("node", [("node", ScalarType::U64)], []);
         let colour = |name: &str, index: u64| {
             Stmt::from(VarStmt {
                 name: name.to_string(),
@@ -1433,7 +1433,7 @@ mod test {
         // so the step below reaches `blue` two tuples deep. Both are root values
         // the step reads only by indexing, so each element has to be bridged
         // into the step's nested circuit before the union may use it.
-        let node = table_schema("node", [("node", ScalarType::Uint)], []);
+        let node = table_schema("node", [("node", ScalarType::U64)], []);
         let index = |target: Expr, index: u64| {
             Expr::from(GetIndexExpr {
                 target,
@@ -1756,7 +1756,6 @@ mod test {
     /// backends.
     #[test]
     fn batch_carries_every_scalar_type() -> Result<(), anyhow::Error> {
-        use crate::api::deltas::ZRow;
         use crate::host::expr::{BinaryExpr, Literal, LiteralExpr};
         use crate::host::operator::Operator;
         use crate::relational::expr::{SelectionExpr, SourceId};
@@ -1767,8 +1766,8 @@ mod test {
             TableSchema::new(
                 EntityRef::from("cells"),
                 vec![
-                    Column::new("id", ScalarType::Uint),
-                    Column::new("delta", ScalarType::Iint),
+                    Column::new("id", ScalarType::U64),
+                    Column::new("delta", ScalarType::I64),
                     Column::new("label", ScalarType::String),
                     Column::new("flag", ScalarType::Bool),
                     Column::new("initial", ScalarType::Char),
@@ -1805,7 +1804,7 @@ mod test {
                 tuple!(3_u64, -1_i64, "b", true, 'z'),
             ]
             .into_iter()
-            .map(|row| ZRow::new(1, row).expect("non-zero zweight"))
+            .map(|row| ZRowInt::new(1, row).expect("non-zero zweight"))
             .collect::<Vec<_>>()
         };
         let expected = zset! {
@@ -1841,7 +1840,6 @@ mod test {
     /// fails at build time, a null cell at feed time.
     #[test]
     fn batch_rejects_null() -> Result<(), anyhow::Error> {
-        use crate::api::deltas::ZRow;
         use crate::relational::expr::SourceId;
         use crate::relational::schema::{Column, EntityRef, TableSchema};
         use crate::scalarial::{ScalarType, ScalarTypedValue};
@@ -1868,11 +1866,11 @@ mod test {
 
         let uint_column = TableSchema::new(
             EntityRef::from("t"),
-            vec![Column::new("n", ScalarType::Uint)],
+            vec![Column::new("n", ScalarType::U64)],
             vec![],
         );
         let mut rt = Pipeline::batch().runtime(&mut TestProgram::new(plan(), [uint_column]))?;
-        let null_cell = ZRow::new(1, tuple!(())).expect("non-zero zweight");
+        let null_cell = ZRowInt::new(1, tuple!(())).expect("non-zero zweight");
         let err = rt.feed(&SourceId::from("t"), [null_cell]).unwrap_err();
         assert!(err.to_string().contains("null"), "got: {err}");
         let _ = ScalarTypedValue::Null(());
@@ -1882,11 +1880,13 @@ mod test {
     /// One cell of plan type `ty` for the small integer `x`, injective on
     /// the values these tests use (booleans get `0..2`). Not the identity
     /// for any type, so encoding and decoding are both exercised.
-    fn typed_cell(ty: crate::scalarial::ScalarType, x: u64) -> ScalarTypedValue {
+    fn typed_cell(ty: ScalarType, x: u64) -> ScalarTypedValue {
         use crate::scalarial::ScalarType;
         match ty {
-            ScalarType::Uint => ScalarTypedValue::Uint(u64::MAX - x),
-            ScalarType::Iint => ScalarTypedValue::Iint(x as i64 - 5),
+            ScalarType::U64 => ScalarTypedValue::U64(u64::MAX - x),
+            ScalarType::U32 => ScalarTypedValue::U32(u32::MAX - (x as u32)),
+            ScalarType::I64 => ScalarTypedValue::I64(x as i64 - 5),
+            ScalarType::I32 => ScalarTypedValue::I32(x as i32 - 5),
             ScalarType::Bool => {
                 assert!(x < 2, "boolean instances use the domain 0..2");
                 ScalarTypedValue::Bool(x == 1)
@@ -1899,18 +1899,16 @@ mod test {
         }
     }
 
-    const STORED_TYPES: [crate::scalarial::ScalarType; 5] = [
-        crate::scalarial::ScalarType::Uint,
-        crate::scalarial::ScalarType::Iint,
-        crate::scalarial::ScalarType::Bool,
-        crate::scalarial::ScalarType::Char,
-        crate::scalarial::ScalarType::String,
+    const STORED_TYPES: [ScalarType; 5] = [
+        ScalarType::U64,
+        ScalarType::I64,
+        ScalarType::Bool,
+        ScalarType::Char,
+        ScalarType::String,
     ];
 
     /// The table `edge(from: ty, to: ty)`.
-    fn typed_edge_schema(
-        ty: crate::scalarial::ScalarType,
-    ) -> crate::relational::schema::TableSchema {
+    fn typed_edge_schema(ty: ScalarType) -> crate::relational::schema::TableSchema {
         use crate::relational::schema::{Column, EntityRef, TableSchema};
         TableSchema::new(
             EntityRef::from("edge"),
@@ -1919,14 +1917,11 @@ mod test {
         )
     }
 
-    fn typed_edges(
-        ty: crate::scalarial::ScalarType,
-        pairs: &[(u64, u64)],
-    ) -> Vec<crate::api::deltas::ZRow> {
+    fn typed_edges(ty: ScalarType, pairs: &[(u64, u64)]) -> Vec<ZRowInt> {
         pairs
             .iter()
             .map(|&(a, b)| {
-                crate::api::deltas::ZRow::new(
+                ZRowInt::new(
                     1,
                     TupleValue {
                         data: vec![typed_cell(ty, a), typed_cell(ty, b)],
@@ -1937,10 +1932,7 @@ mod test {
             .collect()
     }
 
-    fn typed_pairs_zset(
-        ty: crate::scalarial::ScalarType,
-        pairs: &[(u64, u64)],
-    ) -> OrdZSet<TupleValue> {
+    fn typed_pairs_zset(ty: ScalarType, pairs: &[(u64, u64)]) -> OrdZSet<TupleValue> {
         OrdZSet::from_keys(
             (),
             pairs
@@ -2078,7 +2070,7 @@ mod test {
     #[test]
     fn batch_join_every_type_matches_incremental() -> Result<(), anyhow::Error> {
         for ty in STORED_TYPES {
-            let pairs: &[(u64, u64)] = if ty == crate::scalarial::ScalarType::Bool {
+            let pairs: &[(u64, u64)] = if ty == ScalarType::Bool {
                 &[(0, 1), (1, 1)]
             } else {
                 &[(0, 1), (1, 2), (2, 3), (3, 1), (4, 4)]
@@ -2120,7 +2112,7 @@ mod test {
         for ty in STORED_TYPES {
             // A fork (0 → 2 directly and via 1) and a self loop: pairs with
             // several derivations, which only a set semantics reports once.
-            let pairs: &[(u64, u64)] = if ty == crate::scalarial::ScalarType::Bool {
+            let pairs: &[(u64, u64)] = if ty == ScalarType::Bool {
                 &[(0, 1), (1, 1)]
             } else {
                 &[(0, 1), (1, 2), (0, 2), (2, 3), (3, 3)]
@@ -2161,8 +2153,6 @@ mod test {
     /// arity; both mismatches fail at feed time, naming the source.
     #[test]
     fn batch_feed_checks_cell_types() -> Result<(), anyhow::Error> {
-        use crate::api::deltas::ZRow;
-
         let plan = vec![
             Stmt::from(VarStmt {
                 name: "people".to_string(),
@@ -2173,12 +2163,12 @@ mod test {
         let mut rt =
             Pipeline::batch().runtime(&mut TestProgram::new(plan, [PersonRel::schema()]))?;
 
-        let wrong_type = ZRow::new(1, tuple!("zero", "Alice", 20_u64, 0_u64)).expect("non-zero");
+        let wrong_type = ZRowInt::new(1, tuple!("zero", "Alice", 20_u64, 0_u64)).expect("non-zero");
         let err = rt.feed(&PersonRel::id(), [wrong_type]).unwrap_err();
         assert!(err.to_string().contains("expected uint"), "got: {err}");
         assert!(err.to_string().contains("person"), "got: {err}");
 
-        let wrong_arity = ZRow::new(1, tuple!(0_u64, "Alice")).expect("non-zero");
+        let wrong_arity = ZRowInt::new(1, tuple!(0_u64, "Alice")).expect("non-zero");
         let err = rt.feed(&PersonRel::id(), [wrong_arity]).unwrap_err();
         assert!(err.to_string().contains("columns"), "got: {err}");
         Ok(())

@@ -1058,7 +1058,7 @@ mod tests {
     fn keyed_schema(key: &[&str]) -> TableSchema {
         table_schema(
             "pairs",
-            [("a", ScalarType::Uint), ("b", ScalarType::Bool)],
+            [("a", ScalarType::U64), ("b", ScalarType::Bool)],
             key.iter().copied(),
         )
     }
@@ -1120,7 +1120,7 @@ mod tests {
         ConstantExpr::set(
             keyed_schema(&["a"]),
             [TupleValue::new(vec![
-                ScalarTypedValue::Uint(1),
+                ScalarTypedValue::U64(1),
                 ScalarTypedValue::Null(()),
             ])],
         )

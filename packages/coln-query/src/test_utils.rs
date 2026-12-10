@@ -6,7 +6,6 @@
 //! It provides helpers for testing and benchmarking purposes.
 
 use crate::{
-    api::deltas::ZRow,
     host::QueryIr,
     program::QueryProgram,
     relational::{
@@ -14,7 +13,7 @@ use crate::{
         catalog::{Catalog, SourceSchemas},
         expr::SourceId,
         incremental::{dbsp::ZWeight, schema::TupleKey},
-        relation::Tuple,
+        relation::{Tuple, ZRowInt},
         schema::{Column, EntityRef, TableSchema},
     },
     scalarial::{ScalarType, ScalarTypedValue},
@@ -75,6 +74,9 @@ pub mod dump {
         }
     }
 }
+
+type RowIdHash = u32;
+type RowIdCtr = u32;
 
 /// Builders for FLIR by hand, for the realms no `.json` fixture covers — a
 /// monitored rule today, since coln-compiler does not emit one yet.
@@ -184,11 +186,9 @@ pub mod flir_builders {
         ir::El::Var { index }
     }
 
-    pub fn lit_term(value: i64) -> ir::El {
+    pub fn lit_term(value: i32) -> ir::El {
         ir::El::Lit {
-            lit: ir::Lit::Int {
-                value: value.try_into().unwrap(),
-            },
+            lit: ir::Lit::Int { value },
         }
     }
 
@@ -207,15 +207,18 @@ pub mod flir_builders {
 /// which is the pair of transactions the monitored semantics turn on.
 pub mod monitored_flir {
     use super::flir_builders;
-    use crate::{relational::TupleValue, scalarial::ScalarTypedValue};
-    use coln_flir_rs::ir;
+    use crate::test_utils::{RowIdCtr, RowIdHash};
+    use coln_flir_rs::{
+        engine::query::{QueryScalarValue, QueryTuple},
+        ir,
+    };
 
     /// The one ground table.
     pub const TABLE: &str = "t";
     /// The monitored rule, and so also the sink its violations arrive on.
     pub const RULE: &str = "m";
     /// The only value of `a` the rule tolerates.
-    pub const PERMITTED: i64 = 1;
+    pub const PERMITTED: i32 = 1;
 
     pub fn realm() -> ir::FlatRealm {
         // The single variable `x`, bound to column 0 (`a`) on both sides.
@@ -244,11 +247,11 @@ pub mod monitored_flir {
 
     /// One row of [`TABLE`]: the implicit row id, which reaches the query engine
     /// as its two halves, followed by the declared column `a`.
-    pub fn row(row_id_hash: u64, row_id_ctr: u64, a: i64) -> TupleValue {
+    pub fn row(row_id_hash: RowIdHash, row_id_ctr: RowIdCtr, a: i32) -> QueryTuple {
         [
-            ScalarTypedValue::from(row_id_hash),
-            ScalarTypedValue::from(row_id_ctr),
-            ScalarTypedValue::from(a),
+            QueryScalarValue::from(row_id_hash),
+            QueryScalarValue::from(row_id_ctr),
+            QueryScalarValue::from(a),
         ]
         .into_iter()
         .collect()
@@ -257,11 +260,13 @@ pub mod monitored_flir {
 
 pub mod flir {
     use crate::{
-        api::deltas::{StoreDelta, TableDelta, ZRow},
-        relational::{TupleValue, schema::EntityRef},
-        scalarial::ScalarTypedValue,
+        api::transaction::{StoreDelta, TableDelta, ZRowExt},
+        test_utils::{RowIdCtr, RowIdHash},
     };
-    use coln_flir_rs::ir;
+    use coln_flir_rs::{
+        engine::query::{QueryScalarValue, QueryTuple},
+        ir,
+    };
     use std::{collections::HashMap, marker::PhantomData};
 
     /// A realm of the compiler's golden test suite, as a marker type: it names
@@ -278,9 +283,9 @@ pub mod flir {
     /// Builds the ground table deltas of the realm `R`, row by row, and hands
     /// them out an epoch at a time.
     pub struct Flir<R> {
-        hash: u64,
-        ctr: u64,
-        ground_tables: HashMap<EntityRef, TableDelta>,
+        hash: RowIdHash,
+        ctr: RowIdCtr,
+        ground_tables: HashMap<ir::Path, TableDelta>,
         phantom: PhantomData<R>,
     }
 
@@ -297,10 +302,10 @@ pub mod flir {
         pub fn load(&self) -> ir::FlatRealm {
             R::load()
         }
-        pub fn epoch(&self) -> u64 {
+        pub fn epoch(&self) -> RowIdHash {
             self.hash
         }
-        pub fn ctr(&self) -> u64 {
+        pub fn ctr(&self) -> RowIdCtr {
             self.ctr
         }
         pub fn next_row_id(&mut self) -> RowId {
@@ -309,29 +314,32 @@ pub mod flir {
         pub fn next_epoch(&mut self) -> StoreDelta {
             self.hash += 1;
             self.ctr = 0;
-            let store_delta: StoreDelta = self.ground_tables.drain().collect();
+            let store_delta: StoreDelta = self
+                .ground_tables
+                .drain()
+                .map(|(_, table_delta)| table_delta)
+                .collect();
             debug_assert!(self.ground_tables.is_empty());
             store_delta
         }
-        pub fn next_ctr(&mut self) -> u64 {
+        pub fn next_ctr(&mut self) -> RowIdCtr {
             let ctr = self.ctr;
             self.ctr += 1;
             ctr
         }
-        fn with_zweight(zweight: i64, row: TupleValue) -> ZRow {
-            ZRow::new(zweight, row).expect("non-zero zweight")
+        fn with_zweight(zweight: i64, row: QueryTuple) -> ZRowExt {
+            ZRowExt::new(zweight, row).expect("non-zero zweight")
         }
         fn table_delta<E>(&mut self, entry: &E) -> &mut TableDelta
         where
             E: EntityPath<R>,
         {
-            let entity_ref = EntityRef::from(&E::ir_path());
-            if !self.ground_tables.contains_key(&entity_ref) {
-                let entitiy_ref = entity_ref.clone();
+            let ir_path = E::ir_path();
+            if !self.ground_tables.contains_key(&ir_path) {
                 self.ground_tables
-                    .insert(entitiy_ref.clone(), TableDelta::new(entitiy_ref, []));
+                    .insert(ir_path.clone(), TableDelta::new(ir_path.clone(), []));
             }
-            self.ground_tables.get_mut(&entity_ref).expect("just added")
+            self.ground_tables.get_mut(&ir_path).expect("just added")
         }
         fn insert_to_table_delta<E>(&mut self, entry: &E)
         where
@@ -374,7 +382,7 @@ pub mod flir {
     }
 
     pub trait Entity {
-        fn to_row(&self) -> TupleValue;
+        fn to_row(&self) -> QueryTuple;
         fn row_id(&self) -> RowId;
     }
 
@@ -393,18 +401,18 @@ pub mod flir {
 
     #[derive(Clone, Copy)]
     pub struct RowId {
-        hash: u64,
-        ctr: u64,
+        hash: RowIdHash,
+        ctr: RowIdCtr,
     }
 
     impl RowId {
-        pub fn new(hash: u64, ctr: u64) -> Self {
+        pub fn new(hash: RowIdHash, ctr: RowIdCtr) -> Self {
             Self { hash, ctr }
         }
-        pub fn hash(&self) -> u64 {
+        pub fn hash(&self) -> RowIdHash {
             self.hash
         }
-        pub fn ctr(&self) -> u64 {
+        pub fn ctr(&self) -> RowIdCtr {
             self.ctr
         }
     }
@@ -417,13 +425,13 @@ pub mod flir {
     }
 
     impl Entity for Row {
-        fn to_row(&self) -> TupleValue {
+        fn to_row(&self) -> QueryTuple {
             std::iter::once(&self.row_id)
                 .chain(&self.references)
                 .flat_map(|row_id| {
                     [
-                        ScalarTypedValue::from(row_id.hash()),
-                        ScalarTypedValue::from(row_id.ctr()),
+                        QueryScalarValue::from(row_id.hash()),
+                        QueryScalarValue::from(row_id.ctr()),
                     ]
                 })
                 .collect()
@@ -460,7 +468,7 @@ pub mod flir {
             }
 
             impl Entity for $entity {
-                fn to_row(&self) -> TupleValue {
+                fn to_row(&self) -> QueryTuple {
                     self.0.to_row()
                 }
 
@@ -611,10 +619,10 @@ impl QueryProgram for TestProgram {
 
 /// Convenience: turn input entities (with per-row z-weights) into the value rows
 /// that [`crate::relational::Runtime::feed`] expects.
-pub fn rows<E: InputRel>(entities: impl IntoIterator<Item = (E, ZWeight)>) -> Vec<ZRow> {
+pub fn rows<E: InputRel>(entities: impl IntoIterator<Item = (E, ZWeight)>) -> Vec<ZRowInt> {
     entities
         .into_iter()
-        .map(|(entity, weight)| ZRow::new(weight, entity.into()).expect("non-zero zweight"))
+        .map(|(entity, weight)| ZRowInt::new(weight, entity.into()).expect("non-zero zweight"))
         .collect()
 }
 
@@ -622,14 +630,14 @@ pub fn rows<E: InputRel>(entities: impl IntoIterator<Item = (E, ZWeight)>) -> Ve
 pub fn rows_with_weight<E: InputRel>(
     entities: impl IntoIterator<Item = E>,
     weight: ZWeight,
-) -> Vec<ZRow> {
+) -> Vec<ZRowInt> {
     entities
         .into_iter()
-        .map(|entity| ZRow::new(weight, entity.into()).expect("non-zero zweight"))
+        .map(|entity| ZRowInt::new(weight, entity.into()).expect("non-zero zweight"))
         .collect()
 }
 
-pub trait InputRel: Into<TupleKey> + Into<TupleValue> + Clone + Debug {
+pub trait InputRel: Into<TupleValue> + Clone + Debug {
     fn schema() -> TableSchema;
 
     /// The name a plan's [`SourceExpr`](crate::relational::expr::SourceExpr)
@@ -654,10 +662,10 @@ impl InputRel for PersonRel {
         table_schema(
             "person",
             [
-                ("person_id", ScalarType::Uint),
+                ("person_id", ScalarType::U64),
                 ("name", ScalarType::String),
-                ("age", ScalarType::Uint),
-                ("profession_id", ScalarType::Uint),
+                ("age", ScalarType::U64),
+                ("profession_id", ScalarType::U64),
             ],
             ["person_id"],
         )
@@ -667,7 +675,7 @@ impl InputRel for PersonRel {
 impl From<PersonRel> for TupleKey {
     fn from(person: PersonRel) -> Self {
         TupleKey {
-            data: vec![ScalarTypedValue::Uint(person.person_id)],
+            data: vec![ScalarTypedValue::U64(person.person_id)],
         }
     }
 }
@@ -676,10 +684,10 @@ impl From<PersonRel> for TupleValue {
     fn from(person: PersonRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(person.person_id),
+                ScalarTypedValue::U64(person.person_id),
                 ScalarTypedValue::String(person.name),
-                ScalarTypedValue::Uint(person.age),
-                ScalarTypedValue::Uint(person.profession_id),
+                ScalarTypedValue::U64(person.age),
+                ScalarTypedValue::U64(person.profession_id),
             ],
         }
     }
@@ -696,7 +704,7 @@ impl InputRel for ProfessionRel {
         table_schema(
             "profession",
             [
-                ("profession_id", ScalarType::Uint),
+                ("profession_id", ScalarType::U64),
                 ("name", ScalarType::String),
             ],
             ["profession_id"],
@@ -707,7 +715,7 @@ impl InputRel for ProfessionRel {
 impl From<ProfessionRel> for TupleKey {
     fn from(profession: ProfessionRel) -> Self {
         TupleKey {
-            data: vec![ScalarTypedValue::Uint(profession.profession_id)],
+            data: vec![ScalarTypedValue::U64(profession.profession_id)],
         }
     }
 }
@@ -716,7 +724,7 @@ impl From<ProfessionRel> for TupleValue {
     fn from(profession: ProfessionRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(profession.profession_id),
+                ScalarTypedValue::U64(profession.profession_id),
                 ScalarTypedValue::String(profession.name),
             ],
         }
@@ -823,9 +831,9 @@ impl InputRel for PlainRel {
         table_schema(
             "plain",
             [
-                ("a", ScalarType::Uint),
-                ("b", ScalarType::Uint),
-                ("c", ScalarType::Uint),
+                ("a", ScalarType::U64),
+                ("b", ScalarType::U64),
+                ("c", ScalarType::U64),
             ],
             [],
         )
@@ -842,9 +850,9 @@ impl From<PlainRel> for TupleValue {
     fn from(fact: PlainRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(fact.a),
-                ScalarTypedValue::Uint(fact.b),
-                ScalarTypedValue::Uint(fact.c),
+                ScalarTypedValue::U64(fact.a),
+                ScalarTypedValue::U64(fact.b),
+                ScalarTypedValue::U64(fact.c),
             ],
         }
     }
@@ -874,9 +882,9 @@ impl InputRel for EdgeRel {
         table_schema(
             "edges",
             [
-                ("from", ScalarType::Uint),
-                ("to", ScalarType::Uint),
-                ("weight", ScalarType::Uint),
+                ("from", ScalarType::U64),
+                ("to", ScalarType::U64),
+                ("weight", ScalarType::U64),
                 ("active", ScalarType::Bool),
             ],
             ["from", "to"],
@@ -888,8 +896,8 @@ impl From<EdgeRel> for TupleKey {
     fn from(edge: EdgeRel) -> Self {
         TupleKey {
             data: vec![
-                ScalarTypedValue::Uint(edge.from),
-                ScalarTypedValue::Uint(edge.to),
+                ScalarTypedValue::U64(edge.from),
+                ScalarTypedValue::U64(edge.to),
             ],
         }
     }
@@ -899,9 +907,9 @@ impl From<EdgeRel> for TupleValue {
     fn from(edge: EdgeRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(edge.from),
-                ScalarTypedValue::Uint(edge.to),
-                ScalarTypedValue::Uint(edge.weight),
+                ScalarTypedValue::U64(edge.from),
+                ScalarTypedValue::U64(edge.to),
+                ScalarTypedValue::U64(edge.weight),
                 ScalarTypedValue::Bool(edge.active),
             ],
         }
@@ -932,10 +940,10 @@ impl InputRel for SetRel {
         table_schema(
             "set",
             [
-                ("RepId", ScalarType::Uint),
-                ("Ctr", ScalarType::Uint),
-                ("Key", ScalarType::Uint),
-                ("Value", ScalarType::Uint),
+                ("RepId", ScalarType::U64),
+                ("Ctr", ScalarType::U64),
+                ("Key", ScalarType::U64),
+                ("Value", ScalarType::U64),
             ],
             ["RepId", "Ctr"],
         )
@@ -978,10 +986,10 @@ impl InputRel for PredRel {
         table_schema(
             "pred",
             [
-                ("FromRepId", ScalarType::Uint),
-                ("FromCtr", ScalarType::Uint),
-                ("ToRepId", ScalarType::Uint),
-                ("ToCtr", ScalarType::Uint),
+                ("FromRepId", ScalarType::U64),
+                ("FromCtr", ScalarType::U64),
+                ("ToRepId", ScalarType::U64),
+                ("ToCtr", ScalarType::U64),
             ],
             ["FromRepId", "FromCtr", "ToRepId", "ToCtr"],
         )
