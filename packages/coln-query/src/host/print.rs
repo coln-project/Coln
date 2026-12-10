@@ -54,9 +54,10 @@ use super::{
 };
 use crate::relational::catalog::Catalog;
 use crate::relational::expr::{
-    AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-    EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr, OutputExpr, OutputKind, ProjectionExpr,
-    RelExpr, RelExprVisitor, SelectionExpr, SourceExpr, UnionExpr,
+    Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr,
+    DifferenceExpr, DistinctExpr, EquiJoinExpr, Extremum, FixedPointIterExpr, MultiWayEquiJoinExpr,
+    OutputExpr, OutputKind, ProjectionExpr, RelExpr, RelExprVisitor, SelectionExpr, SourceExpr,
+    UnionExpr,
 };
 use std::fmt::Write;
 
@@ -142,6 +143,16 @@ impl TreePrinter<'_> {
     /// child, which is the only reason a parent has to know how many children it
     /// has before emitting the first.
     fn branch(&mut self, label: &str, node: Node<'_>, last: bool) {
+        self.branch_with(label, last, |printer| match node {
+            Node::Stmt(stmt) => printer.visit_stmt(stmt, ()),
+            Node::Expr(expr) => printer.visit_expr(expr, ()),
+            Node::Rel(rel) => printer.visit_rel(rel, ()),
+        });
+    }
+
+    /// Like [`branch`](Self::branch), but for a child that is not a [`Node`],
+    /// such as an [`Aggregate`]: `render` prints the child and its subtree.
+    fn branch_with(&mut self, label: &str, last: bool, render: impl FnOnce(&mut Self)) {
         self.out.push('\n');
         self.out.push_str(&self.prefix);
         self.out.push_str(if last { "└─ " } else { "├─ " });
@@ -149,12 +160,36 @@ impl TreePrinter<'_> {
         self.out.push_str(": ");
         let enclosing = self.prefix.len();
         self.prefix.push_str(if last { "   " } else { "│  " });
-        match node {
-            Node::Stmt(stmt) => self.visit_stmt(stmt, ()),
-            Node::Expr(expr) => self.visit_expr(expr, ()),
-            Node::Rel(rel) => self.visit_rel(rel, ()),
-        }
+        render(self);
         self.prefix.truncate(enclosing);
+    }
+
+    /// One aggregate as a node of its own: its function, then the expressions
+    /// it evaluates per row.
+    fn aggregate(&mut self, aggregate: &Aggregate) {
+        let (aggregate_function, branches) = match aggregate {
+            Aggregate::Count => ("Count".to_string(), vec![]),
+            Aggregate::Sum(argument) => (
+                "Sum".to_string(),
+                vec![("argument".to_string(), Node::from(argument))],
+            ),
+            Aggregate::Extremum(extremum) => {
+                let direction = match extremum.direction {
+                    Extremum::Min => "Min",
+                    Extremum::Max => "Max",
+                };
+                let by = ("by".to_string(), Node::from(&extremum.by));
+                match &extremum.witness {
+                    None => (direction.to_string(), vec![by]),
+                    Some(witness) => (
+                        format!("Arg{direction}"),
+                        vec![by, ("witness".to_string(), Node::from(witness))],
+                    ),
+                }
+            }
+        };
+        self.out.push_str(&aggregate_function);
+        self.branches(branches);
     }
 
     /// Emit every child of the node just described.
@@ -426,6 +461,32 @@ impl RelExprVisitor<(), ()> for TreePrinter<'_> {
         self.branches(branches);
     }
 
+    fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: ()) {
+        // An aggregate is not a `Node`, so the children are emitted one by one
+        // rather than through `branches`. Printing order is the relation,
+        // the group-by attributes as nodes, and lastly each aggregate via
+        // `aggregate`.
+        self.out.push_str("Aggregate");
+        let mut branches = vec![("relation".to_string(), Node::from(&expr.relation))];
+        branches.extend(
+            expr.group_by
+                .iter()
+                .map(|(name, expr)| (format!("group({name})"), Node::from(expr))),
+        );
+        let offset = branches.len();
+        let last = offset + expr.aggregates.len() - 1;
+        for (index, (label, node)) in branches.into_iter().enumerate() {
+            self.branch(&label, node, index == last);
+        }
+        for (index, (name, aggregate)) in expr.aggregates.iter().enumerate() {
+            self.branch_with(
+                &format!("aggregate({name})"),
+                offset + index == last,
+                |printer| printer.aggregate(aggregate),
+            );
+        }
+    }
+
     fn visit_fixed_point_iter_expr(&mut self, expr: &FixedPointIterExpr, ctx: ()) {
         // Like a projection's attributes, each accumulator is labelled with the
         // name it binds in the step body, in the same order the step's (last)
@@ -655,6 +716,39 @@ ExprStmt
             ├─ on(0 in right): Var x (unresolved)
             ├─ select(x): Var x (unresolved)
             └─ select(y): Var y (unresolved)"
+        );
+    }
+
+    #[test]
+    fn prints_each_aggregate_as_a_node_with_its_arguments_beneath() {
+        let code = [expr_stmt(Expr::from(
+            AggregateExpr::new(
+                var("r"),
+                vec![("k".to_string(), var("k"))],
+                vec![
+                    ("n".to_string(), Aggregate::Count),
+                    ("s".to_string(), Aggregate::Sum(var("a"))),
+                    ("l".to_string(), Aggregate::min(var("d"))),
+                    ("m".to_string(), Aggregate::arg_min(var("b"), var("c"))),
+                ],
+            )
+            .expect("a well-formed aggregation"),
+        ))];
+        assert_eq!(
+            to_tree(&code),
+            "\
+ExprStmt
+└─ expr: Aggregate
+   ├─ relation: Var r (unresolved)
+   ├─ group(k): Var k (unresolved)
+   ├─ aggregate(n): Count
+   ├─ aggregate(s): Sum
+   │  └─ argument: Var a (unresolved)
+   ├─ aggregate(l): Min
+   │  └─ by: Var d (unresolved)
+   └─ aggregate(m): ArgMin
+      ├─ by: Var b (unresolved)
+      └─ witness: Var c (unresolved)"
         );
     }
 
