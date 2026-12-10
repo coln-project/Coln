@@ -384,10 +384,12 @@ fn constructor_add_reuses_pending_id_for_the_same_table_and_values(
     let term = Path::from("T");
     let other = Path::from("Other");
     let schema = store
-        .begin_read()
-        .table_at(&term)
+        .ir()
+        .tables
+        .iter()
+        .find(|entry| entry.path == term)
         .expect("T")
-        .schema()
+        .table
         .clone();
     store
         .create_table(other.clone(), schema)

@@ -136,7 +136,7 @@ impl Store {
             let frame = Frame::decode(&bytes)?;
             match Chunk::from_frame(frame, |path| {
                 self.resolve_table(path)
-                    .and_then(|oid| self.catalog.table_meta(oid))
+                    .and_then(|oid| self.table_meta_by_oid(oid))
             })? {
                 Chunk::Data(commit) => new_commits.push(commit),
                 Chunk::Root(root) => roots.push(root.hash()),
@@ -204,7 +204,7 @@ mod tests {
             None,
             vec![pending.clone()],
         );
-        let commit = DataCommit::from_commit_data(commit_data.clone(), |oid| store.table_meta(oid))
+        let commit = DataCommit::from_commit_data(commit_data.clone(), |oid| store.table_meta_by_oid(oid))
             .expect("build commit");
         let row_id = PublicRowId {
             commit: commit.hash(),
@@ -225,7 +225,7 @@ mod tests {
             table,
             vec![42i32].into(),
         ));
-        let duplicate = DataCommit::from_commit_data(commit_data, |oid| store.table_meta(oid))
+        let duplicate = DataCommit::from_commit_data(commit_data, |oid| store.table_meta_by_oid(oid))
             .expect("build duplicate-key commit");
         assert!(matches!(
             store

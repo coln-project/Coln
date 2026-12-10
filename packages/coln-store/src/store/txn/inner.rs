@@ -67,8 +67,7 @@ impl TxnData {
             path: table.clone(),
         })?;
         let values: TxTuple = values.into();
-        let meta = table.meta();
-        meta.validate_column_count(values.len())?;
+        table.inner().validate_column_count(values.len())?;
 
         let cons = table.inner().cons();
         // Existing ids are canonicalised so that adds naming different
@@ -99,7 +98,7 @@ impl TxnData {
         if let Some(column_hash) = column_hash {
             if let Some(id) = self
                 .pending_cons
-                .get(&meta.oid())
+                .get(&table.oid())
                 .and_then(|rows| rows.get(&column_hash))
                 .and_then(|ids| {
                     ids.iter().copied().find(|id| {
@@ -131,14 +130,14 @@ impl TxnData {
         let temp_id = self.next_id();
         if let Some(column_hash) = column_hash {
             self.pending_cons
-                .entry(meta.oid())
+                .entry(table.oid())
                 .or_default()
                 .entry(column_hash)
                 .or_default()
                 .push(temp_id);
         }
         self.pending
-            .push(PendingOp::add_pending(temp_id, meta.oid(), values));
+            .push(PendingOp::add_pending(temp_id, table.oid(), values));
         Ok(TxRowId::Pending(temp_id))
     }
 
@@ -157,7 +156,7 @@ impl TxnData {
 
     pub(crate) fn into_commit<'a, F>(self, table_meta_for: F) -> Result<DataCommit, StoreError>
     where
-        F: Fn(TableOid) -> Option<&'a TableMeta>,
+        F: Fn(TableOid) -> Option<TableMeta<'a>>,
     {
         let TxnData {
             deps,

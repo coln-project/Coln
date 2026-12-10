@@ -5,6 +5,7 @@
 use std::io::Write;
 
 use coln_flir_rs::engine::public::PublicRowId;
+use coln_flir_rs::engine::schema_store::RefEntitySchema;
 use coln_flir_rs::engine::tx::{PendingRowId, TxRowId, TxScalarValue};
 use coln_flir_rs::hash::{CommitHash, HASH_SIZE};
 use hexane::{Column, DeltaColumn};
@@ -20,7 +21,7 @@ use crate::{
         hash_dict::{HashMapper, read_hash_dict, write_hash_dict},
         utils::read_slice,
     },
-    ir::{BuiltinTy, ColType, Path, Schema},
+    ir::{BuiltinTy, ColType, Path},
     op::{OP_KIND_ADD, OP_KIND_DELETE, PendingOp},
     table::{TableMeta, TableOid},
 };
@@ -96,7 +97,7 @@ pub(crate) fn serialize<'s, F>(
     table_meta_for: F,
 ) -> Result<Vec<u8>, CodecError>
 where
-    F: Fn(TableOid) -> Option<&'s TableMeta>,
+    F: Fn(TableOid) -> Option<TableMeta<'s>>,
 {
     let mut buf: Vec<u8> = Vec::new();
 
@@ -135,7 +136,7 @@ fn encode_commit_body<'s, F>(
     hash_mapper: &HashMapper,
 ) -> Result<Vec<u8>, CodecError>
 where
-    F: Fn(TableOid) -> Option<&'s TableMeta>,
+    F: Fn(TableOid) -> Option<TableMeta<'s>>,
 {
     // Grouping order entirely determined by the pending_op order
     let mut groups: Vec<(TableOid, Vec<&PendingOp>)> = Vec::new();
@@ -289,10 +290,11 @@ fn encode_txn_value_column<T: Into<TxScalarValue>>(
 fn encode_op_group(
     table_path: &Path,
     table_oid: TableOid,
-    schema: &Schema,
+    schema: &RefEntitySchema,
     ops: &[&PendingOp],
     hash_mapper: &HashMapper,
 ) -> Result<Vec<u8>, CodecError> {
+    let columns = schema.compiler_cols().inner();
     let mut rows: Vec<&[TxScalarValue]> = Vec::with_capacity(ops.len());
     for op in ops {
         let op_table = op.table();
@@ -302,10 +304,10 @@ fn encode_op_group(
                 "op group table mismatch: expected oid {table_oid}, got {op_table}"
             )));
         }
-        if values.len() != schema.columns.len() {
+        if values.len() != columns.len() {
             return Err(CodecError::SchemaError(format!(
                 "op group column count mismatch: expected {}, got {}",
-                schema.columns.len(),
+                columns.len(),
                 values.len()
             )));
         }
@@ -318,14 +320,14 @@ fn encode_op_group(
 
     commit_leb128::write_len(&mut buf, rows.len());
 
-    commit_leb128::write_len(&mut buf, schema.columns.len());
+    commit_leb128::write_len(&mut buf, columns.len());
 
-    for (column_index, col_entry) in schema.columns.iter().enumerate() {
+    for (column_index, col_entry) in columns.iter().enumerate() {
         let values = rows
             .iter()
             .map(|row| row[column_index].clone())
             .collect::<Vec<_>>();
-        let blob = encode_txn_value_column(values, &col_entry.col_type, hash_mapper)?;
+        let blob = encode_txn_value_column(values, col_entry.ty(), hash_mapper)?;
         commit_leb128::write_len_prefixed_bytes(&mut buf, &blob);
     }
 
@@ -336,7 +338,7 @@ fn encode_op_group(
 /// not including the chunk type or outer length prefix).
 pub(crate) fn deserialize<'s, F>(data: &[u8], table_meta_for: F) -> Result<CommitData, CodecError>
 where
-    F: Fn(&Path) -> Option<&'s TableMeta>,
+    F: Fn(&Path) -> Option<TableMeta<'s>>,
 {
     let mut pos = 0usize;
 
@@ -394,7 +396,7 @@ fn decode_commit_body<'s, F>(
     table_meta_for: F,
 ) -> Result<Vec<PendingOp>, CodecError>
 where
-    F: Fn(&Path) -> Option<&'s TableMeta>,
+    F: Fn(&Path) -> Option<TableMeta<'s>>,
 {
     let op_kind_blob = commit_leb128::read_len_prefixed_bytes(data, pos, "op kind column")?;
     let op_kinds: Vec<u32> = Column::<u32>::load(op_kind_blob)?.iter().collect();
@@ -478,7 +480,7 @@ fn decode_op_group<'s, F>(
     table_meta_for: &F,
 ) -> Result<DecodedOpGroup, CodecError>
 where
-    F: Fn(&Path) -> Option<&'s TableMeta>,
+    F: Fn(&Path) -> Option<TableMeta<'s>>,
 {
     let mut pos = 0usize;
 
@@ -491,18 +493,19 @@ where
     })?;
     let table_oid = meta.oid;
     let schema = &meta.schema;
-    if column_count != schema.columns.len() {
+    let schema_columns = schema.compiler_cols().inner();
+    let expected_column_count = schema_columns.len();
+    if column_count != expected_column_count {
         return Err(CodecError::DataFormatError(format!(
-            "op group column count mismatch: encoded {column_count}, schema expects {}",
-            schema.columns.len()
+            "op group column count mismatch: encoded {column_count}, schema expects {expected_column_count}"
         )));
     }
 
     let mut columns = Vec::with_capacity(column_count);
-    for (column_index, col_entry) in schema.columns.iter().enumerate() {
+    for (column_index, col_entry) in schema_columns.iter().enumerate() {
         let column_blob =
             commit_leb128::read_len_prefixed_bytes(data, &mut pos, "op group column")?;
-        let column = decode_txn_value_column(column_blob, &col_entry.col_type, hashes)?;
+        let column = decode_txn_value_column(column_blob, col_entry.ty(), hashes)?;
         if column.len() != row_count {
             return Err(CodecError::DataFormatError(format!(
                 "op group column {column_index} length mismatch: expected {row_count}, got {}",
@@ -648,6 +651,7 @@ fn decode_txn_prim_value_column(
 mod tests {
     use super::*;
     use crate::commit::wire::prim::ValueType;
+    use crate::test_utils::schema_store;
     use crate::ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant, Path, Schema};
     use coln_flir_rs::engine::tx::TxTuple;
 
@@ -878,7 +882,9 @@ mod tests {
         ];
         let op_refs: Vec<&PendingOp> = ops.iter().collect();
 
-        let encoded = encode_op_group(&table, table_oid, &schema, &op_refs, &hash_mapper)
+        let schemas = schema_store([(table.clone(), schema.clone())]);
+        let ref_schema = schemas.referenceable(&table).expect("T");
+        let encoded = encode_op_group(&table, table_oid, &ref_schema, &op_refs, &hash_mapper)
             .expect("encode group");
         let mut pos = 0usize;
         let path = prim::decode_path(&encoded, &mut pos).unwrap();
@@ -921,8 +927,11 @@ mod tests {
             columns: vec![],
             primary_key: None,
         };
+        let table = Path::from("T");
+        let schemas = schema_store([(table.clone(), schema)]);
+        let schema = schemas.referenceable(&table).expect("T");
         let op = PendingOp::add_pending(PendingRowId(0), 1, TxTuple::empty());
-        let err = encode_op_group(&Path::from("T"), 0, &schema, &[&op], &HashMapper::new())
+        let err = encode_op_group(&table, 0, &schema, &[&op], &HashMapper::new())
             .expect_err("table mismatch");
         assert!(matches!(err, CodecError::SchemaError(_)));
     }
@@ -940,6 +949,8 @@ mod tests {
             }],
             primary_key: None,
         };
+        let schemas = schema_store([(table.clone(), schema)]);
+        let schema = schemas.referenceable(&table).expect("T");
         let op = PendingOp::add_pending(PendingRowId(0), 0, TxTuple::empty());
         let err = encode_op_group(&table, 0, &schema, &[&op], &HashMapper::new())
             .expect_err("column count mismatch");
@@ -970,9 +981,10 @@ mod tests {
             }],
             primary_key: None,
         };
+        let store = schema_store([(table_a.clone(), schema_a), (table_b.clone(), schema_b)]);
         let schemas = [
-            TableMeta::new(table_a, 0, schema_a),
-            TableMeta::new(table_b, 1, schema_b),
+            TableMeta::new(table_a.clone(), 0, store.referenceable(&table_a).expect("A")),
+            TableMeta::new(table_b.clone(), 1, store.referenceable(&table_b).expect("B")),
         ];
         let pending = vec![
             PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into()),
@@ -982,7 +994,7 @@ mod tests {
 
         let encoded = encode_commit_body(
             &pending,
-            |oid| schemas.iter().find(|meta| meta.oid == oid),
+            |oid| schemas.iter().find(|meta| meta.oid == oid).cloned(),
             &HashMapper::new(),
         )
         .expect("encode commit body");
@@ -1059,12 +1071,15 @@ mod tests {
             }],
             primary_key: None,
         };
+        let store = schema_store([(table_a.clone(), schema_a), (table_b.clone(), schema_b)]);
         let schemas = [
-            TableMeta::new(table_a, 0, schema_a),
-            TableMeta::new(table_b, 1, schema_b),
+            TableMeta::new(table_a.clone(), 0, store.referenceable(&table_a).expect("A")),
+            TableMeta::new(table_b.clone(), 1, store.referenceable(&table_b).expect("B")),
         ];
-        let encode_table_meta = |oid: TableOid| schemas.iter().find(|meta| meta.oid == oid);
-        let decode_table_meta = |path: &Path| schemas.iter().find(|meta| &meta.path == path);
+        let encode_table_meta =
+            |oid: TableOid| schemas.iter().find(|meta| meta.oid == oid).cloned();
+        let decode_table_meta =
+            |path: &Path| schemas.iter().find(|meta| &meta.path == path).cloned();
         let pending = vec![
             PendingOp::add_pending(PendingRowId(0), 0, vec![1i32].into()),
             PendingOp::add_pending(PendingRowId(1), 1, vec!["x"].into()),
@@ -1088,11 +1103,13 @@ mod tests {
             columns: vec![],
             primary_key: None,
         };
-        let meta = TableMeta::new("T", 0, schema);
+        let table = Path::from("T");
+        let store = schema_store([(table.clone(), schema)]);
+        let meta = TableMeta::new(table.clone(), 0, store.referenceable(&table).expect("T"));
         let pending = vec![PendingOp::add_pending(PendingRowId(0), 0, TxTuple::empty())];
         let encoded = encode_commit_body(
             &pending,
-            |oid| (oid == 0).then_some(&meta),
+            |oid| (oid == 0).then(|| meta.clone()),
             &HashMapper::new(),
         )
         .expect("encode body");

@@ -13,6 +13,7 @@ pub mod txn;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use coln_flir_rs::engine::schema_store::LawSchema;
 use coln_flir_rs::engine::{schema_store::SchemaStore, schema_table::ColnDef};
 use parking_lot::RwLock;
 use tracing::info;
@@ -71,13 +72,15 @@ impl Store {
 
         let schemas = SchemaStore::try_from(ir)?;
         let mut path_to_oid = HashMap::new();
-        let mut table_meta = Vec::with_capacity(ir.tables.len());
         let mut tables = HashMap::new();
 
         for (oid, entry) in ir.tables.iter().enumerate() {
-            let table = Table::new(entry.path.clone(), oid, entry.table.clone());
+            let table = Table::new(
+                entry.path.clone(),
+                oid,
+                &schemas.referenceable(&entry.path).unwrap(),
+            );
             path_to_oid.insert(entry.path.clone(), oid);
-            table_meta.push(table.meta());
             tables.insert(oid, table);
         }
 
@@ -96,7 +99,6 @@ impl Store {
             catalog: Arc::new(Catalog {
                 path_to_oid,
                 root_data,
-                table_meta,
                 ir: ir.clone(),
                 schemas,
             }),
@@ -155,9 +157,8 @@ impl Store {
             .map(|chunk| {
                 match Chunk::from_frame(chunk, |path| {
                     store
-                        .catalog
                         .resolve_table(path)
-                        .and_then(|oid| store.catalog.table_meta(oid))
+                        .and_then(|oid| store.table_meta_by_oid(oid))
                 })? {
                     Chunk::Data(commit) => Ok(commit),
                     Chunk::Root(_) => unreachable!("root frames were filtered out"),
@@ -224,8 +225,8 @@ impl Store {
         self.catalog.table_count()
     }
 
-    pub fn rule_entries(&self) -> &[ir::RuleEntry] {
-        self.catalog.rule_entries()
+    pub fn laws(&self) -> impl Iterator<Item = (&ir::Path, &LawSchema)> {
+        self.catalog.laws()
     }
 
     pub fn json_ir(&self) -> String {
@@ -246,7 +247,7 @@ impl Store {
         self.catalog.coln_def()
     }
 
-    pub fn table_meta(&self, oid: TableOid) -> Option<&TableMeta> {
+    pub fn table_meta_by_oid(&self, oid: TableOid) -> Option<TableMeta<'_>> {
         self.catalog.table_meta(oid)
     }
 }
@@ -279,9 +280,8 @@ impl Store {
         let root_data = RootCommitData::new(ir, catalog.root_data.coln_def.clone());
         let commits = Self::graph_with_root_commit(&root_data)?;
 
-        let table = Table::new(path.clone(), oid, schema);
+        let table = Table::new(path.clone(), oid, &schemas.referenceable(&path).unwrap());
         catalog.path_to_oid.insert(path, oid);
-        catalog.table_meta.push(table.meta());
         catalog.ir = root_data.ir.clone();
         catalog.root_data = root_data;
         catalog.schemas = schemas;
@@ -300,7 +300,11 @@ impl Store {
         let mut oids: Vec<TableOid> = data.tables.keys().copied().collect();
         oids.sort_unstable();
         oids.into_iter()
-            .map(|oid| data.tables[&oid].dump(&data.id_packer))
+            .map(|oid| {
+                let t = &data.tables[&oid];
+                let schema = self.catalog.schemas.referenceable(t.path()).unwrap();
+                t.dump(schema, &data.id_packer)
+            })
             .collect::<Vec<_>>()
             .join("\n\n")
     }

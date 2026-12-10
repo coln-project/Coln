@@ -12,15 +12,14 @@ use coln_flir_rs::engine::{
     delta::ZRow,
     packed::{PackedRowId, StoreScalarType, StoreScalarValue, StoreTuple, WithRowId},
     public::{PublicScalarType, PublicScalarValue},
+    schema_store::RefEntitySchema,
 };
-use coln_flir_rs::ir::{EntityVariant, Materialization};
 pub use handle::TableHandle;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::ir;
-use crate::ir::Schema;
 use crate::pack::IdPacker;
 use crate::rollback::Rollback;
 use crate::rowing::Rowing;
@@ -32,43 +31,23 @@ pub type TableOid = usize;
 
 /// Identity and schema for a registered table.
 #[derive(Debug, Clone)]
-pub struct TableMeta {
+pub struct TableMeta<'a> {
     pub path: ir::Path,
     pub oid: TableOid,
-    pub schema: Schema,
+    pub schema: RefEntitySchema<'a>,
 }
 
-impl TableMeta {
-    pub(crate) fn new<P: Into<ir::Path>>(path: P, oid: TableOid, schema: Schema) -> Self {
+impl<'a> TableMeta<'a> {
+    pub(crate) fn new<P: Into<ir::Path>>(
+        path: P,
+        oid: TableOid,
+        schema: RefEntitySchema<'a>,
+    ) -> Self {
         Self {
             path: path.into(),
             oid,
             schema,
         }
-    }
-
-    /// Checks that a row has the right number of values for this table. This is
-    /// a preliminary check that is done as soon as an operation is added. More
-    /// complex check is in validate_insert and deferred at commit time
-    pub(crate) fn validate_column_count(&self, got: usize) -> Result<(), ValidationError> {
-        let expected = self.schema.columns.len();
-        if got != expected {
-            return Err(ValidationError::ColumnCount { expected, got });
-        }
-        Ok(())
-    }
-
-    pub(crate) fn oid(&self) -> TableOid {
-        self.oid
-    }
-}
-
-/// Number of leading columns that must be unique, derived from the schema's primary key.
-fn unique_prefix_len(schema: &Schema) -> Option<usize> {
-    match &schema.primary_key {
-        None => None,
-        Some(pk) if pk.is_empty() => Some(0),
-        Some(pk) => Some(pk.len()),
     }
 }
 
@@ -118,7 +97,6 @@ pub struct Table {
     // metadata
     oid: TableOid,
     path: ir::Path,
-    schema: Schema,
 
     // actual data
     row_ids: IdColumn,
@@ -142,28 +120,27 @@ pub struct Table {
 impl Table {
     // Basic accessors
 
-    pub(crate) fn new<P: Into<ir::Path>>(path: P, oid: TableOid, schema: Schema) -> Self {
-        let cols = schema
-            .columns
+    pub(crate) fn new<P: Into<ir::Path>>(path: P, oid: TableOid, schema: &RefEntitySchema) -> Self {
+        let cols: Vec<Column> = schema
+            .storage_cols()
+            .without_row_id()
             .iter()
-            .map(|column| Column::new(StoreScalarType::from(&column.col_type)))
+            .map(|column| Column::new(*column.ty()))
             .collect();
 
-        let pk = unique_prefix_len(&schema);
+        let pk = schema.primary_key().map(<[_]>::len);
 
-        let except_rowid: Vec<usize> = (0..schema.columns.len()).collect();
-        let index = TableIndex::new(&except_rowid, &schema);
-        let cons = matches!(
-            schema.entity_variant,
-            EntityVariant::View {
-                materialization: Materialization::Memoized
-            }
-        );
+        let except_rowid: Vec<usize> = (0..cols.len()).collect();
+        let index = TableIndex::new(&except_rowid, schema);
+        // TODO: Integrate cons tables properly: map `View { Memoized }` to a
+        // `RefEntitySchema::ConsTable` and test for that instead. Until then,
+        // every derived view counts as a cons table, which also (wrongly)
+        // covers `Materialized` and `Recomputed` views.
+        let cons = matches!(schema, RefEntitySchema::DerivedView(_));
 
         Self {
             oid,
             path: path.into(),
-            schema,
             cons,
             row_ids: IdColumn::new(),
             cols,
@@ -175,10 +152,6 @@ impl Table {
         }
     }
 
-    pub(crate) fn schema(&self) -> &Schema {
-        &self.schema
-    }
-
     pub(crate) fn path(&self) -> &ir::Path {
         &self.path
     }
@@ -187,12 +160,19 @@ impl Table {
         self.oid
     }
 
-    pub(crate) fn cons(&self) -> bool {
-        self.cons
+    /// Checks that a row has the right number of values for this table. This is
+    /// a preliminary check that is done as soon as an operation is added. More
+    /// complex check is in validate_insert and deferred at commit time
+    pub(crate) fn validate_column_count(&self, got: usize) -> Result<(), ValidationError> {
+        let expected = self.cols.len();
+        if got != expected {
+            return Err(ValidationError::ColumnCount { expected, got });
+        }
+        Ok(())
     }
 
-    pub(crate) fn meta(&self) -> TableMeta {
-        TableMeta::new(self.path.clone(), self.oid, self.schema.clone())
+    pub(crate) fn cons(&self) -> bool {
+        self.cons
     }
 
     pub(crate) fn row_count(&self) -> usize {
@@ -219,7 +199,7 @@ impl Table {
     /// lookup on each column
     pub(crate) fn row_by_id(&self, row_id: PackedRowId) -> Option<StoreTuple> {
         let row_idx = self.row_ids.position(row_id).ok()?;
-        (0..self.schema.columns.len())
+        (0..self.cols.len())
             .map(|col_idx| {
                 self.cols
                     .get(col_idx)
@@ -230,7 +210,7 @@ impl Table {
 
     pub(crate) fn row_by_idx(&self, row_idx: usize) -> Option<StoreTuple> {
         let row_id = self.row_id_by_idx(row_idx)?;
-        let values = (0..self.schema.columns.len())
+        let values = (0..self.cols.len())
             .map(|col_idx| self.cell_by_idx(row_idx, col_idx))
             .collect::<Option<StoreTuple>>()?;
         Some(StoreTuple::from_id_values(row_id, values))
@@ -279,14 +259,21 @@ impl Table {
     pub(crate) fn validate_insert(
         &self,
         values: &[PublicScalarValue],
+        schema: RefEntitySchema<'_>,
         dict: &IdPacker,
     ) -> Result<(), ValidationError> {
         // duplicated as txn::add(), but this is cheap enough we can afford to
         // do it here just in case.
-        self.meta().validate_column_count(values.len())?;
+        self.validate_column_count(values.len())?;
 
-        for (i, (col_entry, value)) in self.schema.columns.iter().zip(values.iter()).enumerate() {
-            let expected = StoreScalarType::from(&col_entry.col_type);
+        for (i, (col_entry, value)) in schema
+            .storage_cols()
+            .without_row_id()
+            .iter()
+            .zip(values.iter())
+            .enumerate()
+        {
+            let expected = *col_entry.ty();
             let got = value.ty();
             if !expected.sloppy_eq(&got) {
                 return Err(ValidationError::TypeMismatch {
@@ -318,8 +305,9 @@ impl Table {
     pub(crate) fn primary_key_values(
         &self,
         values: &[PublicScalarValue],
+        schema: RefEntitySchema<'_>,
     ) -> Option<Vec<PublicScalarValue>> {
-        self.schema.primary_key.as_ref().and_then(|pk| {
+        schema.primary_key().as_ref().and_then(|pk| {
             if pk.is_empty() {
                 Some(Vec::new())
             } else {
@@ -590,7 +578,7 @@ impl Table {
         rowing: &mut Rowing,
     ) -> Result<(), ValidationError> {
         let values = values.into_iter();
-        debug_assert_eq!(values.len(), self.schema.columns.len());
+        debug_assert_eq!(values.len(), self.cols.len());
 
         // Checks for existing row ids
         if let Ok(_pos) = self.row_ids.position(row_id) {
@@ -628,7 +616,7 @@ impl Table {
         row_id: PackedRowId,
     ) {
         let values = values.into_iter();
-        debug_assert_eq!(values.len(), self.schema.columns.len());
+        debug_assert_eq!(values.len(), self.cols.len());
 
         self.index
             .insert(values.clone().collect::<StoreTuple>(), row_id);
@@ -693,22 +681,22 @@ impl Table {
     // For debugging for testing
 
     /// Dump table contents row by row for debugging.
-    pub(crate) fn dump(&self, dict: &IdPacker) -> String {
+    pub(crate) fn dump(&self, schema: RefEntitySchema<'_>, dict: &IdPacker) -> String {
         let mut out = String::new();
         let _ = writeln!(
             out,
             "{} {} (rows: {}, cols: {})",
-            self.schema.entity_variant,
+            schema,
             self.path,
             self.row_count(),
-            self.schema.columns.len()
+            self.cols.len()
         );
 
         for row_idx in 0..self.row_count() {
             // should be fine here as
             let row_id = dict.unpack_row_id(self.row_ids.at(row_idx));
             let _ = write!(out, "[{row_idx}] row_id={row_id}");
-            for col_idx in 0..self.schema.columns.len() {
+            for col_idx in 0..self.cols.len() {
                 let value = self.cols[col_idx]
                     .get(row_idx, dict)
                     .expect("columns have one cell per row");

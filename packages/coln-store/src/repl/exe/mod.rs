@@ -13,11 +13,12 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 use coln_flir_rs::engine::{
     public::PublicRowId,
+    schema_store::RefEntitySchema,
     schema_table::ColnDef,
     tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple},
 };
 
-use crate::ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant, FlatRealm, Schema};
+use crate::ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant, FlatRealm};
 use crate::repl::{
     Session, ShellMode, Step,
     parse::{
@@ -379,7 +380,7 @@ pub fn add_rows(
         .ok_or_else(|| anyhow!("unknown table: {table_name}"))?;
 
     let table = store
-        .table_meta(oid)
+        .table_meta_by_oid(oid)
         .ok_or_else(|| anyhow!("unknown table: {table_name}"))?;
     let mut rows = Vec::new();
     for raw_values in raw_rows {
@@ -408,10 +409,10 @@ pub fn run_transact(store: &mut Store, assignments: &[BatchAssignment]) -> Resul
         let table_path = crate::ir::Path::from(a.table.as_str());
         let table = store
             .resolve_table(&table_path)
-            .and_then(|oid| store.table_meta(oid))
+            .and_then(|oid| store.table_meta_by_oid(oid))
             .ok_or_else(|| anyhow!("unknown table: {}", a.table))?;
 
-        let expected = table.schema.columns.len();
+        let expected = table.schema.compiler_cols().inner().len();
         if a.row.len() != expected {
             bail!(
                 "column count mismatch: expected {expected}, got {}",
@@ -420,9 +421,9 @@ pub fn run_transact(store: &mut Store, assignments: &[BatchAssignment]) -> Resul
         }
 
         let mut values = Vec::with_capacity(expected);
-        for (idx, column) in table.schema.columns.iter().enumerate() {
+        for (idx, column) in table.schema.compiler_cols().inner().iter().enumerate() {
             let v =
-                parse_cell_value_batch(&column.col_type, &a.row[idx], &bindings).map_err(|e| {
+                parse_cell_value_batch(column.ty(), &a.row[idx], &bindings).map_err(|e| {
                     match e {
                         coln::ParserError::UnknownBinding(name) => {
                             anyhow!("unknown binding: {name}")
@@ -457,8 +458,9 @@ pub fn run_transact(store: &mut Store, assignments: &[BatchAssignment]) -> Resul
     Ok(message)
 }
 
-fn parse_txn_values(schema: &Schema, raw_values: &[String]) -> Result<TxTuple> {
-    let expected = schema.columns.len();
+fn parse_txn_values(schema: &RefEntitySchema, raw_values: &[String]) -> Result<TxTuple> {
+    let columns = schema.compiler_cols().inner();
+    let expected = columns.len();
     if raw_values.len() != expected {
         bail!(
             "column count mismatch: expected {expected}, got {}",
@@ -466,13 +468,12 @@ fn parse_txn_values(schema: &Schema, raw_values: &[String]) -> Result<TxTuple> {
         );
     }
 
-    schema
-        .columns
+    columns
         .iter()
         .enumerate()
         .map(|(idx, column)| -> Result<TxScalarValue> {
             let raw = &raw_values[idx];
-            parse_cell_value(&column.col_type, raw)
+            parse_cell_value(column.ty(), raw)
                 .map(|v| v.map(TxRowId::Existing))
                 .map_err(|message| anyhow!("column {idx}: {message}"))
         })
@@ -589,7 +590,7 @@ mod tests {
         assert_eq!(rendered, loaded.store.json_ir());
         let parsed: FlatRealm = serde_json::from_str(&rendered).expect("parse ir json");
         assert_eq!(parsed.tables.len(), loaded.store.table_count());
-        assert_eq!(parsed.rules.len(), loaded.store.rule_entries().len());
+        assert_eq!(parsed.rules.len(), loaded.store.ir().rules.len());
     }
 
     #[test]

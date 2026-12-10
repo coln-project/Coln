@@ -117,7 +117,7 @@ impl DataCommit {
         table_meta_for: F,
     ) -> Result<Self, CodecError>
     where
-        F: Fn(TableOid) -> Option<&'s TableMeta>,
+        F: Fn(TableOid) -> Option<TableMeta<'s>>,
     {
         let mut hash_mapper = HashMapper::new();
         collect_op_hashes(&data.pending, &mut hash_mapper);
@@ -152,7 +152,7 @@ impl DataCommit {
     /// neither the commit nor `table_meta_for`, hence the 'static.
     pub(crate) fn resolved_ops<'s, F>(&self, table_meta_for: F) -> Result<Vec<PublicOp>, CodecError>
     where
-        F: Fn(&Path) -> Option<&'s TableMeta>,
+        F: Fn(&Path) -> Option<TableMeta<'s>>,
     {
         let hash = self.hash();
         let pending = wire::deserialize(self.payload(), table_meta_for)?.pending;
@@ -197,6 +197,7 @@ mod tests {
         tx::{PendingRowId, TxRowId, TxScalarValue},
     };
     use coln_flir_rs::hash::HASH_SIZE;
+    use coln_flir_rs::engine::schema_store::SchemaStore;
     use coln_flir_rs::ir::Schema;
     use rstest::{fixture, rstest};
 
@@ -204,37 +205,49 @@ mod tests {
     use crate::commit::{chunk::Chunk, frame::Frame, header::hash};
     use crate::ir::{BuiltinTy, ColType, ColumnEntry, Path};
     use crate::table::{TableMeta, TableOid};
-    use crate::test_utils::{id_col_type, id_schema, int_schema, non_empty_root_commit_data};
+    use crate::test_utils::{
+        id_col_type, id_schema, int_schema, non_empty_root_commit_data, schema_store,
+    };
 
     fn zero_hash() -> CommitHash {
         CommitHash([0u8; HASH_SIZE])
     }
 
+    /// Two realms, as both declare a table `T`: the payload realm with an int
+    /// `T` (oid 0) and a mixed `U.V` (oid 1), and one whose `T` (oid 0) is a
+    /// pair of entity references.
     struct TestTableMetadata {
-        int_t: TableMeta,
-        mixed_uv: TableMeta,
-        entity_pair_t: TableMeta,
+        payload: SchemaStore,
+        entity_pair: SchemaStore,
     }
 
     impl TestTableMetadata {
-        fn int_for_oid(&self, oid: TableOid) -> Option<&TableMeta> {
-            (oid == 0).then_some(&self.int_t)
+        const PAYLOAD_TABLES: [&str; 2] = ["T", "U.V"];
+
+        fn meta<'a>(schemas: &'a SchemaStore, path: &str, oid: TableOid) -> TableMeta<'a> {
+            let path = Path::from(path);
+            let schema = schemas.referenceable(&path).expect("declared test table");
+            TableMeta::new(path, oid, schema)
         }
 
-        fn payload_for_oid(&self, oid: TableOid) -> Option<&TableMeta> {
-            [&self.int_t, &self.mixed_uv]
-                .into_iter()
-                .find(|meta| meta.oid == oid)
+        fn int_for_oid(&self, oid: TableOid) -> Option<TableMeta<'_>> {
+            (oid == 0).then(|| Self::meta(&self.payload, "T", 0))
         }
 
-        fn payload_for_path(&self, path: &Path) -> Option<&TableMeta> {
-            [&self.int_t, &self.mixed_uv]
-                .into_iter()
-                .find(|meta| &meta.path == path)
+        fn payload_for_oid(&self, oid: TableOid) -> Option<TableMeta<'_>> {
+            let path = Self::PAYLOAD_TABLES.get(oid)?;
+            Some(Self::meta(&self.payload, path, oid))
         }
 
-        fn entity_pair_for_oid(&self, oid: TableOid) -> Option<&TableMeta> {
-            (oid == 0).then_some(&self.entity_pair_t)
+        fn payload_for_path(&self, path: &Path) -> Option<TableMeta<'_>> {
+            let oid = Self::PAYLOAD_TABLES
+                .iter()
+                .position(|table| Path::from(*table) == *path)?;
+            self.payload_for_oid(oid)
+        }
+
+        fn entity_pair_for_oid(&self, oid: TableOid) -> Option<TableMeta<'_>> {
+            (oid == 0).then(|| Self::meta(&self.entity_pair, "T", 0))
         }
     }
 
@@ -260,9 +273,11 @@ mod tests {
         });
 
         TestTableMetadata {
-            int_t: TableMeta::new("T", 0, int_schema),
-            mixed_uv: TableMeta::new("U.V", 1, mixed_schema),
-            entity_pair_t: TableMeta::new("T", 0, entity_pair_schema),
+            payload: schema_store([
+                (Path::from("T"), int_schema),
+                (Path::from("U.V"), mixed_schema),
+            ]),
+            entity_pair: schema_store([(Path::from("T"), entity_pair_schema)]),
         }
     }
 

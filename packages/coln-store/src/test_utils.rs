@@ -6,6 +6,7 @@ use coln_flir_rs::ir::{
     Atom, BuiltinTy, ColType, ColumnEntry, El, EntityVariant, FlatRealm, Materialization, Path,
     Prop, Rule, RuleEntry, RuleVariant, Schema, TableEntry, ValueEntry,
 };
+use coln_flir_rs::engine::schema_store::SchemaStore;
 use rstest::fixture;
 
 use crate::{
@@ -71,6 +72,20 @@ mod schema {
                 .collect(),
             primary_key,
         }
+    }
+
+    /// A [`SchemaStore`] declaring exactly `tables`, in order, so the `i`th
+    /// table gets oid `i`.
+    pub(crate) fn schema_store(tables: impl IntoIterator<Item = (Path, Schema)>) -> SchemaStore {
+        let realm = FlatRealm {
+            tables: tables
+                .into_iter()
+                .map(|(path, table)| TableEntry { path, table })
+                .collect(),
+            definitions: vec![],
+            rules: vec![],
+        };
+        SchemaStore::try_from(&realm).expect("valid test schemas")
     }
 
     #[fixture]

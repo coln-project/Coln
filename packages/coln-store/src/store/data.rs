@@ -200,10 +200,11 @@ impl StoreData {
                 .tables
                 .get(&table_oid)
                 .ok_or(ValidationError::UnknownTableOid { oid: table_oid })?;
-            t.validate_insert(values, &self.id_packer)?;
+            let schema = catalog.schemas.referenceable(t.path()).unwrap();
+            t.validate_insert(values, schema, &self.id_packer)?;
 
             // Check primary key conflicts within ops batch
-            if let Some(key) = t.primary_key_values(values) {
+            if let Some(key) = t.primary_key_values(values, schema) {
                 let keys = pending_pk.entry(table_oid).or_default();
                 if keys.iter().any(|k| k == &key) {
                     return Err(ValidationError::DuplicatePrimaryKey.into());

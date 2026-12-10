@@ -14,9 +14,10 @@
 use core::panic;
 use std::ops::Range;
 
-use coln_flir_rs::engine::packed::{PackedRowId, StoreScalarValue, StoreTuple};
-
-use crate::ir::Schema;
+use coln_flir_rs::engine::{
+    packed::{PackedRowId, StoreScalarValue, StoreTuple},
+    schema_store::RefEntitySchema,
+};
 
 use super::{Column, IdColumn, ValidationError};
 
@@ -39,14 +40,18 @@ impl TableIndex {
         &self.key_cols
     }
 
-    pub(super) fn new(key_cols: &[usize], schema: &Schema) -> Self {
+    pub(super) fn new(key_cols: &[usize], schema: &RefEntitySchema) -> Self {
         let keys = key_cols
             .iter()
             .map(|&column_idx| {
-                let column = schema.columns.get(column_idx).unwrap_or_else(|| {
-                    panic!("index references missing schema column {column_idx}")
-                });
-                Column::new((&column.col_type).into())
+                let column = schema
+                    .storage_cols()
+                    .without_row_id()
+                    .get(column_idx)
+                    .unwrap_or_else(|| {
+                        panic!("index references missing schema column {column_idx}")
+                    });
+                Column::new(*column.ty())
             })
             .collect();
 

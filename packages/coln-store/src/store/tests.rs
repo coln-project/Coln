@@ -43,7 +43,7 @@ mod tables {
         {
             let read = store.begin_read();
             let t = read.table(oid0).expect("table at oid 0");
-            assert_eq!(t.schema().columns.len(), 1);
+            assert_eq!(t.schema().storage_cols().without_row_id().len(), 1);
             assert_eq!(t.row_count(), 0);
         }
 

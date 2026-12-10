@@ -5,7 +5,10 @@
 use std::collections::HashMap;
 
 use coln_flir_rs::{
-    engine::{schema_store::SchemaStore, schema_table::ColnDef},
+    engine::{
+        schema_store::{LawSchema, SchemaStore},
+        schema_table::ColnDef,
+    },
     ir,
 };
 
@@ -16,13 +19,16 @@ use crate::{
 
 #[derive(Debug)]
 pub struct Catalog {
+    /// Invariant: a table's oid is its position in `ir.tables`, which
+    /// [`Self::table_meta_by_oid`] relies on. Tables are only ever appended,
+    /// never removed or reordered.
     pub(super) path_to_oid: HashMap<ir::Path, TableOid>,
     /// Source rule entries retained for persistence. Compiled form lives in `rules`.
     pub(super) root_data: RootCommitData,
-    pub(super) table_meta: Vec<TableMeta>,
+    /// The plain flir representation taken from upstream user, persisted
     pub(super) ir: ir::FlatRealm,
-    /// The schema of every entity `ir` declares, shared with coln-query and
-    /// coln-bouncer.
+    /// A parsed schema representation used internally in the database backends
+    /// NOT persisted
     pub(super) schemas: SchemaStore,
 }
 
@@ -32,11 +38,11 @@ impl Catalog {
     }
 
     pub(super) fn table_count(&self) -> usize {
-        self.table_meta.len()
+        self.schemas.table_count()
     }
 
-    pub(super) fn rule_entries(&self) -> &[ir::RuleEntry] {
-        &self.ir.rules
+    pub(super) fn laws(&self) -> impl Iterator<Item = (&ir::Path, &LawSchema)> {
+        self.schemas.laws()
     }
 
     pub(super) fn json_ir(&self) -> String {
@@ -56,8 +62,18 @@ impl Catalog {
         &self.root_data.coln_def
     }
 
-    /// Path, oid, and schema for a registered table.
-    pub(super) fn table_meta(&self, oid: TableOid) -> Option<&TableMeta> {
-        self.table_meta.get(oid)
+    /// Path, oid, and schema for a registered table, looked up by oid.
+    pub(super) fn table_meta(&self, oid: TableOid) -> Option<TableMeta<'_>> {
+        let path = &self.ir.tables.get(oid)?.path;
+        debug_assert_eq!(
+            self.path_to_oid.get(path),
+            Some(&oid),
+            "table oid must equal its position in ir.tables"
+        );
+        Some(TableMeta::new(
+            path.clone(),
+            oid,
+            self.schemas.referenceable(path)?,
+        ))
     }
 }

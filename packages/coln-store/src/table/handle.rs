@@ -4,15 +4,15 @@
 
 use coln_flir_rs::engine::delta::ZRow;
 use coln_flir_rs::engine::packed::{PackedRowId, StoreTuple};
+use coln_flir_rs::engine::schema_store::RefEntitySchema;
 
 use crate::ir;
-use crate::ir::Schema;
 use crate::op::PublicOp;
 use crate::pack::IdPacker;
 use crate::rowing::Rowing;
 
 use crate::table::index::IndexMeta;
-use crate::table::{Table, TableMeta, TableOid, ValidationError};
+use crate::table::{Table, TableOid, ValidationError};
 
 /// A [`Table`] together with the store-wide hash dictionary and canonicaliser,
 /// for read-only access. This is what [`Store`](crate::store::Store) accessors hand out, so
@@ -22,16 +22,19 @@ pub struct TableHandle<'a> {
     inner: &'a Table,
     id_packer: &'a IdPacker,
     canonicaliser: &'a Rowing,
+    schema: RefEntitySchema<'a>,
 }
 
 impl<'a> TableHandle<'a> {
     pub(crate) fn new(
         inner: &'a Table,
+        schema: RefEntitySchema<'a>,
         id_packer: &'a IdPacker,
         canonicaliser: &'a Rowing,
     ) -> Self {
         Self {
             inner,
+            schema,
             id_packer,
             canonicaliser,
         }
@@ -45,8 +48,8 @@ impl<'a> TableHandle<'a> {
         self.inner.oid()
     }
 
-    pub fn schema(self) -> &'a Schema {
-        self.inner.schema()
+    pub fn schema(self) -> RefEntitySchema<'a> {
+        self.schema
     }
 
     pub fn row_count(self) -> usize {
@@ -67,10 +70,6 @@ impl<'a> TableHandle<'a> {
 
     pub fn scan(self) -> impl Iterator<Item = StoreTuple> + 'a {
         self.inner.scan()
-    }
-
-    pub(crate) fn meta(self) -> TableMeta {
-        self.inner.meta()
     }
 
     pub fn index_meta(self) -> IndexMeta<'a> {
@@ -99,7 +98,7 @@ impl<'a> TableHandle<'a> {
 
     #[cfg(feature = "native")]
     pub(crate) fn dump(self) -> String {
-        self.inner.dump(self.id_packer)
+        self.inner.dump(self.schema, self.id_packer)
     }
 }
 

@@ -19,7 +19,7 @@ use crate::IdLookup;
 use crate::commit::DataCommit;
 use crate::ir;
 use crate::store::{Catalog, Store, StoreData};
-use crate::table::{TableHandle, TableOid};
+use crate::table::{Table, TableHandle, TableOid};
 
 impl Store {
     pub fn begin_read(&self) -> ReadTxn {
@@ -136,6 +136,15 @@ pub struct ReadView<'a> {
     pub(in crate::store) data: &'a StoreData,
 }
 
+/// A handle on `table`, with its schema looked up in `catalog`.
+fn handle<'a>(catalog: &'a Catalog, data: &'a StoreData, table: &'a Table) -> TableHandle<'a> {
+    let schema = catalog
+        .schemas()
+        .referenceable(table.path())
+        .expect("every stored table has a referenceable schema");
+    TableHandle::new(table, schema, &data.id_packer, &data.rowing)
+}
+
 impl<'a> ReadView<'a> {
     pub(in crate::store) fn new(catalog: &'a Catalog, data: &'a StoreData) -> Self {
         Self { catalog, data }
@@ -146,10 +155,8 @@ impl<'a> ReadView<'a> {
     }
 
     pub fn table(&self, oid: TableOid) -> Option<TableHandle<'a>> {
-        self.data
-            .tables
-            .get(&oid)
-            .map(|t| TableHandle::new(t, &self.data.id_packer, &self.data.rowing))
+        let table = self.data.tables.get(&oid)?;
+        Some(handle(self.catalog, self.data, table))
     }
 
     pub fn table_at(&self, path: &ir::Path) -> Option<TableHandle<'a>> {
@@ -158,10 +165,10 @@ impl<'a> ReadView<'a> {
     }
 
     pub fn tables(&self) -> impl Iterator<Item = (TableOid, TableHandle<'a>)> + use<'a> {
-        let data = self.data;
+        let (catalog, data) = (self.catalog, self.data);
         data.tables
             .iter()
-            .map(move |(&oid, t)| (oid, TableHandle::new(t, &data.id_packer, &data.rowing)))
+            .map(move |(&oid, t)| (oid, handle(catalog, data, t)))
     }
 
     pub fn heads(&self) -> Vec<CommitHash> {

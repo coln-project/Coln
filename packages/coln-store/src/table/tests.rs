@@ -5,6 +5,7 @@
 use coln_flir_rs::engine::{
     packed::{PackedRowId, StoreScalarValue, StoreTuple, WithRowId},
     public::PublicScalarValue,
+    schema_store::SchemaStore,
 };
 use rstest::{fixture, rstest};
 
@@ -16,12 +17,14 @@ use crate::pack::id_packer::IdLookup;
 use crate::table::handle::TableMut;
 use crate::test_utils::{
     id_col_type, id_schema, idonly_schema, int_schema, memoized_int_schema, row_id_from,
-    zerohash_row_id,
+    schema_store, zerohash_row_id,
 };
 
 /// A [`Table`] with the dictionary and canonicaliser [`TableHandle`] and
 /// [`TableMut`] require. These tests pass [`PackedRowId`]s straight through.
 struct TestTable {
+    path: Path,
+    schemas: SchemaStore,
     table: Table,
     dict: IdPacker,
     rowing: Rowing,
@@ -32,8 +35,14 @@ impl TestTable {
         TableMut::new(&mut self.table, &mut self.dict, &mut self.rowing)
     }
 
+    fn schema(&self) -> RefEntitySchema<'_> {
+        self.schemas
+            .referenceable(&self.path)
+            .expect("the test table is referenceable")
+    }
+
     fn handle(&self) -> TableHandle<'_> {
-        TableHandle::new(&self.table, &self.dict, &self.rowing)
+        TableHandle::new(&self.table, self.schema(), &self.dict, &self.rowing)
     }
 }
 
@@ -42,8 +51,17 @@ fn test_table(
     #[default("foo")] path: impl Into<Path>,
     #[default(idonly_schema(id_col_type(Path::from("T"))))] schema: ir::Schema,
 ) -> TestTable {
+    let path = path.into();
+    let schemas = schema_store([(path.clone(), schema)]);
+    let table = Table::new(
+        path.clone(),
+        0,
+        &schemas.referenceable(&path).expect("a referenceable table"),
+    );
     TestTable {
-        table: Table::new(path.into(), 0, schema),
+        path,
+        schemas,
+        table,
         dict: IdPacker::new(),
         rowing: Rowing::new(),
     }
@@ -151,7 +169,7 @@ fn rollback_removes_applied_rows_and_index_entries(
     assert_eq!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(2)], &test_table.dict),
+            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict),
         Err(ValidationError::DuplicatePrimaryKey)
     );
 
@@ -170,13 +188,13 @@ fn rollback_removes_applied_rows_and_index_entries(
     assert!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(2)], &test_table.dict)
+            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict)
             .is_ok()
     );
     assert!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(3)], &test_table.dict)
+            .validate_insert(&[PublicScalarValue::I32(3)], test_table.schema(), &test_table.dict)
             .is_ok()
     );
     assert!(test_table.table.undo_log.is_none());
@@ -220,7 +238,7 @@ fn staged_delete_removes_row_and_undo_restores_it(
     assert!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(2)], &test_table.dict)
+            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict)
             .is_ok()
     );
 
@@ -238,7 +256,7 @@ fn staged_delete_removes_row_and_undo_restores_it(
     assert_eq!(
         test_table
             .table
-            .validate_insert(&[PublicScalarValue::I32(2)], &test_table.dict),
+            .validate_insert(&[PublicScalarValue::I32(2)], test_table.schema(), &test_table.dict),
         Err(ValidationError::DuplicatePrimaryKey)
     );
 }
@@ -496,7 +514,7 @@ fn empty_primary_key_rejects_second_row(
     let values1 = vec![PublicScalarValue::I32(1)];
     let err = test_table
         .table
-        .validate_insert(&values1, &test_table.dict)
+        .validate_insert(&values1, test_table.schema(), &test_table.dict)
         .unwrap_err();
     assert_eq!(err, ValidationError::DuplicatePrimaryKey);
     assert_eq!(test_table.handle().row_count(), 1);
@@ -728,7 +746,7 @@ fn primary_key_detects_duplicates_in_id_columns(
     assert_eq!(
         test_table
             .table
-            .validate_insert(&duplicate, &test_table.dict),
+            .validate_insert(&duplicate, test_table.schema(), &test_table.dict),
         Err(ValidationError::DuplicatePrimaryKey)
     );
 
@@ -739,7 +757,7 @@ fn primary_key_detects_duplicates_in_id_columns(
     assert!(
         test_table
             .table
-            .validate_insert(&unseen_commit, &test_table.dict)
+            .validate_insert(&unseen_commit, test_table.schema(), &test_table.dict)
             .is_ok()
     );
 }
@@ -760,7 +778,7 @@ fn multi_column_primary_key_checks_all_columns(
         ];
         test_table
             .table
-            .validate_insert(&values, &test_table.dict)
+            .validate_insert(&values, test_table.schema(), &test_table.dict)
             .expect("unique pair");
         test_table
             .as_mut()
@@ -785,7 +803,7 @@ fn multi_column_primary_key_checks_all_columns(
             PublicScalarValue::I32(9),
         ];
         assert_eq!(
-            test_table.table.validate_insert(&dup, &test_table.dict),
+            test_table.table.validate_insert(&dup, test_table.schema(), &test_table.dict),
             Err(ValidationError::DuplicatePrimaryKey)
         );
     }
@@ -797,7 +815,7 @@ fn multi_column_primary_key_checks_all_columns(
     assert!(
         test_table
             .table
-            .validate_insert(&fresh, &test_table.dict)
+            .validate_insert(&fresh, test_table.schema(), &test_table.dict)
             .is_ok()
     );
 }
@@ -821,7 +839,7 @@ fn string_primary_key_detects_duplicates(
         let values = vec![PublicScalarValue::String(name.to_string())];
         test_table
             .table
-            .validate_insert(&values, &test_table.dict)
+            .validate_insert(&values, test_table.schema(), &test_table.dict)
             .expect("unique name");
         test_table
             .as_mut()
@@ -838,6 +856,7 @@ fn string_primary_key_detects_duplicates(
     assert_eq!(
         test_table.table.validate_insert(
             &[PublicScalarValue::String("a".to_string())],
+            test_table.schema(),
             &test_table.dict
         ),
         Err(ValidationError::DuplicatePrimaryKey)
@@ -847,6 +866,7 @@ fn string_primary_key_detects_duplicates(
             .table
             .validate_insert(
                 &[PublicScalarValue::String("d".to_string())],
+                test_table.schema(),
                 &test_table.dict
             )
             .is_ok()
@@ -891,7 +911,7 @@ fn pk_insert_benchmark(
         ];
         test_table
             .table
-            .validate_insert(&values, &test_table.dict)
+            .validate_insert(&values, test_table.schema(), &test_table.dict)
             .expect("keys are unique");
         test_table
             .as_mut()
@@ -1006,7 +1026,7 @@ fn debug_dumps_rows(
         test_table.handle().dump(),
         format!(
             concat!(
-                "table debug.table (rows: 2, cols: 2)\n",
+                "ground table debug.table (rows: 2, cols: 2)\n",
                 "[0] row_id={} | c0=7 | c1=\"x\"\n",
                 "[1] row_id={} | c0=8 | c1=\"y\"\n",
             ),

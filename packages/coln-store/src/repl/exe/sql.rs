@@ -71,9 +71,10 @@ fn copy_from_csv_chunked(
         .table_at(&Path::from(table_name))
         .ok_or_else(|| anyhow!("unknown table: {table_name}"))?
         .schema()
-        .columns
+        .compiler_cols()
+        .inner()
         .iter()
-        .map(|column| column.path.to_string())
+        .map(|column| column.name().to_string())
         .collect();
 
     let mut reader = csv::ReaderBuilder::new()

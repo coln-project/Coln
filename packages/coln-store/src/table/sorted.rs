@@ -24,7 +24,7 @@ impl<'a> TableHandle<'a> {
         };
         let s2 = SortedCopy {
             table: self,
-            sort_order: (1..self.inner().schema().columns.len() + 1).collect(),
+            sort_order: (1..self.schema().storage_cols().len()).collect(),
         };
         vec![s1, s2]
     }
