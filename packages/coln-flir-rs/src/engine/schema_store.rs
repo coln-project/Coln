@@ -8,10 +8,11 @@
 use crate::{
     engine::schema_table::{
         ColnSchema, CompilerColIdx, CompilerCols, DerivedView, GroundTable, QueryEngineCol,
-        QueryEngineColIdx, Violations,
+        QueryEngineColIdx, StoreEngineCols, Violations,
     },
     ir,
 };
+use core::fmt;
 use either::Either;
 use indexmap::{IndexMap, map::Entry};
 use std::sync::Arc;
@@ -39,6 +40,8 @@ pub struct SchemaStore(Arc<Inner>);
 #[derive(Debug)]
 struct Inner {
     entities: IndexMap<ir::Path, EntitySchema>,
+    /// number of tables, excluding laws
+    table_count: usize,
 }
 
 /// The schema of any entity, be it a ground table, a derived view, or a law,
@@ -73,12 +76,22 @@ impl InsertableSchema<'_> {
 
 /// The schema of an entity an atom in a rule's body may _reference_, that is,
 /// a ground table or a derived view, but not a law's violations.
+#[derive(Debug, Clone, Copy)]
 pub enum RefEntitySchema<'a> {
     GroundTable(&'a ColnSchema<GroundTable>),
     DerivedView(&'a ColnSchema<DerivedView>),
 }
 
-impl RefEntitySchema<'_> {
+impl fmt::Display for RefEntitySchema<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RefEntitySchema::GroundTable(_) => write!(f, "ground table"),
+            RefEntitySchema::DerivedView(_) => write!(f, "derived view"),
+        }
+    }
+}
+
+impl<'a> RefEntitySchema<'a> {
     /// Given a [`CompilerColIdx`] from the FLIR, indexing into the columns of
     /// the compiler view, what are the corresponding column(s) according to
     /// the query engine's view? This translation is necessary because row ids
@@ -101,6 +114,29 @@ impl RefEntitySchema<'_> {
                 CompilerColIdx::RowId => None,
                 CompilerColIdx::Column(idx) => Some(Either::Right(view.resolve_query_cols(idx))),
             },
+        }
+    }
+
+    /// The declared columns from the compiler's view, without the implicit row id.
+    pub fn compiler_cols(&self) -> &'a CompilerCols {
+        match self {
+            RefEntitySchema::GroundTable(coln_schema) => coln_schema.compiler_cols(),
+            RefEntitySchema::DerivedView(coln_schema) => coln_schema.compiler_cols(),
+        }
+    }
+
+    pub fn storage_cols(&self) -> &'a StoreEngineCols {
+        match self {
+            RefEntitySchema::GroundTable(coln_schema) => coln_schema.storage_cols(),
+            RefEntitySchema::DerivedView(coln_schema) => coln_schema.storage_cols(),
+        }
+    }
+
+    pub fn primary_key(&self) -> Option<&'a [ir::ColumnIdx]> {
+        match self {
+            RefEntitySchema::GroundTable(coln_schema) => coln_schema.primary_key(),
+            // ? Could derived view have primary key?
+            RefEntitySchema::DerivedView(coln_schema) => coln_schema.primary_key(),
         }
     }
 }
@@ -170,11 +206,18 @@ impl TryFrom<&ir::FlatRealm> for SchemaStore {
                 Entry::Vacant(slot) => slot.insert(entity),
             };
         }
-        Ok(SchemaStore(Arc::new(Inner { entities })))
+        Ok(SchemaStore(Arc::new(Inner {
+            entities,
+            table_count: realm.tables.len(),
+        })))
     }
 }
 
 impl SchemaStore {
+    pub fn table_count(&self) -> usize {
+        self.0.table_count
+    }
+
     /// The schema of `entity`, whichever kind of entity it is.
     pub fn get(&self, entity: &ir::Path) -> Option<&EntitySchema> {
         self.0.entities.get(entity)

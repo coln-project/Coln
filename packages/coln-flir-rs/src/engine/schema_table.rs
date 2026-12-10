@@ -18,30 +18,34 @@ use std::{marker::PhantomData, ops::Range};
 /// Typestate marker whether the [`ColnSchema`] represents a ground table
 /// and, therefore, has (implicit) row ids.
 #[derive(Debug, Clone)]
-pub struct GroundTable(());
+pub struct GroundTable;
 /// Typestate marker whether the [`ColnSchema`] represents a cons table
 /// and, therefore, has (implicit) row ids.
 ///
 /// Note: Unused until the new sexpr FLIR introduces it.
 #[derive(Debug, Clone)]
-pub struct ConsTable(());
-/// Typestate marker whether the [`ColnSchema`] represents a derived view
-/// and, therefore, does _not_ have (implicit) row ids.
-#[derive(Debug, Clone)]
-pub struct DerivedView(());
+pub struct ConsTable;
 /// Typestate marker whether the [`ColnSchema`] represents a union view
 /// and, therefore, does _not_ have (implicit) row ids.
 ///
 /// Note: Unused until the new sexpr FLIR introduces it.
 #[derive(Debug, Clone)]
-pub struct UnionView(());
+pub struct UnionView;
+/// Typestate marker whether the [`ColnSchema`] represents a derived view.
+/// and, therefore, does _not_ have (implicit) row ids.
+/// ! However, in coln-store, this actually does have row ids, and this is reflected
+/// ! in the cols_store. We should consider making this contain row ids for two reasons:
+/// ! 1. to be able to refer to a row in derived data
+/// ! 2. provenance tracking, knowing which commit derived which particular row
+#[derive(Debug, Clone)]
+pub struct DerivedView;
 /// Typestate marker whether the [`ColnSchema`] represents a law's violations
 /// and, therefore, does _not_ have (implicit) row ids.
 ///
 /// Unlike a [`DerivedView`], a law's violations are neither stored in
 /// coln-store nor referenceable from a rule, they are only ever reported.
 #[derive(Debug, Clone)]
-pub struct Violations(());
+pub struct Violations;
 
 mod sealed {
     pub trait Sealed {}
@@ -153,7 +157,7 @@ impl<Marker: RowIdMode> ColnSchema<Marker> {
         &self.cols_store
     }
     pub fn get_storage_col(&self, idx: StoreEngineColIdx) -> &StoreEngineCol {
-        &self.cols_store.0[idx.0]
+        self.cols_store.get(idx).unwrap()
     }
     pub fn query_cols(&self) -> &QueryEngineCols {
         &self.cols_query
@@ -383,36 +387,38 @@ impl CompilerCols {
 
 pub type StoreEngineCol = Col<StoreScalarType, Option<ir::Path>>;
 
-#[derive(Copy, Clone, Debug)]
-pub struct StoreEngineColIdx(usize);
-
-#[derive(Debug, Clone)]
-pub struct StoreEngineCols(Vec<StoreEngineCol>);
-
-impl StoreEngineCols {
+impl StoreEngineCol {
     /// From the perspective of coln-store, every base table has one implicitly
     /// defined first column: the row id of the row. Unlike in the query
     /// engine's view, it is a single column of a packed row id type rather than
     /// a (commit hash, counter) pair.
-    fn implicit_row_id_col() -> StoreEngineCol {
+    fn implicit_row_id_col() -> Self {
         StoreEngineCol {
             name: Path::from("RowId"),
             ty: StoreScalarType::RowId(PackedRowIdType::default()),
             references: None,
         }
     }
-    fn foreign_key_col(name: &ir::ColName, foreign_entity: &Path) -> StoreEngineCol {
+    fn foreign_key_col(name: &ir::ColName, foreign_entity: &Path) -> Self {
         StoreEngineCol {
             name: name.clone(),
             ty: StoreScalarType::RowId(PackedRowIdType::default()),
             references: Some(foreign_entity.clone()),
         }
     }
+}
+
+pub type StoreEngineColIdx = usize;
+
+#[derive(Debug, Clone)]
+pub struct StoreEngineCols(Vec<StoreEngineCol>);
+
+impl StoreEngineCols {
     fn from(compiler_cols: &[CompilerCol]) -> Self {
         StoreEngineCols(
-            std::iter::once(Self::implicit_row_id_col())
+            std::iter::once(StoreEngineCol::implicit_row_id_col())
                 .chain(compiler_cols.iter().map(|col| match &col.ty {
-                    ir::ColType::RowId { path } => Self::foreign_key_col(&col.name, path),
+                    ir::ColType::RowId { path } => StoreEngineCol::foreign_key_col(&col.name, path),
                     ir::ColType::BuiltinTy { builtin_ty } => StoreEngineCol {
                         name: col.name.clone(),
                         ty: StoreScalarType::from(builtin_ty),
@@ -421,6 +427,28 @@ impl StoreEngineCols {
                 }))
                 .collect(),
         )
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &StoreEngineCol> {
+        self.0.iter()
+    }
+
+    pub fn get(&self, index: StoreEngineColIdx) -> Option<&StoreEngineCol> {
+        self.0.get(index)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The columns without the implicit row id column, which is always the
+    /// first one. Index `i` here is index `i + 1` in [`Self::get`].
+    pub fn without_row_id(&self) -> &[StoreEngineCol] {
+        &self.0[1..]
     }
 }
 
