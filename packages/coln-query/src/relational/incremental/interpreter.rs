@@ -26,9 +26,9 @@ use crate::{
     },
     relational::catalog::SourceSchemas,
     relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-        EquiJoinExpr, FixedPointIterExpr, OutputExpr, OutputKind, ProjectionExpr, RelExpr,
-        RelExprVisitor, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
+        AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
+        DistinctExpr, EquiJoinExpr, FixedPointIterExpr, OutputExpr, OutputKind, ProjectionExpr,
+        RelExpr, RelExprVisitor, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
     },
     relational::incremental::dbsp::{
         DbspError, DbspInputs, DbspOutput, NestedCircuit, OrdIndexedNestedStream, RootCircuit,
@@ -694,6 +694,12 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
             anti_joined_schema,
             anti_joined,
         )))
+    }
+
+    fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: VisitorCtx) -> ExprVisitorResult {
+        Err(BuildError::new(
+            "aggregation is not yet supported by the DBSP backend.",
+        ))
     }
 
     fn visit_fixed_point_iter_expr(

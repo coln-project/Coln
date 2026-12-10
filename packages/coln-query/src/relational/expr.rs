@@ -49,6 +49,7 @@ pub enum RelExpr {
     EquiJoin(Box<EquiJoinExpr>),
     MultiWayEquiJoin(Box<MultiWayEquiJoinExpr>),
     AntiJoin(Box<AntiJoinExpr>),
+    Aggregate(Box<AggregateExpr>),
     FixedPointIter(Box<FixedPointIterExpr>),
 }
 
@@ -103,6 +104,7 @@ impl_rel_and_expr_from! {
     (RelExpr::EquiJoin, EquiJoinExpr),
     (RelExpr::MultiWayEquiJoin, MultiWayEquiJoinExpr),
     (RelExpr::AntiJoin, AntiJoinExpr),
+    (RelExpr::Aggregate, AggregateExpr),
     (RelExpr::FixedPointIter, FixedPointIterExpr),
 }
 
@@ -138,6 +140,7 @@ pub enum RelKind {
     EquiJoin,
     MultiWayEquiJoin,
     AntiJoin,
+    Aggregate,
     FixedPointIter,
 }
 
@@ -157,6 +160,7 @@ impl RelKind {
         RelKind::EquiJoin,
         RelKind::MultiWayEquiJoin,
         RelKind::AntiJoin,
+        RelKind::Aggregate,
         RelKind::FixedPointIter,
     ];
 }
@@ -178,6 +182,7 @@ impl RelExpr {
             RelExpr::EquiJoin(_) => RelKind::EquiJoin,
             RelExpr::MultiWayEquiJoin(_) => RelKind::MultiWayEquiJoin,
             RelExpr::AntiJoin(_) => RelKind::AntiJoin,
+            RelExpr::Aggregate(_) => RelKind::Aggregate,
             RelExpr::FixedPointIter(_) => RelKind::FixedPointIter,
         }
     }
@@ -916,6 +921,240 @@ pub struct FixedPointIterExpr {
     pub step: BlockStmt,
 }
 
+/// Which end of an order an [`ExtremumAggregate`] selects.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum Extremum {
+    Min,
+    Max,
+}
+
+/// `min`/`max` and their `argmin`/`argmax` generalisation: the group's
+/// least (or greatest) [`by`](Self::by), or given a [`witness`](Self::witness),
+/// what `witness` evaluates to on the row that attains the extremum.
+///
+/// **Ties.** If several rows attain the extremum of `by`, the extremum of their
+/// `witness`es wins, e.g., `argmin` yields the least witness among them. This
+/// keeps the result deterministic, independent of arrival order.
+///
+/// **Multiplicity** is irrelevant: a row held twice attains the extremum no
+/// more than a row held once.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExtremumAggregate {
+    pub direction: Extremum,
+    /// Evaluated per row in the context of the aggregated relation and it
+    /// determines the order the extremum is taken in.
+    pub by: Expr,
+    /// Evaluated per row in the context of the aggregated relation and it
+    /// defines what the aggregate yields: If [`None`], the extremum of
+    /// [`by`](Self::by) itself is yielded (as for [`min`](Aggregate::min) and
+    /// [`max`](Aggregate::max)), and if `Some(expr)`, `expr` is evaluated
+    /// on the row attaining the extremum, the witnessing row, while respecting
+    /// the [tie breaker rule](ExtremumAggregate) (as for
+    /// [`argmin`](Aggregate::arg_min) and [`argmax`](Aggregate::arg_max)).
+    pub witness: Option<Expr>,
+}
+
+impl ExtremumAggregate {
+    /// The expression whose value the aggregate yields.
+    pub fn yielded(&self) -> &Expr {
+        self.witness.as_ref().unwrap_or(&self.by)
+    }
+}
+
+/// One aggregate an [`AggregateExpr`] computes per group.
+///
+/// The relational layer has bag semantics which is only relevant for
+/// [`Self::Count`] and [`Self::Sum`] (because they count a row as often as its
+/// multiplicity), while any extremum is unaffected by multiplicity.
+///
+/// **Note**: For a set reading, as Datalog's `count` wants, it is the IR
+/// producer's responsibility to put a [`DistinctExpr`] beneath the aggregate.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Aggregate {
+    /// The number of rows in the group, each counted by its multiplicity.
+    /// Takes no argument: counting the distinct values of an expression is a
+    /// projection onto it and a [`DistinctExpr`] beneath this.
+    ///
+    /// The result is a `u64`. A group exists only if it has a row, so the
+    /// count is always at least one.
+    Count,
+    /// The sum of the argument over the group's rows, each weighted by its
+    /// multiplicity. Evaluated per row in the context of the aggregated
+    /// relation.
+    ///
+    /// The result has the argument's type. Backends accumulate in a wider
+    /// signed type, because retractions make intermediate sums negative even
+    /// for an unsigned argument, and fail at runtime if the final sum does not
+    /// fit the argument's type.
+    Sum(Expr),
+    Extremum(ExtremumAggregate),
+}
+
+impl Aggregate {
+    pub fn count() -> Self {
+        Self::Count
+    }
+
+    pub fn sum(expr: Expr) -> Self {
+        Self::Sum(expr)
+    }
+
+    pub fn min(by: Expr) -> Self {
+        Self::extremum(Extremum::Min, by, None)
+    }
+
+    pub fn max(by: Expr) -> Self {
+        Self::extremum(Extremum::Max, by, None)
+    }
+
+    /// `witness` on the row with the min `by`.
+    /// See [`ExtremumAggregate`] for the tie breaking rule.
+    pub fn arg_min(by: Expr, witness: Expr) -> Self {
+        Self::extremum(Extremum::Min, by, Some(witness))
+    }
+
+    /// `witness` on the row with the max `by`.
+    /// See [`ExtremumAggregate`] for the tie breaking rule.
+    pub fn arg_max(by: Expr, witness: Expr) -> Self {
+        Self::extremum(Extremum::Max, by, Some(witness))
+    }
+
+    fn extremum(direction: Extremum, by: Expr, witness: Option<Expr>) -> Self {
+        Self::Extremum(ExtremumAggregate {
+            direction,
+            by,
+            witness,
+        })
+    }
+
+    /// Every [`Expr`] the aggregate evaluates per row, in field order.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        let (first, second) = match self {
+            Aggregate::Count => (None, None),
+            Aggregate::Sum(argument) => (Some(argument), None),
+            Aggregate::Extremum(extremum) => (Some(&extremum.by), extremum.witness.as_ref()),
+        };
+        first.into_iter().chain(second)
+    }
+
+    /// The [`exprs`](Self::exprs) counterpart for rewriting passes.
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        let (first, second) = match self {
+            Aggregate::Count => (None, None),
+            Aggregate::Sum(argument) => (Some(argument), None),
+            Aggregate::Extremum(extremum) => (Some(&mut extremum.by), extremum.witness.as_mut()),
+        };
+        first.into_iter().chain(second)
+    }
+}
+
+/// Groups [`relation`](Self::relation) by [`group_by`](Self::group_by) and
+/// computes [all aggregates](Self::aggregates) per group.
+///
+/// **Output.** One row per group: the group-by attributes followed by the
+/// aggregates, both in declaration order and under the names declared here.
+/// The group-by attributes are the output's key, since they determine the row.
+/// A group exists only if at least one row falls into it, so an empty input
+/// yields an empty output, also without any group-by attribute, where SQL
+/// would yield one row of neutral elements.
+///
+/// A projection or selection (`HAVING`) over the output is a [`ProjectionExpr`]
+/// or a [`SelectionExpr`] above this.
+///
+/// **Termination** is not this node's concern: inside a [`FixedPointIterExpr`]
+/// step, an aggregate that is not monotone in what it feeds back into may make
+/// the iteration oscillate rather than converge. Ruling such plans out is the
+/// IR producer's responsibility.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AggregateExpr {
+    /// Must evaluate to a relation.
+    pub relation: Expr,
+    /// The attributes rows are grouped by, each evaluated per row in the
+    /// context of [`relation`](Self::relation) and named by the first pair
+    /// element. Leave empty to aggregate over the whole relation at once:
+    /// every row then has the same (empty) key, so all rows form one group
+    /// and the output holds at most one row.
+    pub group_by: Vec<(String, Expr)>,
+    /// What is computed per group, each named by the first pair element.
+    ///
+    /// Invariants, enforced by [`AggregateExpr::new`] and checked by calling
+    /// [`AggregateExpr::validate`]:
+    ///
+    /// 1. At least one aggregate
+    /// 2. No output name declared twice, across both
+    ///    [`group_by`](Self::group_by) and this to avoid column name clashes.
+    pub aggregates: Vec<(String, Aggregate)>,
+}
+
+impl AggregateExpr {
+    /// The only constructor that cannot produce a malformed aggregation: it
+    /// applies [`validate`](Self::validate) to what it builds.
+    pub fn new(
+        relation: Expr,
+        group_by: Vec<(String, Expr)>,
+        aggregates: Vec<(String, Aggregate)>,
+    ) -> Result<Self, SyntaxError> {
+        let aggregated = Self {
+            relation,
+            group_by,
+            aggregates,
+        };
+        aggregated.validate()?;
+        Ok(aggregated)
+    }
+
+    /// Checks the invariants documented on [`Self::aggregates`]. As with
+    /// [`MultiWayEquiJoinExpr::validate`], the fields are public, so the
+    /// resolver re-applies this to plans assembled or rewritten by hand.
+    pub fn validate(&self) -> Result<(), SyntaxError> {
+        if self.aggregates.is_empty() {
+            // Grouping without aggregating is a projection onto the group-by
+            // attributes followed by a `DistinctExpr`, so it is rejected here
+            // to enforce a single way of expressing this.
+            return Err(SyntaxError::new(
+                "An aggregation requires at least one aggregate; \
+                 grouping with no aggregation is better expressed as a projection \
+                 onto the group-by attributes followed by a distinct",
+            ));
+        }
+        let mut names = HashSet::with_capacity(self.group_by.len() + self.aggregates.len());
+        let duplicate = self
+            .group_by
+            .iter()
+            .map(|(name, _)| name)
+            .chain(self.aggregates.iter().map(|(name, _)| name))
+            .find(|name| !names.insert(*name));
+        match duplicate {
+            Some(name) => Err(SyntaxError::new(format!(
+                "Attribute '{name}' is declared twice in the output of an aggregation"
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Every [`Expr`] evaluated per row in the context of
+    /// [`relation`](Self::relation): the group-by attributes, then the
+    /// aggregates' arguments.
+    pub fn row_exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.group_by.iter().map(|(_, expr)| expr).chain(
+            self.aggregates
+                .iter()
+                .flat_map(|(_, aggregate)| aggregate.exprs()),
+        )
+    }
+
+    /// The [`row_exprs`](Self::row_exprs) counterpart for rewriting passes.
+    /// Handing out `&mut Expr` cannot break an invariant, as the latter
+    /// constrain the names only.
+    pub fn row_exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.group_by.iter_mut().map(|(_, expr)| expr).chain(
+            self.aggregates
+                .iter_mut()
+                .flat_map(|(_, aggregate)| aggregate.exprs_mut()),
+        )
+    }
+}
+
 /// Pure dispatch contract for the relational plan layer: a provided `visit_rel`
 /// router plus one required method per operator. No semantics are baked in; each
 /// backend implements the per-node methods with its own return type `T`.
@@ -935,6 +1174,7 @@ pub trait RelExprVisitor<T, C> {
             RelExpr::EquiJoin(expr) => self.visit_equi_join_expr(expr, ctx),
             RelExpr::MultiWayEquiJoin(expr) => self.visit_multi_way_equi_join_expr(expr, ctx),
             RelExpr::AntiJoin(expr) => self.visit_anti_join_expr(expr, ctx),
+            RelExpr::Aggregate(expr) => self.visit_aggregate_expr(expr, ctx),
             RelExpr::FixedPointIter(expr) => self.visit_fixed_point_iter_expr(expr, ctx),
         }
     }
@@ -951,6 +1191,7 @@ pub trait RelExprVisitor<T, C> {
     fn visit_equi_join_expr(&mut self, expr: &EquiJoinExpr, ctx: C) -> T;
     fn visit_multi_way_equi_join_expr(&mut self, expr: &MultiWayEquiJoinExpr, ctx: C) -> T;
     fn visit_anti_join_expr(&mut self, expr: &AntiJoinExpr, ctx: C) -> T;
+    fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: C) -> T;
     fn visit_fixed_point_iter_expr(&mut self, expr: &FixedPointIterExpr, ctx: C) -> T;
 }
 
@@ -971,6 +1212,7 @@ pub trait RelExprVisitorMut<T, C> {
             RelExpr::EquiJoin(expr) => self.visit_equi_join_expr(expr, ctx),
             RelExpr::MultiWayEquiJoin(expr) => self.visit_multi_way_equi_join_expr(expr, ctx),
             RelExpr::AntiJoin(expr) => self.visit_anti_join_expr(expr, ctx),
+            RelExpr::Aggregate(expr) => self.visit_aggregate_expr(expr, ctx),
             RelExpr::FixedPointIter(expr) => self.visit_fixed_point_iter_expr(expr, ctx),
         }
     }
@@ -987,6 +1229,7 @@ pub trait RelExprVisitorMut<T, C> {
     fn visit_equi_join_expr(&mut self, expr: &mut EquiJoinExpr, ctx: C) -> T;
     fn visit_multi_way_equi_join_expr(&mut self, expr: &mut MultiWayEquiJoinExpr, ctx: C) -> T;
     fn visit_anti_join_expr(&mut self, expr: &mut AntiJoinExpr, ctx: C) -> T;
+    fn visit_aggregate_expr(&mut self, expr: &mut AggregateExpr, ctx: C) -> T;
     fn visit_fixed_point_iter_expr(&mut self, expr: &mut FixedPointIterExpr, ctx: C) -> T;
 }
 
@@ -1010,6 +1253,7 @@ pub trait RelExprVisitorOwn<T, C> {
             RelExpr::EquiJoin(expr) => self.visit_equi_join_expr(expr, ctx),
             RelExpr::MultiWayEquiJoin(expr) => self.visit_multi_way_equi_join_expr(expr, ctx),
             RelExpr::AntiJoin(expr) => self.visit_anti_join_expr(expr, ctx),
+            RelExpr::Aggregate(expr) => self.visit_aggregate_expr(expr, ctx),
             RelExpr::FixedPointIter(expr) => self.visit_fixed_point_iter_expr(expr, ctx),
         }
     }
@@ -1026,6 +1270,7 @@ pub trait RelExprVisitorOwn<T, C> {
     fn visit_equi_join_expr(&mut self, expr: Box<EquiJoinExpr>, ctx: C) -> T;
     fn visit_multi_way_equi_join_expr(&mut self, expr: Box<MultiWayEquiJoinExpr>, ctx: C) -> T;
     fn visit_anti_join_expr(&mut self, expr: Box<AntiJoinExpr>, ctx: C) -> T;
+    fn visit_aggregate_expr(&mut self, expr: Box<AggregateExpr>, ctx: C) -> T;
     fn visit_fixed_point_iter_expr(&mut self, expr: Box<FixedPointIterExpr>, ctx: C) -> T;
 }
 
@@ -1272,6 +1517,90 @@ mod tests {
             .map(|(relation, _)| *relation)
             .collect();
         assert_eq!(order, vec![0, 1, 2]);
+    }
+
+    fn var(name: &str) -> Expr {
+        Expr::from(VarExpr::new(name))
+    }
+
+    #[test]
+    fn accepts_a_global_aggregation_without_group_by_attributes() {
+        AggregateExpr::new(var("r"), vec![], vec![("n".to_string(), Aggregate::Count)])
+            .expect("An empty group by aggregates over the whole relation at once");
+    }
+
+    #[test]
+    fn rejects_an_aggregation_without_aggregates() {
+        // Grouping alone is a distinct projection, which already has a spelling.
+        let error = AggregateExpr::new(var("r"), vec![("k".to_string(), var("k"))], vec![])
+            .expect_err("An aggregation must aggregate something");
+        assert!(error.to_string().contains("aggregate"));
+    }
+
+    #[test]
+    fn rejects_an_output_name_declared_twice() {
+        // Within the aggregates, and across group by and aggregates alike: both
+        // would make the output schema ambiguous.
+        let within = AggregateExpr::new(
+            var("r"),
+            vec![],
+            vec![
+                ("x".to_string(), Aggregate::Count),
+                ("x".to_string(), Aggregate::Sum(var("v"))),
+            ],
+        );
+        let across = AggregateExpr::new(
+            var("r"),
+            vec![("x".to_string(), var("k"))],
+            vec![("x".to_string(), Aggregate::min(var("v")))],
+        );
+        assert!(within.is_err());
+        assert!(across.is_err());
+    }
+
+    #[test]
+    fn validate_agrees_with_new_on_hand_assembled_aggregations() {
+        let malformed = AggregateExpr {
+            relation: var("r"),
+            group_by: vec![],
+            aggregates: vec![],
+        };
+        assert!(malformed.validate().is_err());
+    }
+
+    #[test]
+    fn row_exprs_lists_group_by_then_aggregate_arguments_in_field_order() {
+        let aggregated = AggregateExpr::new(
+            var("r"),
+            vec![("k".to_string(), var("k"))],
+            vec![
+                ("n".to_string(), Aggregate::Count),
+                ("s".to_string(), Aggregate::Sum(var("a"))),
+                ("m".to_string(), Aggregate::arg_max(var("b"), var("c"))),
+                ("l".to_string(), Aggregate::min(var("d"))),
+            ],
+        )
+        .expect("a well-formed aggregation");
+        let names: Vec<&str> = aggregated
+            .row_exprs()
+            .map(|expr| match expr {
+                Expr::Var(var) => var.name.as_str(),
+                other => panic!("unexpected expression {other:?}"),
+            })
+            .collect();
+        assert_eq!(names, ["k", "a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn a_plain_extremum_yields_its_order_and_an_arg_extremum_its_witness() {
+        let Aggregate::Extremum(plain) = Aggregate::min(var("x")) else {
+            unreachable!()
+        };
+        let Aggregate::Extremum(arg) = Aggregate::arg_min(var("x"), var("y")) else {
+            unreachable!()
+        };
+        assert_eq!(plain.yielded(), &var("x"));
+        assert_eq!(arg.yielded(), &var("y"));
     }
 
     #[test]
