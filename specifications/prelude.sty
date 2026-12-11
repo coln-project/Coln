@@ -3,9 +3,75 @@
 \usepackage{amsmath}
 \usepackage{amsthm}
 \usepackage{syntax}
+\usepackage{hyperref}
+\usepackage{stmaryrd}
+\usepackage[most]{tcolorbox}
+\usepackage{mathpartir}
 
 \theoremstyle{definition}
 \newtheorem{definition}{Definition}
 \newtheorem{example}{Example}
 
+\counterwithin{figure}{subsection}
+\counterwithin{definition}{subsection}
+\counterwithin{example}{subsection}
+
 \NewDocumentCommand\defcase{m}{\textbf{#1}}
+
+\NewDocumentCommand\const{m}{\mathsf{#1}}
+
+\ExplSyntaxOn
+\NewDocumentCommand \declareconstants { m }
+{
+  \clist_map_inline:nn {#1}
+  {
+    \exp_args:Nc \NewDocumentCommand {##1} { } { \const{##1} }
+  }
+}
+\ExplSyntaxOff
+
+\makeatletter
+\NewDocumentCommand{\defsort}{m}{%
+  \mathbf{sort}\:\:\ifmeasuring@
+    \mathsf{#1}%
+  \else
+    \hypertarget{sort:#1}{\mathsf{#1}}%
+  \fi
+}
+\makeatother
+
+\NewDocumentCommand{\sort}{m}{%
+  \hyperlink{sort:#1}{\mathsf{#1}}%
+}
+
+\makeatletter
+\NewDocumentCommand{\defcons}{mmm}{%
+  \sort{#1} \pluseq \ifmeasuring@
+    \mathit{#2}%
+  \else
+    \hypertarget{cons:#1:#2}{\mathit{#2}}%
+  \fi [#3]
+}
+\makeatother
+
+\NewDocumentCommand{\cons}{mm}{%
+  \hyperlink{cons:#1:#2}{\mathit{#2}}%
+}
+
+\NewDocumentCommand{\prim}{m}{\const{#1}}
+
+\NewDocumentCommand{\pp}{O{} m}{\mathcal{P}_{#1}(#2)}
+\NewDocumentCommand{\pps}{O{} m}{\mathcal{P}^\ast_{#1}(#2)}
+
+\NewDocumentCommand{\To}{}{\Rightarrow}
+
+\NewDocumentCommand{\kw}{m}{\mathbf{#1}}
+
+\NewDocumentCommand{\unq}{m}{{,}(#1)}
+\NewDocumentCommand{\q}{m}{{`}(#1)}
+
+\newtcolorbox[use counter*=figure]{astbox}[2][]{breakable, title={\textbf{Signature~\thefigure:} #2}, colframe=black!5!white, colback=black!5!white, colbacktitle=black!10!white, coltitle=black, lefttitle=2pt, ams gather*, before upper pre={\setlength{\mathindent}{0pt}}, #1, top=0em}
+
+\newtcolorbox[use counter*=figure]{grammarbox}[2][]{breakable, title={\textbf{Grammar~\thefigure:} #2}, colframe=black!5!white, colback=black!5!white, colbacktitle=black!10!white, coltitle=black, before upper={\grammarindent6em\begin{grammar}}, after upper={\end{grammar}}, lefttitle=2pt, beforeafter skip=1em, top=1em, #1}
+
+\newtcolorbox[use counter*=figure]{printbox}[2][]{breakable, title={\textbf{Printer~\thefigure:} #2}, colframe=black!5!white, colback=black!5!white, colbacktitle=black!10!white, coltitle=black, lefttitle=2pt, ams gather*, before upper pre={\setlength{\mathindent}{0pt}}, #1, top=0em}

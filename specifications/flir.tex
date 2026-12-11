@@ -1,6 +1,20 @@
-\documentclass{scrartcl}
+\documentclass[fleqn]{scrartcl}
 
 \usepackage{prelude}
+
+\DeclareMathOperator{\ar}{ar}
+
+\declareconstants{Sort}
+\NewDocumentCommand{\pluseq}{}{\mathrel{\mathrel{+\mkern-5mu=}}}
+
+\newlength{\astwidth}
+\setlength{\astwidth}{5cm}
+
+\NewDocumentCommand{\produces}{m}{%
+  \unskip\hfill
+  \makebox[\astwidth][l]{\(\longmapsto\quad #1\)}%
+}
+
 \title{First-order Logic Intermediate Representation: Technical Specification}
 
 \begin{document}
@@ -11,129 +25,273 @@
 
 \section{Introduction}
 
-This document is intended as a reference specification for FLIR (First-order Logic Intermediate Representation). FLIR is the language emitted by the Coln compiler.
+FLIR stands for ``First-order Logic Intermediate Representation.'' A FLIR program is a low-level, logical description for a database schema along with associated queries and mutations.
 
-This document covers the grammar of FLIR and its intended semantics. It does not cover the production of FLIR from the Coln language, or the precise details of the implementation for these semantics.
+\subsection{Broader context}
 
-Currently, this document is a work in process.
+FLIR is part of an overall project (the Coln project) to create a next-generation database which aims to improve on current databases in several dimensions.
 
-\section{Definitions}
+\begin{enumerate}
+  \item \textbf{Complexity of validity conditions.} A Coln schema has highly intricate validity conditions, involving mutually recursive syntax tree data structures and predicates over them. A relatively short Coln schema might produce FLIR with thousands of tables and laws via the use of modularity.
+  \item \textbf{Well-behaved semantics.} Coln is designed in tandem with its denotational semantics, which are a fresh take on the relational model drawing from the literature on categorical logic for arithmetic universes.
+  \item \textbf{Incrementality.} As part of the semantics, we can carve out in a principled way classes of queries which are appropriate for incrementality, and we implement these queries so that their result set may update incrementally with respect to database updates. Such functionality is crucial for database updates not to incur expensive re-validation of all laws from scratch.
+  \item \textbf{Concurrency and version control.} Also as part of the semantics, we have a principled description of how databases change over time, and how to merge different changes and mathematically describe merge conflicts. This is instantiated in the implementation as a distributed version control system.
+\end{enumerate}
 
-\subsection{Grammar}
+\subsection{Design principles}
 
-The grammar of FLIR is expressed in Figures~\ref{fig:lexical-structure} and \ref{fig:grammar}. The grammar in Figure~\ref{fig:lexical-structure} expresses the token structure, assuming a primitive notion of \syntax{<escapedstring>} corresponding to a string with escaped characters as according to the JSON specification. The grammar in Figure~\ref{fig:grammar} expresses the tree structure of FLIR.
+The following principles should be kept in mind for both creating and understanding the design of FLIR.
 
-\begin{figure}
-  \grammarindent6em
-  \begin{grammar}
-    <digit> ::= `0' | $\cdots$ | `9'
+\subsubsection{Semantics}
 
-    <int> ::= <digit>+
+\begin{enumerate}
+  \item \textbf{Well-defined.} The specification of FLIR should provide sufficient detail to determine whether an implementation correctly validates databases, answers queries, and handles mutations. 
+  \item \textbf{Mechanically sympathetic.} The primitives of FLIR should be designed with a consciousness towards what kind of operations can be implemented efficiently on modern hardware.
+  \item \textbf{Declarative.} It should be possible to interpret FLIR in a variety of different operational semantics; the design should not privilege one operational semantics over another.
+  \item \textbf{Standalone.} While the Coln compiler should produce valid FLIR as long as the input language typechecks, the validity of FLIR should be independently checkable, and definable without reference to the input language to the compiler.
+  \item \textbf{Informed by category theory, not dependent on it.} The formal structure of FLIR should not require understanding of category theory to grasp. At some point, we may write proofs about FLIR that involve category theory, but any key definitions or results should be explainable in elementary terms.
+\end{enumerate}
 
-    <hash> ::= `#' <base64digit>\{44\}
+\subsubsection{Language}
 
-    <letter> ::= <GeneralCategory:UppercaseLetter>
-      \alt <GeneralCategory:LowercaseLetter>
-      \alt <GeneralCategory:TitlecaseLetter>
-      \alt <GeneralCategory:ModifierLetter>
-      \alt <GeneralCategory:ModifierLetter>
-      \alt <GeneralCategory:MathSymbol>
-      \alt <GeneralCategory:CurrencySymbol>
-      \alt <GeneralCategory:ModifierSymbol>
-      \alt <GeneralCategory:OtherSymbol>
-      \alt `.' | `/'
+\begin{enumerate}
+  \item \textbf{Mechanical sympathy.} FLIR should be easy for a machine to parse, easy to validate, and easy to produce.
+  \item \textbf{Clarity.} While most of the time FLIR is produced and consumed by machines, it should be relatively easy to read for a human as well. While in a typical language, there may be a tradeoff between ease of writing and ease of reading, as we do not expect humans to be writing FLIR, we can prioritize ease of reading.
+\end{enumerate}
 
-    <word> ::= (<letter> | <digit>)+
+\section{Syntax}
 
-    <varid> ::= `%' <word>
+\subsection{Abstract syntax}
 
-    <name> ::= `\'' <word>
+The abstract syntax for FLIR is described by an \emph{algebraic signature}.
 
-    <string> ::= `"' <escapedstring> `"'
-  \end{grammar}
-  \caption{Lexical Structure of FLIR}
-  \label{fig:lexical-structure}
-\end{figure}
+\begin{definition}
+  An \defcase{algebraic signature} with base sorts \(\Sigma_0\) consists of
 
-\begin{figure}
-  \grammarindent8em
-  \begin{grammar}
-    <coltype> ::= `int'
-    \alt `string'
-    \alt <name>
+  \begin{itemize}
+    \item A finite set \(\Sigma\) of \defcase{sorts}.
+    \item For each \(\sigma \in \Sigma\), a finite set \(C_\sigma\) of \defcase{constructors}.
+    \item For each \(\sigma \in \Sigma\), a function \(\ar : C_\sigma \to (\Sigma + \Sigma_0)^*\) assigning an \defcase{arity} to each constructor.
+  \end{itemize}
 
-    <binding> ::= `(' <varid> <coltype> `)'
-    
-    <args> ::= `(' <binding>* `)'
+  We write down an algebraic signature via a list of \emph{sort declarations} and \emph{constructor declarations}. A \defcase{sort declaration} is written as
+  \[\defsort{example}\]
+  which is equivalent to declaring \(\sort{example} \in \Sigma\). A \defcase{constructor declaration} is written as
+  \[\defcons{example}{make}{x_1 : X_1,\ldots,x_n : X_n}\]
+  which is equivalent to declaring \(\cons{example}{make} \in C_Y\), \(\ar(f) = ([X_1,\ldots,X_n])\). We use \textsf{sans serif} for sort names, and \textit{italic} for constructor names. Note that the constructor names and the sort names need not be disjoint, and the constructor names for different sorts also need not be disjoint.
+\end{definition}
 
-    <primarykey> ::= `(' `primarykey' <int> `)'
+\begin{definition}
+  In this document, we always consider algebraic signatures with respect to the following collection of base sorts.
+  \[ \Sigma_0 = \{\prim{i32}, \prim{i64}, \prim{String}\}. \]
+\end{definition}
 
-    <tkind> ::= `(' `ground' <primarykey>? `)'
-      \alt `(' `union' <name>* `)'
-      \alt `cons'
-      \alt `view'
+\begin{astbox}[label={sig:aexpr}]{Algebraic expressions} 
+\defsort{aexpr} \\
+\defcons{aexpr}{const}{v : \prim{i32}} \\
+\defcons{aexpr}{plus}{e_0 : \sort{aexpr}, e_1 : \sort{aexpr}}
+\end{astbox}
 
-    <table> ::= `(' `table' <tkind> <args> `)'
+\begin{example} \label{ex:aexpr-sig}
+  Signature~\ref{sig:aexpr} describes an algebraic signature for arithmetic expressions built out of constants and binary sum.
+\end{example}
 
-    <litid> ::= `(' <hash> <int> `)'
+Algebraic signatures may be implemented by the algebraic data types available in Haskell or Rust.
 
-    <term> ::= <varid> | <int> | <string> | <litid>
-
-    <idarg> ::= `(' `id' <term> `)'
-
-    <atom> ::= `(' <name> <idarg>? <term>* `)'
-
-    <prop> ::= <atom> | `(' `=' <coltype> <term> <term> `)'
-
-    <props> ::= `(' <prop>* `)'
-
-    <rule> ::= `(' `rule' <args> <props> <atom> `)'
-
-    <status> ::= `enforced' | `monitored'
-
-    <law> ::= `(' `law' <status> <args> <props> <props> `)'
-    
-    <defbody> ::= <table>
-    \alt <rule>
-    \alt <law>
-
-    <def> ::= `(' <name> <defbody> `)'
-
-    <schema> ::= <def>*
-
-    <mutation> ::= `(' `mutation' <atom>* `)'
-
-    <query> ::= `(' `query' <args> <props> `)'
-  \end{grammar}
-  \caption{Grammar for FLIR}
-  \label{fig:grammar}
-\end{figure}
-
-\begin{figure}
-\begin{verbatim}
-('vertex
- (table (ground) ()))
-('edge
- (table (ground) ('vertex 'vertex)))
-('vertex.foreignKey
- (law ('vertex) (('vertex (id %0))) ()))
-('edge.foreignKey
- (law ('vertex 'vertex 'edge)
-  (('edge (id %2) %0 %1))
-  (('vertex (id %0)) ('vertex (id %1)))))
+\begin{example}
+  In Haskell, the signature of Example~\ref{ex:aexpr-sig} may be implemented by the following.
+  \begin{verbatim}
+data AExpr = Const Int | Plus AExpr AExpr
 \end{verbatim}
-  \caption{Schema for Graphs}
-  \label{fig:graph-schema}
-\end{figure}
+  In Rust, the same signature may be implemented by the following.
+  \begin{verbatim}
+enum AExpr {
+  Const { v : i32 },
+  Plus { e0 : Box<AExpr>, e1 : Box<AExpr> }
+}
+\end{verbatim}
+  Note that there are many different ways of implementing the same algebraic signature in Rust, which have different memory tradeoffs; for instance we could have used \verb|Rc<AExpr>| or \verb|&'a AExpr|. The difference between these is immaterial for the purposes of FLIR.
+\end{example}
+
+For each part of \S\ref{sec:structure}, we add to an ongoing algebraic signature describing the whole of FLIR.
+
+\subsection{Concrete syntax}
+
+FLIR may be serialized and deserialized to a textual format based on s-expressions. S-expressions are a \emph{bicameral} notation, which means that the process of parsing FLIR from s-expressions may be done in two stages. In the first stage, the basic tree structure of s-expressions is extracted from the text. In the second stage, terms of the abstract syntax are constructed from the s-expression data structure.
+
+In this section, we establish the mapping between text and the abstract syntax of s-expressions. We then define the structure by which we will establish the mapping between s-expressions and the abstract syntax.
+
+\begin{astbox}[label={sig:s-expression-tokens}]{Tokens for s-expressions}
+  \defsort{atom} \\
+  \defcons{atom}{int}{v : \prim{i32}} \\
+  \defcons{atom}{string}{v : \prim{String}} \\
+  \defcons{atom}{var}{v : \prim{String}} \\
+  \defcons{atom}{name}{v : \prim{String}} \\
+  \defcons{atom}{keyword}{v : \prim{String}} \\
+  \defcons{atom}{hash}{v : \prim{String}} \\
+  \defsort{token} \\
+  \defcons{token}{atom}{a : \sort{atom}}\\
+  \defcons{token}{lparen}{}\\
+  \defcons{token}{rparen}{}
+\end{astbox}
+
+\begin{definition}
+  \defcase{Tokens} are defined to be the terms of sort \(\sort{token}\) in Signature~\ref{sig:s-expression-tokens}.
+\end{definition}
+
+\begin{definition}
+  \defcase{Lexing} is the process of producing a stream of tokens from a stream of \textsc{Utf-8} characters. Lexing for Coln is described by Grammar~\ref{gram:lexical-structure}. We assume a primitive \syntax{<escapedstring>} which corresponds to JSON escaped strings.
+
+  The attached data to each token is taken in the following ways.
+  \begin{itemize}
+    \item For \(\cons{atom}{int}\), parse the string to an integer.
+    \item For \(\cons{atom}{var}\), \(\cons{atom}{name}\), \(\cons{atom}{hash}\), strip the sigil and return the rest of the string.
+    \item For \(\cons{atom}{string}\), strip the enclosing quotes and unescape the string.
+  \end{itemize}
+\end{definition}
+
+\begin{grammarbox}[label={gram:lexical-structure}]{Lexical Structure for s-expressions}
+  <digit> ::= `0' | $\cdots$ | `9'
+
+  <int> ::= <digit>+
+
+  <hash> ::= `#' <base64digit>\{44\}
+
+  <letter> ::= <GeneralCategory:UppercaseLetter>
+    \alt <GeneralCategory:LowercaseLetter>
+    \alt <GeneralCategory:TitlecaseLetter>
+    \alt <GeneralCategory:ModifierLetter>
+    \alt <GeneralCategory:ModifierLetter>
+    \alt <GeneralCategory:MathSymbol>
+    \alt <GeneralCategory:CurrencySymbol>
+    \alt <GeneralCategory:ModifierSymbol>
+    \alt <GeneralCategory:OtherSymbol>
+    \alt `.' | `/'
+
+  <word> ::= (<letter> | <digit>)+
+
+  <keyword> ::= <word>
+
+  <var> ::= `%' <word>
+
+  <name> ::= `\'' <word>
+
+  <string> ::= `"' <escapedstring> `"'
+
+  <lparen> ::= `('
+
+  <rparen> ::= `)'
+\end{grammarbox}
+
+\begin{astbox}[label={sig:s-expression}]{Abstract syntax for s-expressions}
+  \defsort{sexpr} \\
+  \defsort{sexprs} \\
+  \defcons{sexpr}{atom}{a : \sort{atom}} \\
+  \defcons{sexpr}{group}{g : \sort{sexpr},\ldots}
+\end{astbox}
+
+\begin{definition}
+  The abstract syntax for s-expressions is defined in Signature~\ref{sig:s-expression}. We allow ourselves some syntactic sugar over algebraic signatures by letting \(\cons{sexpr}{group}\) be variadic; we could replace this with an explicitly constructed list but it is convenient to use variadic notation instead.
+\end{definition}
+
+\begin{definition}
+  \defcase{Reading} is the process of producing an s-expression from a stream of tokens. Reading is described by Grammar~\ref{gram:tree-structure}.
+\end{definition}
+
+\begin{grammarbox}[label={gram:tree-structure}]{Tree structure for s-expressions} 
+  <sexpr> ::= <group> | <atom>
+
+  <group> ::= `(' <sexpr>* `)'
+\end{grammarbox}
+
+\begin{definition}
+  \defcase{Parsing} is the process of producing FLIR abstract syntax trees from s-expressions. Parsing is the partial inverse to \defcase{pretty-printing}, which produces s-expressions from FLIR abstract syntax trees.
+\end{definition}
+
+It thus suffices to only describe pretty-printing; the existence of a parser follows from injectivity of pretty-printing. Note that this only works because we have defined parsing/pretty-printing as going between FLIR abstract syntax and s-expressions, so we need not worry about details of whitespace.
+
+We describe pretty-printing with two mutually-recursive functions \(\mathcal{P}\) and \(\mathcal{P}^\ast\). \(\mathcal{P}\) produces an s-expression from abstract syntax, and \(\mathcal{P}^\ast\) produces a list of s-expressions.
+
+\begin{printbox}[label={print:aexpr}]{Arithmetic expressions}
+  \pp{\cons{aexpr}{const}[i] : \sort{aexpr}} := \cons{atom}{int}[i] \\
+  \pp{\cons{aexpr}{plus}[e_0, e_1] : \sort{aexpr}} := \q{\kw{plus}\,\unq{\pp{e_0}}\,\unq{\pp{e_1}}}
+\end{printbox}
+
+\begin{example}
+  Pretty printing for the arithmetic expressions of Signature~\ref{sig:aexpr} is defined in Printer~\ref{print:aexpr}. We use \textbf{boldface} as a shorthand for keywords, so \(\kw{plus}\) is equivalent to \(\cons{sexpr}{atom}[\cons{atom}{keyword}[\text{\texttt{"plus"}}]]\).
+\end{example}
+
+\section{Structure} \label{sec:structure}
+
+\subsection{Schemas}
+
+The top-level structure for FLIR is the \emph{schema}. A schema simply consists of a list of definitions, which associate a name with a \emph{component}. Constructors for \(\sort{component}\) are added by later sections.
+
+\begin{astbox}[label={sig:schema}]{Schemas}
+  \defsort{symbol} \\
+  \defcons{symbol}{make}{v : \prim{String}} \\
+  \defsort{schema} \\
+  \defsort{definition} \\
+  \defsort{component} \\
+  \defcons{schema}{make}{d_0 : \sort{definition}, \ldots} \\
+  \defcons{definition}{make}{x : \sort{symbol}, c : \sort{component}}
+\end{astbox}
+
+\begin{printbox}[label={print:schema}]{Schemas}
+  \pp{\cons{symbol}{make}[v] : \sort{symbol}} := \cons{atom}{name}[v] \\
+  \pps{\cons{schema}{make}[d,\ldots] : \sort{schema}} := [\pp{d},\ldots] \\
+  \pp{\cons{definition}{make}[x,c] : \sort{definition}} := \q{\kw{def}\,\unq{\pp{x}}\,\unq{\pp{c}}}
+\end{printbox}
+
+\subsection{Types}
+
+\begin{astbox}[label={sig:types}]{Types}
+  \defsort{primtype} \\
+  \defcons{primtype}{i32}{} \\
+  \defcons{primtype}{i64}{} \\
+  \defcons{primtype}{string}{} \\
+  \defsort{type} \\
+  \defcons{type}{prim}{t : \sort{primtype}} \\
+  \defcons{type}{rowid}{s : \sort{symbol}} \\
+  \defsort{binding} \\
+  \defcons{binding}{make}{x : \sort{var}, t : \sort{type}} \\
+  \defsort{bindings} \\
+  \defcons{bindings}{make}{b : \sort{binding}, \ldots}
+\end{astbox}
 
 \subsection{Tables}
 
-There are three types of tables in FLIR: ground tables, cons tables, and view tables.
+\begin{astbox}[label={sig:table}]{Tables}
+  \defsort{primarykey} \\
+  \defcons{primarykey}{with}{n : \prim{i32}} \\
+  \defcons{primarykey}{without}{} \\
+  \defsort{tablevariant} \\
+  \defcons{tablevariant}{ground}{p : \sort{primarykey}} \\
+  \defcons{tablevariant}{cons}{} \\
+  \defcons{tablevariant}{view}{} \\
+  \defcons{tablevariant}{union}{v_0 : \sort{symbol},\ldots} \\
+  \defcons{component}{table}{variant : \sort{tablevariant}, columns : \sort{bindings}}
+\end{astbox}
+
+\begin{printbox}[label={print:table}]{Tables}
+  \pp{\cons{tablevariant}{ground}[\cons{primarykey}{with}[n]] : \sort{tablevariant}} := \q{\kw{ground}\,(\kw{primarykey}\,\unq{\cons{atom}{int}[n]})} \\
+  \pp{\cons{tablevariant}{ground}[\cons{primarykey}{without}[]] : \sort{tablevariant}} := \q{\kw{ground}} \\
+  \pp{\cons{tablevariant}{cons}[] : \sort{tablevariant}} := \kw{cons} \\
+  \pp{\cons{tablevariant}{view}[] : \sort{tablevariant}} := \kw{view} \\
+  \pp{\cons{tablevariant}{union}[v\ldots] : \sort{tablevariant}} := \q{\kw{union}\,\unq{\pp{v}}\ldots} \\
+  \pp{\cons{component}{table}[v, b] : \sort{component}} := \q{\unq{\pp{v}}\,\unq{\pp{b}}}
+\end{printbox}
 
 \begin{definition}
-  A \defcase{ground table} contains the actual data of the database. That is, a commit logically speaking is only about the changes to the ground tables (though, for efficiency reasons we may cache changes to other tables).
+  A \defcase{table} in FLIR consists of a choice of table variant and a list of columns.
+\end{definition}
 
-  Ground tables may have \emph{primary keys}: see Definition~\ref{def:primary-key}.
+We now describe the purpose of the various table variants.
+
+\begin{definition}
+  The \defcase{ground} table variant marks the tables which contain the actual data of the database. The instantiation of a ground table consists of 
+
+  Ground tables may have \defcase{primary keys}.
 \end{definition}
 
 \begin{definition}

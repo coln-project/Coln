@@ -1,0 +1,77 @@
+cabal-version: 3.4
+name: coln-flir
+version: 0.1.0.0
+license: (Apache-2.0 OR MIT)
+license-file: LICENSE
+author: Coln contributors
+maintainer: root@owenlynch.org
+category: Language
+build-type: Simple
+extra-doc-files: CHANGELOG.md
+
+common warnings
+  ghc-options: -Wall
+
+library
+  import: warnings
+  exposed-modules:
+    SExp.Printer
+    SExp.Reader
+    SExp.Tree
+
+  default-extensions:
+    BlockArguments
+    CPP
+    DerivingVia
+    DuplicateRecordFields
+    FunctionalDependencies
+    ImplicitParams
+    MagicHash
+    NoFieldSelectors
+    OrPatterns
+    OverloadedRecordDot
+    OverloadedStrings
+    PatternSynonyms
+    QualifiedDo
+    StrictData
+    TemplateHaskell
+    TypeData
+    TypeFamilies
+    TypeFamilyDependencies
+    UnboxedSums
+    UnboxedTuples
+    UnicodeSyntax
+    ViewPatterns
+
+  ghc-options:
+    -Wall
+    -funbox-strict-fields
+    -Wno-unused-top-binds
+    -Wno-name-shadowing
+    -Wno-x-partial
+    -Wno-orphans
+
+  build-depends:
+                base ^>=4.21.1.0,
+                base64,
+                bytestring,
+                flatparse,
+                prettyprinter,
+                text,
+                vector
+
+  hs-source-dirs: src
+  default-language: GHC2024
+
+test-suite coln-flir-test
+  import: warnings
+  default-language: GHC2024
+  -- other-modules:
+  -- other-extensions:
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is: Main.hs
+  build-depends:
+                base ^>=4.21.1.0,
+                coln-flir,
+                vector

@@ -228,6 +228,7 @@
             haskell-wasm.wasm32-wasi-ghc-9_14
             haskell.compiler.ghc912
             haskell.packages.ghc912.haskell-language-server
+            haskellPackages.lhs2tex
             haskellPackages.cabal-gild
             jq
             just

@@ -1,0 +1,7 @@
+[working-directory: 'doc']
+lhs2tex:
+    lhs2TeX --poly spec.lhs -o spec.tex
+
+[working-directory: 'doc']
+doc: lhs2tex
+    latexmk -pdf spec.tex
