@@ -9,7 +9,7 @@ import Prettyprinter
 import Data.ByteString.Base64 (encodeBase64)
 import Data.Base64.Types (extractBase64)
 
-import SExp.Tree
+import SExp.Datum
 \end{code}
 }
 
@@ -23,42 +23,21 @@ We now define how to print s-expressions. We use a pretty-printing library so th
 \noindent With this in mind, the core of the pretty printing is as follows.
 
 \begin{code}
-instance Pretty Atom where
+instance Pretty SimpleDatum where
   pretty = \case
-    AInt i              ->  pretty i
-    AString t           ->  "\"" <> escapeForDelim '"' t <> "\""
-    AVar v              ->  "%" <> wordSafe v
-    ASymbol (Symbol t)  ->   "'" <> wordSafe t
-    AKeyword t          ->  wordSafe t
-    AHash h             ->  "#" <> pretty (extractBase64 $ encodeBase64 h)
+    DInt i              ->  pretty i
+    DString t           ->  "\"" <> escapeForDelim '"' t <> "\""
+    DVar v              ->  "%" <> wordSafe v
+    DSymbol (Symbol t)  ->   "'" <> wordSafe t
+    DKeyword t          ->  wordSafe t
+    DHash h             ->  "#" <> pretty (extractBase64 $ encodeBase64 h)
 
-instance Pretty (SExp a) where
+instance Pretty (Datum a) where
   pretty = \case
-    Atom a _       ->  pretty a
-    Group exprs _  ->  "(" <> group (nest 1 (vsep (map pretty exprs))) <> ")"
+    DSimple a _       ->  pretty a
+    DCompound exprs _  ->  "(" <> group (nest 1 (vsep (map pretty exprs))) <> ")"
 \end{code}
 
-\noindent We also have a convention for formatting atoms in \LaTeX.
-
-\begin{itemize}
-  \item Integers are just integers, so |Int 4| becomes \(4\).
-  \item Strings are teletype font, so |String "hello"| becomes \(\str{hello}\).
-  \item Variables are italic, so |Var "x"| becomes \(\var{x}\).
-  \item Names are sans-serif, so |Name "vertex"| becomes \(\name{vertex}\).
-  \item Keywords are bold, so |Keyword "ground"| becomes \(\kw{ground}\).
-  \item Hashes are also teletype, so |Hash "3ab3"| becomes \(\hash{3ab3}\).
-\end{itemize}
-
-\noindent For instance, we would format
-%
-\begin{verbatim}
-(def 'foo (table (ground (primarykey 1)) ((%a 'vertex) (%b i32))))
-\end{verbatim}%
-%
-\noindent as
-%
-\[(\kw{def}\,\name{foo}\,(\kw{table}\,(\kw{ground}\,(\kw{primarykey}\,1))\,((a\,\name{vertex})\,(b\,\kw{i32}))))\]
-  
 The fiddly part is in the |escapeForDelim| and |wordSafe| functions. All elements of the type |SExp ()| are valid s-expressions, which poses a problem because atoms contain arbitrary |Text|, which might include, for instance, spaces, quotes, parentheses, etc. We would like to safely handle these edge cases while not overly burdening the common case. For strings, we use the same encoding as JSON. for ``words'' (|Var|, |Name|, |Keyword|), we do this by using backticks to surround the text content of atoms with ``non-word'' characters, and escape the content of those backticks with the same algorithm as strings, except treating backtick specially instead of quote.
 
 \begin{code}

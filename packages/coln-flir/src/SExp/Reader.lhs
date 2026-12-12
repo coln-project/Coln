@@ -5,9 +5,12 @@ module SExp.Reader where
 import Data.Text (Text)
 import Data.Char (isLetter)
 import Data.Text.Encoding (decodeUtf8)
+import Data.ByteString (ByteString)
+import Data.ByteString.Base64 (decodeBase64)
+import Data.Base64.Types (assertBase64, Alphabet(StdPadded))
 import FlatParse.Basic hiding (string)
 
-import SExp.Tree
+import SExp.Datum
 \end{code}
 } 
 
@@ -36,8 +39,8 @@ word = fmap decodeUtf8 $ byteStringOf $ skipSome $ skipSatisfy isLetter
 varid :: Parser SExpError Text
 varid = $(char '%') >> word
 
-symbol :: Parser SExpError Text
-symbol = $(char '\'') >> word
+symbol :: Parser SExpError Symbol
+symbol = fmap Symbol $ $(char '\'') >> word
 
 isBase64 :: Char -> Bool
 isBase64 c =
@@ -46,20 +49,20 @@ isBase64 c =
   ('0' <= c && c <= '9') ||
   c == '+' || c == '/'
 
-hash :: Parser SExpError Text
-hash = $(char '#') >> (fmap decodeUtf8 $ byteStringOf $ skipMany $ skipSatisfy isBase64)
+hash :: Parser SExpError ByteString
+hash = $(char '#') >> (fmap (decodeBase64 . assertBase64 @'StdPadded) $ byteStringOf $ skipMany $ skipSatisfy isBase64)
 
-atom :: Parser SExpError Atom
-atom =
-  (Int <$> int) <|>
-  (String <$> string) <|>
-  (Var <$> varid) <|>
-  (Hash <$> hash) <|>
-  (Name <$> symbol) <|>
-  (Keyword <$> word)
+simple :: Parser SExpError SimpleDatum
+simple =
+  (DInt <$> int) <|>
+  (DString <$> string) <|>
+  (DVar <$> varid) <|>
+  (DHash <$> hash) <|>
+  (DSymbol <$> symbol) <|>
+  (DKeyword <$> word)
 
-group :: Parser SExpError [SExp Span]
-group = do
+compound :: Parser SExpError [Datum Span]
+compound = do
   $(char '(')
   exprs <- many sexp
   $(char ')')
@@ -68,11 +71,11 @@ group = do
 whitespace :: Parser e ()
 whitespace = skipMany $ skipSatisfy (\c -> c == ' ' || c == '\t' || c == '\n')
   
-sexp :: Parser SExpError (SExp Span)
+sexp :: Parser SExpError (Datum Span)
 sexp = do
   whitespace
   flip withSpan (\f s -> pure (f s)) $
-    (Atom <$> atom) <|>
-    (Group <$> group)
+    (DSimple <$> simple) <|>
+    (DCompound <$> compound)
 \end{code}
 }

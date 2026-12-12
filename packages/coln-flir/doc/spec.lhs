@@ -25,4 +25,6 @@
 \section{Structure}
 %include Structure.lhs
 
+\section{Semantics} \label{sec:semantics}
+
 \end{document}

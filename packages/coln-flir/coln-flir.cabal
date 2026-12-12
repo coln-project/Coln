@@ -17,7 +17,7 @@ library
   exposed-modules:
     SExp.Printer
     SExp.Reader
-    SExp.Tree
+    SExp.Datum
 
   default-extensions:
     BlockArguments

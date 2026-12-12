@@ -5,23 +5,45 @@ module Coln.FLIR.Schema where
 import Coln.FLIR.Law
 import Coln.FLIR.Rule
 import Coln.FLIR.Table
-import SExp.Tree
+import SExp.Datum
 \end{code}
 }
 
-Each realm\footnote{We will soon change the terminology ``realm'' to ``root theory.''} in a Coln source file produces a schema in FLIR.
+Each realm\footnote{We will soon change the terminology ``realm'' to ``root theory.''} in a Coln source file produces a schema in FLIR. A \defcase{schema} is just a list of \emph{declarations}. A \defcase{declaration} associates a name with either a table (\S\ref{sec:tables}), rule (\S\ref{sec:rules}), or law (\S\ref{sec:laws}).
 
 \begin{code}
-data Schema = Schema
-  {  tables  ::  [(Symbol, Table)]
-  ,  rules   ::  [(Symbol, Rule)]
-  ,  laws    ::  [(Symbol, Law)]
-  }
+data DeclarationBody
+  =  DeclareTable Table
+  |  DeclareRule Rule
+  |  DeclareLaw Law
+
+newtype Schema = Schema { declarations :: [(Symbol, DeclarationBody)] }
 \end{code}
 
-\noindent A schema serializes fairly directly.
+\noindent The natural serialization for a schema, following the structure of the data type, would be something like @(<x> (table <body>)) (<y> (rule <body>)) ...@. For readability, we instead serialize as @(table <x> <body>...) (rule <y> <body>...)@. 
 
 \begin{code}
-instance Serialize Schema where
-  ser schema = ser []
+serDecl :: (Symbol, DeclarationBody) -> Datum ()
+serDecl (x, body) = case body of
+  DeclareTable t  ->  group_ ([kw "table", ser x] ++ serMany t)
+  DeclareRule r   ->  group_ ([kw "rule", ser x] ++ serMany r)
+  DeclareLaw l    ->  group_ ([kw "law", ser x] ++ serMany l)
+
+instance SerializeMany Schema where
+  serMany schema = map serDecl schema.declarations
 \end{code}
+
+\noindent An example schema may be seen in Figure~\ref{fig:graph-schema}.
+
+\begin{figure}
+  \begin{verbatim}
+(table 'vertex (ground) ())
+(law 'vertex/foreignKey ((%v 'vertex)) (and ('vertex (id v))) (and))
+(table 'edge (ground) ((%a 'vertex) (%b 'vertex)))
+(law 'edge/foreignKey ((%a 'vertex) (%b 'vertex) (%c 'edge))
+  (and ('edge (id %c) %a %b))
+  (and ('vertex (id %a)) ('vertex (id %b))))
+  \end{verbatim}
+  \caption{The schema for graphs}
+  \label{fig:graph-schema}
+\end{figure}
