@@ -45,14 +45,21 @@ impl IdColumn {
         self.get(row).unwrap()
     }
 
-    pub(super) fn insert(&mut self, row: usize, id: PackedRowId) {
-        self.commit_idxs.insert(row, id.commit_idx);
-        self.counters.insert(row, id.counter);
+    pub(super) fn splice<I>(&mut self, index: usize, del: usize, ids: I)
+    where
+        I: IntoIterator<Item = PackedRowId>,
+    {
+        let (it_idx, it_counter): (Vec<_>, Vec<_>) = ids
+            .into_iter()
+            .map(|packed| (packed.commit_idx, packed.counter))
+            .unzip();
+        self.commit_idxs.splice(index, del, it_idx);
+        self.counters.splice(index, del, it_counter);
     }
 
-    pub(super) fn remove(&mut self, row: usize) {
-        self.commit_idxs.remove(row);
-        self.counters.remove(row);
+    /// Removes `n` ids starting at `index`.
+    pub(super) fn remove_n(&mut self, index: usize, n: usize) {
+        self.splice(index, n, std::iter::empty());
     }
 
     /// Sorted position of `id`: `Ok(row)` when present, `Err(row)` with the
@@ -120,34 +127,76 @@ impl Column {
         }
     }
 
-    /// Insert a schema-validated cell at `row`.
+    /// Replaces the `del` cells starting at `row` with schema-validated
+    /// `cells`, in order, in one splice.
     ///
     /// Panics on a type mismatch, which `Table::validate_insert` rules out
-    /// before rows reach storage.
-    pub(super) fn insert(&mut self, row: usize, value: StoreScalarValue) {
-        match (self, value) {
-            (Column::Id(cells), StoreScalarValue::RowId(id)) => cells.insert(row, id),
-            (Column::U64(cells), StoreScalarValue::U64(value)) => cells.insert(row, value),
-            (Column::I64(cells), StoreScalarValue::I64(value)) => cells.insert(row, value),
-            (Column::I32(cells), StoreScalarValue::I32(value)) => {
-                cells.insert(row, i64::from(value))
-            }
-            (Column::U32(cells), StoreScalarValue::U32(value)) => cells.insert(row, value),
-            (Column::Str(cells), StoreScalarValue::String(value)) => cells.insert(row, value),
-            (_column, value) => {
-                panic!("cell type mismatch: column does not store {}", value.ty(),)
-            }
+    /// before rows reach storage, or if `row + del` exceeds the length.
+    pub(super) fn splice<'v>(
+        &mut self,
+        row: usize,
+        del: usize,
+        cells: impl IntoIterator<Item = &'v StoreScalarValue>,
+    ) {
+        fn mismatch(value: &StoreScalarValue) -> ! {
+            panic!("cell type mismatch: column does not store {}", value.ty())
+        }
+        let cells = cells.into_iter();
+        match self {
+            Column::Id(column) => column.splice(
+                row,
+                del,
+                cells.map(|value| match value {
+                    StoreScalarValue::RowId(id) => *id,
+                    other => mismatch(other),
+                }),
+            ),
+            Column::U64(column) => column.splice(
+                row,
+                del,
+                cells.map(|value| match value {
+                    StoreScalarValue::U64(x) => *x,
+                    other => mismatch(other),
+                }),
+            ),
+            Column::I64(column) => column.splice(
+                row,
+                del,
+                cells.map(|value| match value {
+                    StoreScalarValue::I64(x) => *x,
+                    other => mismatch(other),
+                }),
+            ),
+            Column::I32(column) => column.splice(
+                row,
+                del,
+                cells.map(|value| match value {
+                    StoreScalarValue::I32(x) => i64::from(*x),
+                    other => mismatch(other),
+                }),
+            ),
+            Column::U32(column) => column.splice(
+                row,
+                del,
+                cells.map(|value| match value {
+                    StoreScalarValue::U32(x) => *x,
+                    other => mismatch(other),
+                }),
+            ),
+            Column::Str(column) => column.splice(
+                row,
+                del,
+                cells.map(|value| match value {
+                    StoreScalarValue::String(x) => x.as_str(),
+                    other => mismatch(other),
+                }),
+            ),
         }
     }
 
-    pub(super) fn remove(&mut self, row: usize) {
-        match self {
-            Column::Id(cells) => cells.remove(row),
-            Column::U64(cells) => cells.remove(row),
-            Column::I64(cells) | Column::I32(cells) => cells.remove(row),
-            Column::U32(cells) => cells.remove(row),
-            Column::Str(cells) => cells.remove(row),
-        }
+    /// Removes `n` cells starting at `row`.
+    pub(super) fn remove_n(&mut self, row: usize, n: usize) {
+        self.splice(row, n, std::iter::empty());
     }
 
     /// Cell at `row` with its row id resolved through `packer`.
@@ -216,22 +265,15 @@ mod tests {
     fn id_column_position_finds_rows_and_insertion_points() {
         let mut ids = IdColumn::new();
         // Commit 0 with even counters 0, 2, ..., 126, then commit 1 with one row.
-        for row in 0..64 {
-            ids.insert(
-                row,
-                PackedRowId {
-                    commit_idx: 0,
-                    counter: row as u32 * 2,
-                },
-            );
-        }
-        ids.insert(
-            64,
-            PackedRowId {
-                commit_idx: 1,
-                counter: 5,
-            },
-        );
+        let commit_0 = (0..64).map(|row| PackedRowId {
+            commit_idx: 0,
+            counter: row * 2,
+        });
+        let commit_1 = PackedRowId {
+            commit_idx: 1,
+            counter: 5,
+        };
+        ids.splice(0, 0, commit_0.chain([commit_1]));
 
         for row in 0..64 {
             let id = PackedRowId {

@@ -1052,3 +1052,253 @@ fn debug_dumps_rows(
         )
     );
 }
+
+// Batched segments
+
+/// Deterministic xorshift, so randomized tests replay exactly.
+struct Rng(u64);
+
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+fn packed_id(commit_idx: u32, counter: u32) -> PackedRowId {
+    PackedRowId {
+        commit_idx,
+        counter,
+    }
+}
+
+fn i32_row(row_id: PackedRowId, cells: &[i32]) -> StoreTuple {
+    StoreTuple::from_id_values(row_id, cells.iter().copied().map(StoreScalarValue::I32))
+}
+
+type Model = std::collections::BTreeMap<PackedRowId, StoreTuple>;
+
+/// Storage holds exactly the model's rows in row-id order, and the index holds
+/// one entry per row in `(key, row id)` order.
+fn assert_matches_model(table: &Table, model: &Model) {
+    assert_eq!(
+        table.scan().collect::<Vec<_>>(),
+        model.values().cloned().collect::<Vec<_>>()
+    );
+    let mut entries: Vec<(StoreTuple, PackedRowId)> = model
+        .values()
+        .map(|row| (row.column_values().iter().cloned().collect(), row.row_id()))
+        .collect();
+    entries.sort_by(|a, b| a.0[..].cmp(&b.0[..]).then(a.1.cmp(&b.1)));
+    assert_eq!(table.index.entries(), entries);
+}
+
+/// Components of the graph whose edges are `pairs`, each named by its
+/// lowest id, for ids that occur in any pair.
+fn components(pairs: &[(PackedRowId, PackedRowId)]) -> Vec<Vec<PackedRowId>> {
+    let mut parent: HashMap<PackedRowId, PackedRowId> = HashMap::new();
+    fn find(parent: &mut HashMap<PackedRowId, PackedRowId>, id: PackedRowId) -> PackedRowId {
+        let up = *parent.entry(id).or_insert(id);
+        if up == id {
+            return id;
+        }
+        let root = find(parent, up);
+        parent.insert(id, root);
+        root
+    }
+    for &(a, b) in pairs {
+        let (ra, rb) = (find(&mut parent, a), find(&mut parent, b));
+        parent.insert(ra.max(rb), ra.min(rb));
+    }
+    let ids: Vec<PackedRowId> = parent.keys().copied().collect();
+    let mut by_root: std::collections::BTreeMap<PackedRowId, Vec<PackedRowId>> =
+        std::collections::BTreeMap::new();
+    for id in ids {
+        let root = find(&mut parent, id);
+        by_root.entry(root).or_default().push(id);
+    }
+    by_root
+        .into_values()
+        .map(|mut ids| {
+            ids.sort();
+            ids
+        })
+        .collect()
+}
+
+/// Random runs of additions and deletions, applied as segments, leave the
+/// table exactly as a row-by-row model would: the same rows, the same index,
+/// and (on a cons table) unions grouping the same structurally identical
+/// rows as inserting one row at a time. Rolling back restores the table.
+#[rstest]
+fn segments_match_a_row_by_row_model(#[values(false, true)] cons: bool) {
+    let schema = if cons {
+        memoized_int_schema(vec!["a", "b"], None)
+    } else {
+        int_schema(vec!["a", "b"], None)
+    };
+    let mut test_table = test_table("batched", schema);
+    assert_eq!(test_table.table.cons(), cons);
+
+    let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+    let mut model = Model::new();
+    for round in 0..300 {
+        let before = model.clone();
+        let unions_before = test_table.rowing.pending_unions().len();
+        let snapshot = test_table.table.snapshot();
+
+        // Stage up to four runs, each all additions or all deletions.
+        let mut expected_unions = Vec::new();
+        for _ in 0..1 + rng.below(4) {
+            if rng.below(3) == 0 && !model.is_empty() {
+                let ids: Vec<PackedRowId> = model.keys().copied().collect();
+                for _ in 0..1 + rng.below(8) {
+                    let id = ids[rng.below(ids.len() as u64) as usize];
+                    if let Some(row) = model.remove(&id) {
+                        test_table.table.stage_update(ZRow::new_unchecked(-1, row));
+                    }
+                }
+            } else {
+                // Row by row: each new row is identified with the lowest
+                // identical row already present.
+                for _ in 0..1 + rng.below(12) {
+                    let id = packed_id(rng.below(4) as u32, rng.below(256) as u32);
+                    if model.contains_key(&id) {
+                        continue;
+                    }
+                    let row = i32_row(id, &[rng.below(4) as i32, rng.below(3) as i32]);
+                    if let Some(existing) = model
+                        .values()
+                        .filter(|r| r.column_values() == row.column_values())
+                        .map(|r| r.row_id())
+                        .min()
+                    {
+                        expected_unions.push((existing, id));
+                    }
+                    model.insert(id, row.clone());
+                    test_table.table.stage_update(ZRow::new_unchecked(1, row));
+                }
+            }
+        }
+        test_table
+            .as_mut()
+            .apply_staged()
+            .expect("a table without a primary key accepts every row");
+        assert_matches_model(&test_table.table, &model);
+
+        let staged: Vec<(PackedRowId, PackedRowId)> = test_table.rowing.pending_unions()
+            [unions_before..]
+            .iter()
+            .map(|&(_, a, b)| (a, b))
+            .collect();
+        if cons {
+            assert_eq!(
+                components(&staged),
+                components(&expected_unions),
+                "round {round}"
+            );
+        } else {
+            assert!(staged.is_empty());
+        }
+
+        if rng.below(3) == 0 {
+            test_table.table.rollback_to(snapshot);
+            model = before;
+            assert_matches_model(&test_table.table, &model);
+        } else {
+            test_table.table.commit(snapshot);
+        }
+    }
+}
+
+/// A primary-key clash, with a stored row or within the segment, rejects the
+/// whole segment before anything is written. Earlier segments stay applied.
+#[rstest]
+fn primary_key_clash_rejects_the_whole_segment(
+    #[with("pk_batch", int_schema(vec!["k", "v"], Some(vec![0])))] mut test_table: TestTable,
+) {
+    let mut model = Model::new();
+    let stored = i32_row(packed_id(0, 0), &[5, 0]);
+    model.insert(stored.row_id(), stored.clone());
+    test_table
+        .as_mut()
+        .insert_row(
+            stored.column_values().iter().cloned().collect(),
+            stored.row_id(),
+        )
+        .expect("the first row is valid");
+
+    let clashes = [
+        // Within the segment.
+        vec![
+            i32_row(packed_id(1, 0), &[1, 0]),
+            i32_row(packed_id(1, 1), &[9, 0]),
+            i32_row(packed_id(1, 2), &[1, 1]),
+        ],
+        // With the stored row, sorting after it in the index.
+        vec![
+            i32_row(packed_id(1, 3), &[2, 0]),
+            i32_row(packed_id(1, 4), &[5, 9]),
+        ],
+        // With the stored row, sorting before it in the index.
+        vec![i32_row(packed_id(1, 5), &[5, -1])],
+    ];
+    for rows in clashes {
+        test_table
+            .table
+            .stage_updates(rows.into_iter().map(|row| ZRow::new_unchecked(1, row)));
+        assert_eq!(
+            test_table.as_mut().apply_staged(),
+            Err(ValidationError::DuplicatePrimaryKey)
+        );
+        assert_matches_model(&test_table.table, &model);
+    }
+
+    // Add k=7, delete k=5, then clash on k=7: the first two segments stay.
+    let added = i32_row(packed_id(2, 0), &[7, 0]);
+    test_table.table.stage_updates([
+        ZRow::new_unchecked(1, added.clone()),
+        ZRow::new_unchecked(-1, stored.clone()),
+        ZRow::new_unchecked(1, i32_row(packed_id(2, 1), &[7, 1])),
+    ]);
+    assert_eq!(
+        test_table.as_mut().apply_staged(),
+        Err(ValidationError::DuplicatePrimaryKey)
+    );
+    model.remove(&stored.row_id());
+    model.insert(added.row_id(), added);
+    assert_matches_model(&test_table.table, &model);
+}
+
+/// Each added cons row is unioned with the lowest identical stored row, even
+/// one with a higher id than the batch's, and otherwise with the lowest
+/// identical row of the batch.
+#[rstest]
+fn cons_segment_unions_with_the_lowest_identical_row(
+    #[with("term", memoized_int_schema(vec!["value"], None))] mut test_table: TestTable,
+) {
+    let stored = packed_id(0, 5);
+    test_table
+        .as_mut()
+        .insert_row(StoreTuple::from(vec![StoreScalarValue::I32(7)]), stored)
+        .expect("the stored row is valid");
+    assert!(test_table.rowing.pending_unions().is_empty());
+
+    test_table.table.stage_updates(
+        [(9, 7), (4, 8), (2, 7), (1, 8)].map(|(counter, value)| {
+            ZRow::new_unchecked(1, i32_row(packed_id(0, counter), &[value]))
+        }),
+    );
+    test_table.as_mut().apply_staged().unwrap();
+
+    assert_eq!(
+        test_table.rowing.pending_unions(),
+        [
+            (0, stored, packed_id(0, 2)),
+            (0, stored, packed_id(0, 9)),
+            (0, packed_id(0, 1), packed_id(0, 4)),
+        ]
+    );
+}
