@@ -19,30 +19,31 @@ end
 realm named TransitiveClosureRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.E (table (ground) ((%a 'root.V) (%b 'root.V))))
-('init.trans-closure.connected (table view ((%a 'root.V) (%b 'root.V))))
-('init.trans-closure.refl
- (rule
-  ((%v 'root.V))
-  (('root.V (id %v)))
-  ('init.trans-closure.connected %v %v)))
-('init.trans-closure.snoc
- (rule
-  ((%v0 'root.V) (%v1 'root.V) (%v2 'root.V) (%b 'root.E))
-  (('root.V (id %v0))
-   ('root.V (id %v1))
-   ('root.V (id %v2))
-   ('init.trans-closure.connected %v0 %v1)
-   ('root.E (id %b) %v1 %v2))
-  ('init.trans-closure.connected %v0 %v2)))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
-('root.E.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b 'root.V))
-  (('root.E %a %b))
-  (('root.V (id %a)) ('root.V (id %b)))))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.E (ground) ((%a 'root.V) (%b 'root.V)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.V) (%b 'root.V))
+ (and ('root.E %a %b))
+ (and ('root.V (id %a)) ('root.V (id %b))))
+(table 'init.trans-closure.connected view ((%a 'root.V) (%b 'root.V)))
+(rule
+ 'init.trans-closure.refl
+ ((%v 'root.V))
+ (and ('root.V (id %v)))
+ ('init.trans-closure.connected %v %v))
+(rule
+ 'init.trans-closure.snoc
+ ((%v0 'root.V) (%v1 'root.V) (%v2 'root.V) (%b 'root.E))
+ (and
+  ('root.V (id %v0))
+  ('root.V (id %v1))
+  ('root.V (id %v2))
+  ('init.trans-closure.connected %v0 %v1)
+  ('root.E (id %b) %v1 %v2))
+ ('init.trans-closure.connected %v0 %v2))
 ```
 
 -- messages

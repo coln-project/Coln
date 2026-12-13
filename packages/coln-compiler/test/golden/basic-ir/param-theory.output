@@ -17,16 +17,16 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.P (table (ground (primarykey 0)) ((%a.point 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.P.foreignKey
- (law
-  enforced
-  ((%a.point 'root.X))
-  (('root.P %a.point))
-  (('root.X (id %a.point)))))
-('root.P.total (law monitored () () (('root.P))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.P (ground (primarykey 0)) ((%a.point 'root.X)))
+(law
+ 'root.P.foreignKey
+ enforced
+ ((%a.point 'root.X))
+ (and ('root.P %a.point))
+ (and ('root.X (id %a.point))))
+(law 'root.P.total monitored () (and) (and ('root.P)))
 ```
 
 -- messages

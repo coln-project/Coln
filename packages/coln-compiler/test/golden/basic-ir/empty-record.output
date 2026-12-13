@@ -15,9 +15,9 @@ end
 realm named TRealm
 
 ```flir
-('root (table (ground (primarykey 0)) ()))
-('root.foreignKey (law enforced () (('root)) ()))
-('root.total (law monitored () () (('root))))
+(table 'root (ground (primarykey 0)) ())
+(law 'root.foreignKey enforced () (and ('root)) (and))
+(law 'root.total monitored () (and) (and ('root)))
 ```
 
 -- messages

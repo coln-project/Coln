@@ -16,9 +16,13 @@ end
 realm named TRealm
 
 ```flir
-('root.boxed (table (ground) ((%x int) (%a.value string))))
-('root.boxed.foreignKey
- (law enforced ((%x int) (%a.value string)) (('root.boxed %x %a.value)) ()))
+(table 'root.boxed (ground) ((%x int) (%a.value string)))
+(law
+ 'root.boxed.foreignKey
+ enforced
+ ((%x int) (%a.value string))
+ (and ('root.boxed %x %a.value))
+ (and))
 ```
 
 -- messages

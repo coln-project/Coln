@@ -10,45 +10,47 @@ end
 realm named GraphRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.E (table (ground) ((%a 'root.V) (%b 'root.V))))
-('view.outgoing-edges
- (table
-  view
-  ((%v 'root.V)
-   (%outgoing-edges.into 'root.V)
-   (%outgoing-edges.has-edge 'root.E))))
-('view.incoming-edges
- (table
-  view
-  ((%v 'root.V)
-   (%incoming-edges.outof 'root.V)
-   (%incoming-edges.has-edge 'root.E))))
-('view.outgoing-edges.definition
- (rule
-  ((%v 'root.V)
-   (%outgoing-edges.into 'root.V)
-   (%outgoing-edges.has-edge 'root.E))
-  (('root.V (id %v))
-   ('root.V (id %outgoing-edges.into))
-   ('root.E (id %outgoing-edges.has-edge) %v %outgoing-edges.into))
-  ('view.outgoing-edges %v %outgoing-edges.into %outgoing-edges.has-edge)))
-('view.incoming-edges.definition
- (rule
-  ((%v 'root.V)
-   (%incoming-edges.outof 'root.V)
-   (%incoming-edges.has-edge 'root.E))
-  (('root.V (id %v))
-   ('root.V (id %incoming-edges.outof))
-   ('root.E (id %incoming-edges.has-edge) %incoming-edges.outof %v))
-  ('view.incoming-edges %v %incoming-edges.outof %incoming-edges.has-edge)))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
-('root.E.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b 'root.V))
-  (('root.E %a %b))
-  (('root.V (id %a)) ('root.V (id %b)))))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.E (ground) ((%a 'root.V) (%b 'root.V)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.V) (%b 'root.V))
+ (and ('root.E %a %b))
+ (and ('root.V (id %a)) ('root.V (id %b))))
+(table
+ 'view.outgoing-edges
+ view
+ ((%v 'root.V)
+  (%outgoing-edges.into 'root.V)
+  (%outgoing-edges.has-edge 'root.E)))
+(rule
+ 'view.outgoing-edges.definition
+ ((%v 'root.V)
+  (%outgoing-edges.into 'root.V)
+  (%outgoing-edges.has-edge 'root.E))
+ (and
+  ('root.V (id %v))
+  ('root.V (id %outgoing-edges.into))
+  ('root.E (id %outgoing-edges.has-edge) %v %outgoing-edges.into))
+ ('view.outgoing-edges %v %outgoing-edges.into %outgoing-edges.has-edge))
+(table
+ 'view.incoming-edges
+ view
+ ((%v 'root.V)
+  (%incoming-edges.outof 'root.V)
+  (%incoming-edges.has-edge 'root.E)))
+(rule
+ 'view.incoming-edges.definition
+ ((%v 'root.V)
+  (%incoming-edges.outof 'root.V)
+  (%incoming-edges.has-edge 'root.E))
+ (and
+  ('root.V (id %v))
+  ('root.V (id %incoming-edges.outof))
+  ('root.E (id %incoming-edges.has-edge) %incoming-edges.outof %v))
+ ('view.incoming-edges %v %incoming-edges.outof %incoming-edges.has-edge))
 ```
 
 -- messages

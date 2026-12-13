@@ -12,16 +12,28 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground) ()))
-('root.B (table (ground (primarykey 1)) ((%a 'root.A))))
-('root.C (table (ground (primarykey 1)) ((%a 'root.A))))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey
- (law enforced ((%a 'root.A)) (('root.B %a)) (('root.A (id %a)))))
-('root.C.foreignKey
- (law enforced ((%a 'root.A)) (('root.C %a)) (('root.A (id %a)) ('root.B %a))))
-('root.f
- (law monitored ((%a 'root.A)) (('root.A (id %a)) ('root.B %a)) (('root.C %a))))
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground (primarykey 1)) ((%a 'root.A)))
+(law
+ 'root.B.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.B %a))
+ (and ('root.A (id %a))))
+(table 'root.C (ground (primarykey 1)) ((%a 'root.A)))
+(law
+ 'root.C.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.C %a))
+ (and ('root.A (id %a)) ('root.B %a)))
+(law
+ 'root.f
+ monitored
+ ((%a 'root.A))
+ (and ('root.A (id %a)) ('root.B %a))
+ (and ('root.C %a)))
 ```
 
 -- messages

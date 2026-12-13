@@ -9,8 +9,8 @@ end
 realm named TRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
 ```
 
 -- messages

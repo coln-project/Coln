@@ -18,17 +18,17 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground) ()))
-('root.B (table (ground) ()))
-('root.shadowed (table (ground) ((%a.value 'root.B))))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey (law enforced () (('root.B)) ()))
-('root.shadowed.foreignKey
- (law
-  enforced
-  ((%a.value 'root.B))
-  (('root.shadowed %a.value))
-  (('root.B (id %a.value)))))
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and))
+(table 'root.shadowed (ground) ((%a.value 'root.B)))
+(law
+ 'root.shadowed.foreignKey
+ enforced
+ ((%a.value 'root.B))
+ (and ('root.shadowed %a.value))
+ (and ('root.B (id %a.value))))
 ```
 
 -- messages

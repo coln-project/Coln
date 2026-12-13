@@ -20,22 +20,23 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.value
- (table
-  (ground (primarykey 0))
-  ((%a.first 'root.X) (%a.second 'root.X) (%a.trailing 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.value.foreignKey
- (law
-  enforced
-  ((%a.first 'root.X) (%a.second 'root.X) (%a.trailing 'root.X))
-  (('root.value %a.first %a.second %a.trailing))
-  (('root.X (id %a.first))
-   ('root.X (id %a.second))
-   (= 'root.X %a.first %a.second)
-   ('root.X (id %a.trailing)))))
-('root.value.total (law monitored () () (('root.value))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table
+ 'root.value
+ (ground (primarykey 0))
+ ((%a.first 'root.X) (%a.second 'root.X) (%a.trailing 'root.X)))
+(law
+ 'root.value.foreignKey
+ enforced
+ ((%a.first 'root.X) (%a.second 'root.X) (%a.trailing 'root.X))
+ (and ('root.value %a.first %a.second %a.trailing))
+ (and
+  ('root.X (id %a.first))
+  ('root.X (id %a.second))
+  (`=` 'root.X %a.first %a.second)
+  ('root.X (id %a.trailing))))
+(law 'root.value.total monitored () (and) (and ('root.value)))
 ```
 
 -- messages

@@ -19,63 +19,64 @@ end
 realm named TransitiveClosureSetRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.E (table (ground) ((%a 'root.V) (%b 'root.V))))
-('init.trans-closure.refl (table cons ((%v 'root.V))))
-('init.trans-closure.snoc
- (table
-  cons
-  ((%v0 'root.V)
-   (%v1 'root.V)
-   (%v2 'root.V)
-   (%a 'init.trans-closure.connected)
-   (%b 'root.E))))
-('init.trans-closure.connected
- (table
-  (union 'init.trans-closure.refl 'init.trans-closure.snoc)
-  ((%a 'root.V) (%b 'root.V))))
-('init.trans-closure.refl.params
- (rule
-  ((%v 'root.V) (%a 'init.trans-closure.connected))
-  (('init.trans-closure.refl (id %a) %v))
-  ('init.trans-closure.connected (id %a) %v %v)))
-('init.trans-closure.snoc.params
- (rule
-  ((%v0 'root.V)
-   (%v1 'root.V)
-   (%v2 'root.V)
-   (%a 'init.trans-closure.connected)
-   (%b 'root.E)
-   (%c 'init.trans-closure.connected))
-  (('init.trans-closure.snoc (id %c) %v0 %v1 %v2 %a %b))
-  ('init.trans-closure.connected (id %c) %v0 %v2)))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
-('root.E.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b 'root.V))
-  (('root.E %a %b))
-  (('root.V (id %a)) ('root.V (id %b)))))
-('init.trans-closure.refl.foreignKey
- (law
-  enforced
-  ((%v 'root.V))
-  (('init.trans-closure.refl %v))
-  (('root.V (id %v)))))
-('init.trans-closure.snoc.foreignKey
- (law
-  enforced
-  ((%v0 'root.V)
-   (%v1 'root.V)
-   (%v2 'root.V)
-   (%a 'init.trans-closure.connected)
-   (%b 'root.E))
-  (('init.trans-closure.snoc %v0 %v1 %v2 %a %b))
-  (('root.V (id %v0))
-   ('root.V (id %v1))
-   ('root.V (id %v2))
-   ('init.trans-closure.connected (id %a) %v0 %v1)
-   ('root.E (id %b) %v1 %v2))))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.E (ground) ((%a 'root.V) (%b 'root.V)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.V) (%b 'root.V))
+ (and ('root.E %a %b))
+ (and ('root.V (id %a)) ('root.V (id %b))))
+(table
+ 'init.trans-closure.connected
+ (union 'init.trans-closure.refl 'init.trans-closure.snoc)
+ ((%a 'root.V) (%b 'root.V)))
+(table 'init.trans-closure.refl cons ((%v 'root.V)))
+(law
+ 'init.trans-closure.refl.foreignKey
+ enforced
+ ((%v 'root.V))
+ (and ('init.trans-closure.refl %v))
+ (and ('root.V (id %v))))
+(rule
+ 'init.trans-closure.refl.params
+ ((%v 'root.V) (%a 'init.trans-closure.connected))
+ (and ('init.trans-closure.refl (id %a) %v))
+ ('init.trans-closure.connected (id %a) %v %v))
+(table
+ 'init.trans-closure.snoc
+ cons
+ ((%v0 'root.V)
+  (%v1 'root.V)
+  (%v2 'root.V)
+  (%a 'init.trans-closure.connected)
+  (%b 'root.E)))
+(law
+ 'init.trans-closure.snoc.foreignKey
+ enforced
+ ((%v0 'root.V)
+  (%v1 'root.V)
+  (%v2 'root.V)
+  (%a 'init.trans-closure.connected)
+  (%b 'root.E))
+ (and ('init.trans-closure.snoc %v0 %v1 %v2 %a %b))
+ (and
+  ('root.V (id %v0))
+  ('root.V (id %v1))
+  ('root.V (id %v2))
+  ('init.trans-closure.connected (id %a) %v0 %v1)
+  ('root.E (id %b) %v1 %v2)))
+(rule
+ 'init.trans-closure.snoc.params
+ ((%v0 'root.V)
+  (%v1 'root.V)
+  (%v2 'root.V)
+  (%a 'init.trans-closure.connected)
+  (%b 'root.E)
+  (%c 'init.trans-closure.connected))
+ (and ('init.trans-closure.snoc (id %c) %v0 %v1 %v2 %a %b))
+ ('init.trans-closure.connected (id %c) %v0 %v2))
 ```
 
 -- messages

@@ -12,27 +12,36 @@ end
 realm named TRealm
 
 ```flir
-('root.IntEdge (table (ground) ((%a int))))
-('root.StringEdge (table (ground) ((%a string))))
-('root.intEdge (table (ground (primarykey 0)) ((%a 'root.IntEdge))))
-('root.stringEdge (table (ground (primarykey 0)) ((%a 'root.StringEdge))))
-('root.IntEdge.foreignKey (law enforced ((%a int)) (('root.IntEdge %a)) ()))
-('root.StringEdge.foreignKey
- (law enforced ((%a string)) (('root.StringEdge %a)) ()))
-('root.intEdge.foreignKey
- (law
-  enforced
-  ((%a 'root.IntEdge))
-  (('root.intEdge %a))
-  (('root.IntEdge (id %a) 19))))
-('root.intEdge.total (law monitored () () (('root.intEdge))))
-('root.stringEdge.foreignKey
- (law
-  enforced
-  ((%a 'root.StringEdge))
-  (('root.stringEdge %a))
-  (('root.StringEdge (id %a) "zombocom"))))
-('root.stringEdge.total (law monitored () () (('root.stringEdge))))
+(table 'root.IntEdge (ground) ((%a int)))
+(law
+ 'root.IntEdge.foreignKey
+ enforced
+ ((%a int))
+ (and ('root.IntEdge %a))
+ (and))
+(table 'root.StringEdge (ground) ((%a string)))
+(law
+ 'root.StringEdge.foreignKey
+ enforced
+ ((%a string))
+ (and ('root.StringEdge %a))
+ (and))
+(table 'root.intEdge (ground (primarykey 0)) ((%a 'root.IntEdge)))
+(law
+ 'root.intEdge.foreignKey
+ enforced
+ ((%a 'root.IntEdge))
+ (and ('root.intEdge %a))
+ (and ('root.IntEdge (id %a) 19)))
+(law 'root.intEdge.total monitored () (and) (and ('root.intEdge)))
+(table 'root.stringEdge (ground (primarykey 0)) ((%a 'root.StringEdge)))
+(law
+ 'root.stringEdge.foreignKey
+ enforced
+ ((%a 'root.StringEdge))
+ (and ('root.stringEdge %a))
+ (and ('root.StringEdge (id %a) "zombocom")))
+(law 'root.stringEdge.total monitored () (and) (and ('root.stringEdge)))
 ```
 
 -- messages

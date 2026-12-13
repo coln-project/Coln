@@ -19,27 +19,31 @@ end
 realm named PathsRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.E (table (ground (primarykey 2)) ((%a 'root.V) (%b 'root.V))))
-('init.reachability.t (table view ((%a 'root.V) (%b 'root.V))))
-('init.reachability.empty
- (rule ((%x 'root.V)) (('root.V (id %x))) ('init.reachability.t %x %x)))
-('init.reachability.cons
- (rule
-  ((%x 'root.V) (%y 'root.V) (%z 'root.V))
-  (('root.V (id %x))
-   ('root.V (id %y))
-   ('root.V (id %z))
-   ('root.E %x %y)
-   ('init.reachability.t %y %z))
-  ('init.reachability.t %x %z)))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
-('root.E.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b 'root.V))
-  (('root.E %a %b))
-  (('root.V (id %a)) ('root.V (id %b)))))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.E (ground (primarykey 2)) ((%a 'root.V) (%b 'root.V)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.V) (%b 'root.V))
+ (and ('root.E %a %b))
+ (and ('root.V (id %a)) ('root.V (id %b))))
+(table 'init.reachability.t view ((%a 'root.V) (%b 'root.V)))
+(rule
+ 'init.reachability.empty
+ ((%x 'root.V))
+ (and ('root.V (id %x)))
+ ('init.reachability.t %x %x))
+(rule
+ 'init.reachability.cons
+ ((%x 'root.V) (%y 'root.V) (%z 'root.V))
+ (and
+  ('root.V (id %x))
+  ('root.V (id %y))
+  ('root.V (id %z))
+  ('root.E %x %y)
+  ('init.reachability.t %y %z))
+ ('init.reachability.t %x %z))
 ```
 
 -- messages

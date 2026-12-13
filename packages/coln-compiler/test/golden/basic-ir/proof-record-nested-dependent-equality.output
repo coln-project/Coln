@@ -25,24 +25,27 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.result
- (table (ground (primarykey 1)) ((%expected 'root.X) (%a.actual 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.result.foreignKey
- (law
-  enforced
-  ((%expected 'root.X) (%a.actual 'root.X))
-  (('root.result %expected %a.actual))
-  (('root.X (id %expected))
-   ('root.X (id %a.actual))
-   (= 'root.X %a.actual %expected))))
-('root.result.total
- (law
-  monitored
-  ((%expected 'root.X))
-  (('root.X (id %expected)))
-  (('root.result %expected))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table
+ 'root.result
+ (ground (primarykey 1))
+ ((%expected 'root.X) (%a.actual 'root.X)))
+(law
+ 'root.result.foreignKey
+ enforced
+ ((%expected 'root.X) (%a.actual 'root.X))
+ (and ('root.result %expected %a.actual))
+ (and
+  ('root.X (id %expected))
+  ('root.X (id %a.actual))
+  (`=` 'root.X %a.actual %expected)))
+(law
+ 'root.result.total
+ monitored
+ ((%expected 'root.X))
+ (and ('root.X (id %expected)))
+ (and ('root.result %expected)))
 ```
 
 -- messages

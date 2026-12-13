@@ -12,22 +12,30 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground (primarykey 0)) ()))
-('root.B (table (ground) ()))
-('root.C (table (ground) ((%b 'root.B))))
-('root.f (table (ground (primarykey 1)) ((%b 'root.B) (%c 'root.C))))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey (law enforced () (('root.B)) (('root.A))))
-('root.C.foreignKey
- (law enforced ((%b 'root.B)) (('root.C %b)) (('root.A) ('root.B (id %b)))))
-('root.f.foreignKey
- (law
-  enforced
-  ((%b 'root.B) (%c 'root.C))
-  (('root.f %b %c))
-  (('root.A) ('root.B (id %b)) ('root.C (id %c) %b))))
-('root.f.total
- (law monitored ((%b 'root.B)) (('root.A) ('root.B (id %b))) (('root.f %b))))
+(table 'root.A (ground (primarykey 0)) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and ('root.A)))
+(table 'root.C (ground) ((%b 'root.B)))
+(law
+ 'root.C.foreignKey
+ enforced
+ ((%b 'root.B))
+ (and ('root.C %b))
+ (and ('root.A) ('root.B (id %b))))
+(table 'root.f (ground (primarykey 1)) ((%b 'root.B) (%c 'root.C)))
+(law
+ 'root.f.foreignKey
+ enforced
+ ((%b 'root.B) (%c 'root.C))
+ (and ('root.f %b %c))
+ (and ('root.A) ('root.B (id %b)) ('root.C (id %c) %b)))
+(law
+ 'root.f.total
+ monitored
+ ((%b 'root.B))
+ (and ('root.A) ('root.B (id %b)))
+ (and ('root.f %b)))
 ```
 
 -- messages

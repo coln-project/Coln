@@ -10,15 +10,15 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.Pair (table (ground) ((%x 'root.X) (%x/a 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.Pair.foreignKey
- (law
-  enforced
-  ((%x 'root.X) (%x/a 'root.X))
-  (('root.Pair %x %x/a))
-  (('root.X (id %x)) ('root.X (id %x/a)))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.Pair (ground) ((%x 'root.X) (%x/a 'root.X)))
+(law
+ 'root.Pair.foreignKey
+ enforced
+ ((%x 'root.X) (%x/a 'root.X))
+ (and ('root.Pair %x %x/a))
+ (and ('root.X (id %x)) ('root.X (id %x/a))))
 ```
 
 -- messages

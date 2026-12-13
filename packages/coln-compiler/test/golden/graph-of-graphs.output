@@ -57,177 +57,187 @@ end
 realm named GraphOfGraphsRealm
 
 ```flir
-('root.base.V (table (ground) ()))
-('root.base.E (table (ground) ((%a 'root.base.V) (%b 'root.base.V))))
-('root.fiber.V (table (ground) ((%a 'root.base.V))))
-('root.fiber.E
- (table (ground) ((%a 'root.base.V) (%b 'root.fiber.V) (%c 'root.fiber.V))))
-('root.action.V
- (table
-  (ground (primarykey 4))
-  ((%v0 'root.base.V)
-   (%v1 'root.base.V)
-   (%a 'root.base.E)
-   (%b 'root.fiber.V)
-   (%c 'root.fiber.V))))
-('root.action.E
- (table
-  (ground (primarykey 6))
-  ((%v0 'root.base.V)
-   (%v1 'root.base.V)
-   (%a 'root.base.E)
-   (%v0/a 'root.fiber.V)
-   (%v1/a 'root.fiber.V)
-   (%b 'root.fiber.E)
-   (%c 'root.fiber.E))))
-('init.connection.t
- (table
-  view
-  ((%a.base 'root.base.V)
-   (%a.fiber 'root.fiber.V)
-   (%b.base 'root.base.V)
-   (%b.fiber 'root.fiber.V))))
-('view.total.V (table view ((%V.base 'root.base.V) (%V.fiber 'root.fiber.V))))
-('view.total.E
- (table
-  view
-  ((%v0.base 'root.base.V)
-   (%v0.fiber 'root.fiber.V)
-   (%v1.base 'root.base.V)
-   (%v1.fiber 'root.fiber.V)
-   (%E.base 'root.base.E)
-   (%E.fiber 'root.fiber.E))))
-('init.connection.refl
- (rule
-  ((%v.base 'root.base.V) (%v.fiber 'root.fiber.V))
-  (('root.base.V (id %v.base)) ('root.fiber.V (id %v.fiber) %v.base))
-  ('init.connection.t %v.base %v.fiber %v.base %v.fiber)))
-('init.connection.snoc
- (rule
-  ((%v0.base 'root.base.V)
-   (%v0.fiber 'root.fiber.V)
-   (%v1.base 'root.base.V)
-   (%v1.fiber 'root.fiber.V)
-   (%v2.base 'root.base.V)
-   (%v2.fiber 'root.fiber.V)
-   (%b.base 'root.base.E)
-   (%b.fiber 'root.fiber.E)
-   (%c 'root.fiber.V))
-  (('root.action.V %v1.base %v2.base %b.base %v1.fiber %c)
-   ('root.base.V (id %v0.base))
-   ('root.fiber.V (id %v0.fiber) %v0.base)
-   ('root.base.V (id %v1.base))
-   ('root.fiber.V (id %v1.fiber) %v1.base)
-   ('root.base.V (id %v2.base))
-   ('root.fiber.V (id %v2.fiber) %v2.base)
-   ('init.connection.t %v0.base %v0.fiber %v1.base %v1.fiber)
-   ('root.base.E (id %b.base) %v1.base %v2.base)
-   ('root.fiber.E (id %b.fiber) %v2.base %c %v2.fiber))
-  ('init.connection.t %v0.base %v0.fiber %v2.base %v2.fiber)))
-('view.total.V.definition
- (rule
-  ((%V.base 'root.base.V) (%V.fiber 'root.fiber.V))
-  (('root.base.V (id %V.base)) ('root.fiber.V (id %V.fiber) %V.base))
-  ('view.total.V %V.base %V.fiber)))
-('view.total.E.definition
- (rule
-  ((%v0.base 'root.base.V)
-   (%v0.fiber 'root.fiber.V)
-   (%v1.base 'root.base.V)
-   (%v1.fiber 'root.fiber.V)
-   (%E.base 'root.base.E)
-   (%E.fiber 'root.fiber.E)
-   (%a 'root.fiber.V))
-  (('root.action.V %v0.base %v1.base %E.base %v0.fiber %a)
-   ('root.base.V (id %v0.base))
-   ('root.fiber.V (id %v0.fiber) %v0.base)
-   ('root.base.V (id %v1.base))
-   ('root.fiber.V (id %v1.fiber) %v1.base)
-   ('root.base.E (id %E.base) %v0.base %v1.base)
-   ('root.fiber.E (id %E.fiber) %v1.base %a %v1.fiber))
-  ('view.total.E %v0.base %v0.fiber %v1.base %v1.fiber %E.base %E.fiber)))
-('root.base.V.foreignKey (law enforced () (('root.base.V)) ()))
-('root.base.E.foreignKey
- (law
-  enforced
-  ((%a 'root.base.V) (%b 'root.base.V))
-  (('root.base.E %a %b))
-  (('root.base.V (id %a)) ('root.base.V (id %b)))))
-('root.fiber.V.foreignKey
- (law
-  enforced
-  ((%a 'root.base.V))
-  (('root.fiber.V %a))
-  (('root.base.V (id %a)))))
-('root.fiber.E.foreignKey
- (law
-  enforced
-  ((%a 'root.base.V) (%b 'root.fiber.V) (%c 'root.fiber.V))
-  (('root.fiber.E %a %b %c))
-  (('root.base.V (id %a))
-   ('root.fiber.V (id %b) %a)
-   ('root.fiber.V (id %c) %a))))
-('root.action.V.foreignKey
- (law
-  enforced
-  ((%v0 'root.base.V)
-   (%v1 'root.base.V)
-   (%a 'root.base.E)
-   (%b 'root.fiber.V)
-   (%c 'root.fiber.V))
-  (('root.action.V %v0 %v1 %a %b %c))
-  (('root.base.V (id %v0))
-   ('root.base.V (id %v1))
-   ('root.base.E (id %a) %v0 %v1)
-   ('root.fiber.V (id %b) %v0)
-   ('root.fiber.V (id %c) %v1))))
-('root.action.V.total
- (law
-  monitored
-  ((%v0 'root.base.V) (%v1 'root.base.V) (%a 'root.base.E) (%b 'root.fiber.V))
-  (('root.base.V (id %v0))
-   ('root.base.V (id %v1))
-   ('root.base.E (id %a) %v0 %v1)
-   ('root.fiber.V (id %b) %v0))
-  (('root.action.V %v0 %v1 %a %b))))
-('root.action.E.foreignKey
- (law
-  enforced
-  ((%v0 'root.base.V)
-   (%v1 'root.base.V)
-   (%a 'root.base.E)
-   (%v0/a 'root.fiber.V)
-   (%v1/a 'root.fiber.V)
-   (%b 'root.fiber.E)
-   (%c 'root.fiber.E)
-   (%d 'root.fiber.V)
-   (%e 'root.fiber.V))
-  (('root.action.V %v0 %v1 %a %v0/a %d)
-   ('root.action.V %v0 %v1 %a %v1/a %e)
-   ('root.action.E %v0 %v1 %a %v0/a %v1/a %b %c))
-  (('root.base.V (id %v0))
-   ('root.base.V (id %v1))
-   ('root.base.E (id %a) %v0 %v1)
-   ('root.fiber.V (id %v0/a) %v0)
-   ('root.fiber.V (id %v1/a) %v0)
-   ('root.fiber.E (id %b) %v0 %v0/a %v1/a)
-   ('root.fiber.E (id %c) %v1 %d %e))))
-('root.action.E.total
- (law
-  monitored
-  ((%v0 'root.base.V)
-   (%v1 'root.base.V)
-   (%a 'root.base.E)
-   (%v0/a 'root.fiber.V)
-   (%v1/a 'root.fiber.V)
-   (%b 'root.fiber.E))
-  (('root.base.V (id %v0))
-   ('root.base.V (id %v1))
-   ('root.base.E (id %a) %v0 %v1)
-   ('root.fiber.V (id %v0/a) %v0)
-   ('root.fiber.V (id %v1/a) %v0)
-   ('root.fiber.E (id %b) %v0 %v0/a %v1/a))
-  (('root.action.E %v0 %v1 %a %v0/a %v1/a %b))))
+(table 'root.base.V (ground) ())
+(law 'root.base.V.foreignKey enforced () (and ('root.base.V)) (and))
+(table 'root.base.E (ground) ((%a 'root.base.V) (%b 'root.base.V)))
+(law
+ 'root.base.E.foreignKey
+ enforced
+ ((%a 'root.base.V) (%b 'root.base.V))
+ (and ('root.base.E %a %b))
+ (and ('root.base.V (id %a)) ('root.base.V (id %b))))
+(table 'root.fiber.V (ground) ((%a 'root.base.V)))
+(law
+ 'root.fiber.V.foreignKey
+ enforced
+ ((%a 'root.base.V))
+ (and ('root.fiber.V %a))
+ (and ('root.base.V (id %a))))
+(table
+ 'root.fiber.E
+ (ground)
+ ((%a 'root.base.V) (%b 'root.fiber.V) (%c 'root.fiber.V)))
+(law
+ 'root.fiber.E.foreignKey
+ enforced
+ ((%a 'root.base.V) (%b 'root.fiber.V) (%c 'root.fiber.V))
+ (and ('root.fiber.E %a %b %c))
+ (and
+  ('root.base.V (id %a))
+  ('root.fiber.V (id %b) %a)
+  ('root.fiber.V (id %c) %a)))
+(table
+ 'root.action.V
+ (ground (primarykey 4))
+ ((%v0 'root.base.V)
+  (%v1 'root.base.V)
+  (%a 'root.base.E)
+  (%b 'root.fiber.V)
+  (%c 'root.fiber.V)))
+(law
+ 'root.action.V.foreignKey
+ enforced
+ ((%v0 'root.base.V)
+  (%v1 'root.base.V)
+  (%a 'root.base.E)
+  (%b 'root.fiber.V)
+  (%c 'root.fiber.V))
+ (and ('root.action.V %v0 %v1 %a %b %c))
+ (and
+  ('root.base.V (id %v0))
+  ('root.base.V (id %v1))
+  ('root.base.E (id %a) %v0 %v1)
+  ('root.fiber.V (id %b) %v0)
+  ('root.fiber.V (id %c) %v1)))
+(law
+ 'root.action.V.total
+ monitored
+ ((%v0 'root.base.V) (%v1 'root.base.V) (%a 'root.base.E) (%b 'root.fiber.V))
+ (and
+  ('root.base.V (id %v0))
+  ('root.base.V (id %v1))
+  ('root.base.E (id %a) %v0 %v1)
+  ('root.fiber.V (id %b) %v0))
+ (and ('root.action.V %v0 %v1 %a %b)))
+(table
+ 'root.action.E
+ (ground (primarykey 6))
+ ((%v0 'root.base.V)
+  (%v1 'root.base.V)
+  (%a 'root.base.E)
+  (%v0/a 'root.fiber.V)
+  (%v1/a 'root.fiber.V)
+  (%b 'root.fiber.E)
+  (%c 'root.fiber.E)))
+(law
+ 'root.action.E.foreignKey
+ enforced
+ ((%v0 'root.base.V)
+  (%v1 'root.base.V)
+  (%a 'root.base.E)
+  (%v0/a 'root.fiber.V)
+  (%v1/a 'root.fiber.V)
+  (%b 'root.fiber.E)
+  (%c 'root.fiber.E)
+  (%d 'root.fiber.V)
+  (%e 'root.fiber.V))
+ (and
+  ('root.action.V %v0 %v1 %a %v0/a %d)
+  ('root.action.V %v0 %v1 %a %v1/a %e)
+  ('root.action.E %v0 %v1 %a %v0/a %v1/a %b %c))
+ (and
+  ('root.base.V (id %v0))
+  ('root.base.V (id %v1))
+  ('root.base.E (id %a) %v0 %v1)
+  ('root.fiber.V (id %v0/a) %v0)
+  ('root.fiber.V (id %v1/a) %v0)
+  ('root.fiber.E (id %b) %v0 %v0/a %v1/a)
+  ('root.fiber.E (id %c) %v1 %d %e)))
+(law
+ 'root.action.E.total
+ monitored
+ ((%v0 'root.base.V)
+  (%v1 'root.base.V)
+  (%a 'root.base.E)
+  (%v0/a 'root.fiber.V)
+  (%v1/a 'root.fiber.V)
+  (%b 'root.fiber.E))
+ (and
+  ('root.base.V (id %v0))
+  ('root.base.V (id %v1))
+  ('root.base.E (id %a) %v0 %v1)
+  ('root.fiber.V (id %v0/a) %v0)
+  ('root.fiber.V (id %v1/a) %v0)
+  ('root.fiber.E (id %b) %v0 %v0/a %v1/a))
+ (and ('root.action.E %v0 %v1 %a %v0/a %v1/a %b)))
+(table
+ 'init.connection.t
+ view
+ ((%a.base 'root.base.V)
+  (%a.fiber 'root.fiber.V)
+  (%b.base 'root.base.V)
+  (%b.fiber 'root.fiber.V)))
+(rule
+ 'init.connection.refl
+ ((%v.base 'root.base.V) (%v.fiber 'root.fiber.V))
+ (and ('root.base.V (id %v.base)) ('root.fiber.V (id %v.fiber) %v.base))
+ ('init.connection.t %v.base %v.fiber %v.base %v.fiber))
+(rule
+ 'init.connection.snoc
+ ((%v0.base 'root.base.V)
+  (%v0.fiber 'root.fiber.V)
+  (%v1.base 'root.base.V)
+  (%v1.fiber 'root.fiber.V)
+  (%v2.base 'root.base.V)
+  (%v2.fiber 'root.fiber.V)
+  (%b.base 'root.base.E)
+  (%b.fiber 'root.fiber.E)
+  (%c 'root.fiber.V))
+ (and
+  ('root.action.V %v1.base %v2.base %b.base %v1.fiber %c)
+  ('root.base.V (id %v0.base))
+  ('root.fiber.V (id %v0.fiber) %v0.base)
+  ('root.base.V (id %v1.base))
+  ('root.fiber.V (id %v1.fiber) %v1.base)
+  ('root.base.V (id %v2.base))
+  ('root.fiber.V (id %v2.fiber) %v2.base)
+  ('init.connection.t %v0.base %v0.fiber %v1.base %v1.fiber)
+  ('root.base.E (id %b.base) %v1.base %v2.base)
+  ('root.fiber.E (id %b.fiber) %v2.base %c %v2.fiber))
+ ('init.connection.t %v0.base %v0.fiber %v2.base %v2.fiber))
+(table 'view.total.V view ((%V.base 'root.base.V) (%V.fiber 'root.fiber.V)))
+(rule
+ 'view.total.V.definition
+ ((%V.base 'root.base.V) (%V.fiber 'root.fiber.V))
+ (and ('root.base.V (id %V.base)) ('root.fiber.V (id %V.fiber) %V.base))
+ ('view.total.V %V.base %V.fiber))
+(table
+ 'view.total.E
+ view
+ ((%v0.base 'root.base.V)
+  (%v0.fiber 'root.fiber.V)
+  (%v1.base 'root.base.V)
+  (%v1.fiber 'root.fiber.V)
+  (%E.base 'root.base.E)
+  (%E.fiber 'root.fiber.E)))
+(rule
+ 'view.total.E.definition
+ ((%v0.base 'root.base.V)
+  (%v0.fiber 'root.fiber.V)
+  (%v1.base 'root.base.V)
+  (%v1.fiber 'root.fiber.V)
+  (%E.base 'root.base.E)
+  (%E.fiber 'root.fiber.E)
+  (%a 'root.fiber.V))
+ (and
+  ('root.action.V %v0.base %v1.base %E.base %v0.fiber %a)
+  ('root.base.V (id %v0.base))
+  ('root.fiber.V (id %v0.fiber) %v0.base)
+  ('root.base.V (id %v1.base))
+  ('root.fiber.V (id %v1.fiber) %v1.base)
+  ('root.base.E (id %E.base) %v0.base %v1.base)
+  ('root.fiber.E (id %E.fiber) %v1.base %a %v1.fiber))
+ ('view.total.E %v0.base %v0.fiber %v1.base %v1.fiber %E.base %E.fiber))
 ```
 
 -- messages

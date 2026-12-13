@@ -31,18 +31,18 @@ end
 realm named TRealm
 
 ```flir
-('root.model.X (table (ground) ()))
-('root.boxed
- (table
-  (ground)
-  ((%a.key int) (%a.modelValue 'root.model.X) (%a.value string))))
-('root.model.X.foreignKey (law enforced () (('root.model.X)) ()))
-('root.boxed.foreignKey
- (law
-  enforced
-  ((%a.key int) (%a.modelValue 'root.model.X) (%a.value string))
-  (('root.boxed %a.key %a.modelValue %a.value))
-  (('root.model.X (id %a.modelValue)))))
+(table 'root.model.X (ground) ())
+(law 'root.model.X.foreignKey enforced () (and ('root.model.X)) (and))
+(table
+ 'root.boxed
+ (ground)
+ ((%a.key int) (%a.modelValue 'root.model.X) (%a.value string)))
+(law
+ 'root.boxed.foreignKey
+ enforced
+ ((%a.key int) (%a.modelValue 'root.model.X) (%a.value string))
+ (and ('root.boxed %a.key %a.modelValue %a.value))
+ (and ('root.model.X (id %a.modelValue))))
 ```
 
 -- messages

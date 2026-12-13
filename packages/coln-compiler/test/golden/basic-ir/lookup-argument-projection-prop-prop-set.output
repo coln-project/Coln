@@ -13,21 +13,21 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground (primarykey 0)) ()))
-('root.B (table (ground (primarykey 0)) ()))
-('root.E (table (ground) ()))
-('root.nextedge (table (ground (primarykey 0)) ((%a 'root.E))))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey (law enforced () (('root.B)) (('root.A))))
-('root.E.foreignKey (law enforced () (('root.E)) (('root.A) ('root.B))))
-('root.next (law monitored () (('root.A)) (('root.B))))
-('root.nextedge.foreignKey
- (law
-  enforced
-  ((%a 'root.E))
-  (('root.nextedge %a))
-  (('root.A) ('root.E (id %a)))))
-('root.nextedge.total (law monitored () (('root.A)) (('root.nextedge))))
+(table 'root.A (ground (primarykey 0)) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground (primarykey 0)) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and ('root.A)))
+(table 'root.E (ground) ())
+(law 'root.E.foreignKey enforced () (and ('root.E)) (and ('root.A) ('root.B)))
+(law 'root.next monitored () (and ('root.A)) (and ('root.B)))
+(table 'root.nextedge (ground (primarykey 0)) ((%a 'root.E)))
+(law
+ 'root.nextedge.foreignKey
+ enforced
+ ((%a 'root.E))
+ (and ('root.nextedge %a))
+ (and ('root.A) ('root.E (id %a))))
+(law 'root.nextedge.total monitored () (and ('root.A)) (and ('root.nextedge)))
 ```
 
 -- messages

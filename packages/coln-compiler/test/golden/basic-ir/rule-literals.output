@@ -13,38 +13,46 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.count (table (ground (primarykey 1)) ((%a 'root.X) (%b int))))
-('root.label (table (ground (primarykey 1)) ((%a 'root.X) (%b string))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.count.foreignKey
- (law
-  enforced
-  ((%a 'root.X) (%b int))
-  (('root.count %a %b))
-  (('root.X (id %a)))))
-('root.count.total
- (law monitored ((%a 'root.X)) (('root.X (id %a))) (('root.count %a))))
-('root.label.foreignKey
- (law
-  enforced
-  ((%a 'root.X) (%b string))
-  (('root.label %a %b))
-  (('root.X (id %a)))))
-('root.label.total
- (law monitored ((%a 'root.X)) (('root.X (id %a))) (('root.label %a))))
-('root.countIs19
- (law
-  monitored
-  ((%x 'root.X) (%a int))
-  (('root.count %x %a) ('root.X (id %x)))
-  ((= int %a 19))))
-('root.labelIsZombocom
- (law
-  monitored
-  ((%x 'root.X) (%a string))
-  (('root.label %x %a) ('root.X (id %x)))
-  ((= string %a "zombocom"))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.count (ground (primarykey 1)) ((%a 'root.X) (%b int)))
+(law
+ 'root.count.foreignKey
+ enforced
+ ((%a 'root.X) (%b int))
+ (and ('root.count %a %b))
+ (and ('root.X (id %a))))
+(law
+ 'root.count.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.count %a)))
+(table 'root.label (ground (primarykey 1)) ((%a 'root.X) (%b string)))
+(law
+ 'root.label.foreignKey
+ enforced
+ ((%a 'root.X) (%b string))
+ (and ('root.label %a %b))
+ (and ('root.X (id %a))))
+(law
+ 'root.label.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.label %a)))
+(law
+ 'root.countIs19
+ monitored
+ ((%x 'root.X) (%a int))
+ (and ('root.count %x %a) ('root.X (id %x)))
+ (and (`=` int %a 19)))
+(law
+ 'root.labelIsZombocom
+ monitored
+ ((%x 'root.X) (%a string))
+ (and ('root.label %x %a) ('root.X (id %x)))
+ (and (`=` string %a "zombocom")))
 ```
 
 -- messages

@@ -14,8 +14,8 @@ value: Base
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
 ```
 
 -- messages

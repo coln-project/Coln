@@ -172,6 +172,7 @@ test-suite coln-compiler-test
     base,
     bytestring,
     coln-compiler,
+    coln-flir,
     containers,
     diagnostician,
     directory,

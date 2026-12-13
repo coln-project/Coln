@@ -23,6 +23,7 @@ import Data.Text.Lazy.Encoding qualified as TLE
 import FNotation
 import Prettyprinter
 import Prettyprinter.Render.Text
+import SExp.Datum
 import System.Directory (createDirectoryIfMissing, doesFileExist, listDirectory, removePathForcibly)
 import System.FilePath (replaceExtension, takeBaseName, takeExtension, (</>))
 import System.IO
@@ -73,7 +74,7 @@ prettyRealm ge (x, r) = do
     [ "realm named" <+> dpretty x
     , ""
     , "```flir"
-    , dpretty ir
+    , vsep $ fmap pretty $ serMany ir
     , "```"
     ]
 

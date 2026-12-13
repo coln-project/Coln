@@ -20,32 +20,36 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.first
- (table (ground (primarykey 0)) ((%a.left 'root.X) (%a.right 'root.X))))
-('root.second
- (table (ground (primarykey 0)) ((%a.left 'root.X) (%a.right 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.first.foreignKey
- (law
-  enforced
-  ((%a.left 'root.X) (%a.right 'root.X))
-  (('root.first %a.left %a.right))
-  (('root.X (id %a.left)) ('root.X (id %a.right)))))
-('root.first.total (law monitored () () (('root.first))))
-('root.second.foreignKey
- (law
-  enforced
-  ((%a.left 'root.X) (%a.right 'root.X))
-  (('root.second %a.left %a.right))
-  (('root.X (id %a.left)) ('root.X (id %a.right)))))
-('root.second.total (law monitored () () (('root.second))))
-('root.same
- (law
-  monitored
-  ((%a.left 'root.X) (%a.right 'root.X) (%b.left 'root.X) (%b.right 'root.X))
-  (('root.first %a.left %a.right) ('root.second %b.left %b.right))
-  ((= 'root.X %a.left %b.left) (= 'root.X %a.right %b.right))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table
+ 'root.first
+ (ground (primarykey 0))
+ ((%a.left 'root.X) (%a.right 'root.X)))
+(law
+ 'root.first.foreignKey
+ enforced
+ ((%a.left 'root.X) (%a.right 'root.X))
+ (and ('root.first %a.left %a.right))
+ (and ('root.X (id %a.left)) ('root.X (id %a.right))))
+(law 'root.first.total monitored () (and) (and ('root.first)))
+(table
+ 'root.second
+ (ground (primarykey 0))
+ ((%a.left 'root.X) (%a.right 'root.X)))
+(law
+ 'root.second.foreignKey
+ enforced
+ ((%a.left 'root.X) (%a.right 'root.X))
+ (and ('root.second %a.left %a.right))
+ (and ('root.X (id %a.left)) ('root.X (id %a.right))))
+(law 'root.second.total monitored () (and) (and ('root.second)))
+(law
+ 'root.same
+ monitored
+ ((%a.left 'root.X) (%a.right 'root.X) (%b.left 'root.X) (%b.right 'root.X))
+ (and ('root.first %a.left %a.right) ('root.second %b.left %b.right))
+ (and (`=` 'root.X %a.left %b.left) (`=` 'root.X %a.right %b.right)))
 ```
 
 -- messages

@@ -25,75 +25,84 @@ end
 realm named AnalysisRealm
 
 ```flir
-('root.Addr (table (ground) ()))
-('root.Ref (table (ground) ()))
-('root.Field (table (ground) ()))
-('root.assign (table (ground) ((%x 'root.Ref) (%y 'root.Ref))))
-('root.assign-to-field
- (table (ground) ((%x 'root.Ref) (%f 'root.Field) (%y 'root.Ref))))
-('root.assign-from-field
- (table (ground) ((%x 'root.Ref) (%y 'root.Ref) (%f 'root.Field))))
-('init.analysis.points-to (table view ((%a 'root.Ref) (%b 'root.Addr))))
-('init.analysis.points-to-field
- (table view ((%a 'root.Ref) (%b 'root.Field) (%c 'root.Addr))))
-('init.analysis.points-to/assign
- (rule
-  ((%x 'root.Ref) (%y 'root.Ref) (%a 'root.Addr) (%b 'root.assign))
-  (('root.Ref (id %x))
-   ('root.Ref (id %y))
-   ('root.Addr (id %a))
-   ('root.assign (id %b) %x %y)
-   ('init.analysis.points-to %y %a))
-  ('init.analysis.points-to %x %a)))
-('init.analysis.points-to-field/assign
- (rule
-  ((%x 'root.Ref)
-   (%f 'root.Field)
-   (%y 'root.Ref)
-   (%a 'root.Addr)
-   (%b 'root.assign-to-field))
-  (('root.Ref (id %x))
-   ('root.Field (id %f))
-   ('root.Ref (id %y))
-   ('root.Addr (id %a))
-   ('root.assign-to-field (id %b) %x %f %y)
-   ('init.analysis.points-to %y %a))
-  ('init.analysis.points-to-field %x %f %a)))
-('init.analysis.points-to/field-assign
- (rule
-  ((%x 'root.Ref)
-   (%y 'root.Ref)
-   (%f 'root.Field)
-   (%a 'root.Addr)
-   (%b 'root.assign-from-field))
-  (('root.Ref (id %x))
-   ('root.Ref (id %y))
-   ('root.Field (id %f))
-   ('root.Addr (id %a))
-   ('root.assign-from-field (id %b) %x %y %f)
-   ('init.analysis.points-to-field %y %f %a))
-  ('init.analysis.points-to %x %a)))
-('root.Addr.foreignKey (law enforced () (('root.Addr)) ()))
-('root.Ref.foreignKey (law enforced () (('root.Ref)) ()))
-('root.Field.foreignKey (law enforced () (('root.Field)) ()))
-('root.assign.foreignKey
- (law
-  enforced
-  ((%x 'root.Ref) (%y 'root.Ref))
-  (('root.assign %x %y))
-  (('root.Ref (id %x)) ('root.Ref (id %y)))))
-('root.assign-to-field.foreignKey
- (law
-  enforced
-  ((%x 'root.Ref) (%f 'root.Field) (%y 'root.Ref))
-  (('root.assign-to-field %x %f %y))
-  (('root.Ref (id %x)) ('root.Field (id %f)) ('root.Ref (id %y)))))
-('root.assign-from-field.foreignKey
- (law
-  enforced
-  ((%x 'root.Ref) (%y 'root.Ref) (%f 'root.Field))
-  (('root.assign-from-field %x %y %f))
-  (('root.Ref (id %x)) ('root.Ref (id %y)) ('root.Field (id %f)))))
+(table 'root.Addr (ground) ())
+(law 'root.Addr.foreignKey enforced () (and ('root.Addr)) (and))
+(table 'root.Ref (ground) ())
+(law 'root.Ref.foreignKey enforced () (and ('root.Ref)) (and))
+(table 'root.Field (ground) ())
+(law 'root.Field.foreignKey enforced () (and ('root.Field)) (and))
+(table 'root.assign (ground) ((%x 'root.Ref) (%y 'root.Ref)))
+(law
+ 'root.assign.foreignKey
+ enforced
+ ((%x 'root.Ref) (%y 'root.Ref))
+ (and ('root.assign %x %y))
+ (and ('root.Ref (id %x)) ('root.Ref (id %y))))
+(table
+ 'root.assign-to-field
+ (ground)
+ ((%x 'root.Ref) (%f 'root.Field) (%y 'root.Ref)))
+(law
+ 'root.assign-to-field.foreignKey
+ enforced
+ ((%x 'root.Ref) (%f 'root.Field) (%y 'root.Ref))
+ (and ('root.assign-to-field %x %f %y))
+ (and ('root.Ref (id %x)) ('root.Field (id %f)) ('root.Ref (id %y))))
+(table
+ 'root.assign-from-field
+ (ground)
+ ((%x 'root.Ref) (%y 'root.Ref) (%f 'root.Field)))
+(law
+ 'root.assign-from-field.foreignKey
+ enforced
+ ((%x 'root.Ref) (%y 'root.Ref) (%f 'root.Field))
+ (and ('root.assign-from-field %x %y %f))
+ (and ('root.Ref (id %x)) ('root.Ref (id %y)) ('root.Field (id %f))))
+(table 'init.analysis.points-to view ((%a 'root.Ref) (%b 'root.Addr)))
+(table
+ 'init.analysis.points-to-field
+ view
+ ((%a 'root.Ref) (%b 'root.Field) (%c 'root.Addr)))
+(rule
+ 'init.analysis.points-to/assign
+ ((%x 'root.Ref) (%y 'root.Ref) (%a 'root.Addr) (%b 'root.assign))
+ (and
+  ('root.Ref (id %x))
+  ('root.Ref (id %y))
+  ('root.Addr (id %a))
+  ('root.assign (id %b) %x %y)
+  ('init.analysis.points-to %y %a))
+ ('init.analysis.points-to %x %a))
+(rule
+ 'init.analysis.points-to-field/assign
+ ((%x 'root.Ref)
+  (%f 'root.Field)
+  (%y 'root.Ref)
+  (%a 'root.Addr)
+  (%b 'root.assign-to-field))
+ (and
+  ('root.Ref (id %x))
+  ('root.Field (id %f))
+  ('root.Ref (id %y))
+  ('root.Addr (id %a))
+  ('root.assign-to-field (id %b) %x %f %y)
+  ('init.analysis.points-to %y %a))
+ ('init.analysis.points-to-field %x %f %a))
+(rule
+ 'init.analysis.points-to/field-assign
+ ((%x 'root.Ref)
+  (%y 'root.Ref)
+  (%f 'root.Field)
+  (%a 'root.Addr)
+  (%b 'root.assign-from-field))
+ (and
+  ('root.Ref (id %x))
+  ('root.Ref (id %y))
+  ('root.Field (id %f))
+  ('root.Addr (id %a))
+  ('root.assign-from-field (id %b) %x %y %f)
+  ('init.analysis.points-to-field %y %f %a))
+ ('init.analysis.points-to %x %a))
 ```
 
 -- messages

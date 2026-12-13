@@ -29,62 +29,76 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.key (table (ground (primarykey 1)) ((%a 'root.X) (%b.rank int))))
-('root.PayloadAt (table (ground) ((%a int))))
-('root.slot (table (ground (primarykey 1)) ((%x 'root.X) (%a 'root.PayloadAt))))
-('root.payload
- (table
-  (ground (primarykey 2))
-  ((%rank int) (%a 'root.PayloadAt) (%b.name string))))
-('root.E (table (ground) ((%a string))))
-('root.edge (table (ground (primarykey 1)) ((%x 'root.X) (%a 'root.E))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.key.foreignKey
- (law
-  enforced
-  ((%a 'root.X) (%b.rank int))
-  (('root.key %a %b.rank))
-  (('root.X (id %a)))))
-('root.key.total
- (law monitored ((%a 'root.X)) (('root.X (id %a))) (('root.key %a))))
-('root.PayloadAt.foreignKey (law enforced ((%a int)) (('root.PayloadAt %a)) ()))
-('root.slot.foreignKey
- (law
-  enforced
-  ((%x 'root.X) (%a 'root.PayloadAt) (%b.rank int))
-  (('root.key %x %b.rank) ('root.slot %x %a))
-  (('root.X (id %x)) ('root.PayloadAt (id %a) %b.rank))))
-('root.slot.total
- (law monitored ((%x 'root.X)) (('root.X (id %x))) (('root.slot %x))))
-('root.payload.foreignKey
- (law
-  enforced
-  ((%rank int) (%a 'root.PayloadAt) (%b.name string))
-  (('root.payload %rank %a %b.name))
-  (('root.PayloadAt (id %a) %rank))))
-('root.payload.total
- (law
-  monitored
-  ((%rank int) (%a 'root.PayloadAt))
-  (('root.PayloadAt (id %a) %rank))
-  (('root.payload %rank %a))))
-('root.E.foreignKey (law enforced ((%a string)) (('root.E %a)) ()))
-('root.edge.foreignKey
- (law
-  enforced
-  ((%x 'root.X)
-   (%a 'root.E)
-   (%b.name string)
-   (%c.rank int)
-   (%d 'root.PayloadAt))
-  (('root.key %x %c.rank)
-   ('root.slot %x %d)
-   ('root.payload %c.rank %d %b.name)
-   ('root.edge %x %a))
-  (('root.X (id %x)) ('root.E (id %a) %b.name))))
-('root.edge.total
- (law monitored ((%x 'root.X)) (('root.X (id %x))) (('root.edge %x))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.key (ground (primarykey 1)) ((%a 'root.X) (%b.rank int)))
+(law
+ 'root.key.foreignKey
+ enforced
+ ((%a 'root.X) (%b.rank int))
+ (and ('root.key %a %b.rank))
+ (and ('root.X (id %a))))
+(law
+ 'root.key.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.key %a)))
+(table 'root.PayloadAt (ground) ((%a int)))
+(law
+ 'root.PayloadAt.foreignKey
+ enforced
+ ((%a int))
+ (and ('root.PayloadAt %a))
+ (and))
+(table 'root.slot (ground (primarykey 1)) ((%x 'root.X) (%a 'root.PayloadAt)))
+(law
+ 'root.slot.foreignKey
+ enforced
+ ((%x 'root.X) (%a 'root.PayloadAt) (%b.rank int))
+ (and ('root.key %x %b.rank) ('root.slot %x %a))
+ (and ('root.X (id %x)) ('root.PayloadAt (id %a) %b.rank)))
+(law
+ 'root.slot.total
+ monitored
+ ((%x 'root.X))
+ (and ('root.X (id %x)))
+ (and ('root.slot %x)))
+(table
+ 'root.payload
+ (ground (primarykey 2))
+ ((%rank int) (%a 'root.PayloadAt) (%b.name string)))
+(law
+ 'root.payload.foreignKey
+ enforced
+ ((%rank int) (%a 'root.PayloadAt) (%b.name string))
+ (and ('root.payload %rank %a %b.name))
+ (and ('root.PayloadAt (id %a) %rank)))
+(law
+ 'root.payload.total
+ monitored
+ ((%rank int) (%a 'root.PayloadAt))
+ (and ('root.PayloadAt (id %a) %rank))
+ (and ('root.payload %rank %a)))
+(table 'root.E (ground) ((%a string)))
+(law 'root.E.foreignKey enforced ((%a string)) (and ('root.E %a)) (and))
+(table 'root.edge (ground (primarykey 1)) ((%x 'root.X) (%a 'root.E)))
+(law
+ 'root.edge.foreignKey
+ enforced
+ ((%x 'root.X) (%a 'root.E) (%b.name string) (%c.rank int) (%d 'root.PayloadAt))
+ (and
+  ('root.key %x %c.rank)
+  ('root.slot %x %d)
+  ('root.payload %c.rank %d %b.name)
+  ('root.edge %x %a))
+ (and ('root.X (id %x)) ('root.E (id %a) %b.name)))
+(law
+ 'root.edge.total
+ monitored
+ ((%x 'root.X))
+ (and ('root.X (id %x)))
+ (and ('root.edge %x)))
 ```
 
 -- messages

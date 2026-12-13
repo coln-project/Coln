@@ -19,24 +19,28 @@ end
 realm named TRealm
 
 ```flir
-('root.Key (table (ground) ()))
-('root.f (table (ground (primarykey 1)) ((%a 'root.Key) (%b 'root.Key))))
-('root.boxed (table (ground) ((%a.key 'root.Key) (%a.value string))))
-('root.Key.foreignKey (law enforced () (('root.Key)) ()))
-('root.f.foreignKey
- (law
-  enforced
-  ((%a 'root.Key) (%b 'root.Key))
-  (('root.f %a %b))
-  (('root.Key (id %a)) ('root.Key (id %b)))))
-('root.f.total
- (law monitored ((%a 'root.Key)) (('root.Key (id %a))) (('root.f %a))))
-('root.boxed.foreignKey
- (law
-  enforced
-  ((%a.key 'root.Key) (%a.value string))
-  (('root.boxed %a.key %a.value))
-  (('root.Key (id %a.key)))))
+(table 'root.Key (ground) ())
+(law 'root.Key.foreignKey enforced () (and ('root.Key)) (and))
+(table 'root.f (ground (primarykey 1)) ((%a 'root.Key) (%b 'root.Key)))
+(law
+ 'root.f.foreignKey
+ enforced
+ ((%a 'root.Key) (%b 'root.Key))
+ (and ('root.f %a %b))
+ (and ('root.Key (id %a)) ('root.Key (id %b))))
+(law
+ 'root.f.total
+ monitored
+ ((%a 'root.Key))
+ (and ('root.Key (id %a)))
+ (and ('root.f %a)))
+(table 'root.boxed (ground) ((%a.key 'root.Key) (%a.value string)))
+(law
+ 'root.boxed.foreignKey
+ enforced
+ ((%a.key 'root.Key) (%a.value string))
+ (and ('root.boxed %a.key %a.value))
+ (and ('root.Key (id %a.key))))
 ```
 
 -- messages

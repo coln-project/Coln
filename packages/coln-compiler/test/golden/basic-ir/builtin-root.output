@@ -10,14 +10,14 @@ end
 realm named TRealm
 
 ```flir
-('root (table (ground (primarykey 0)) ((%a.count int) (%a.label string))))
-('root.foreignKey
- (law
-  enforced
-  ((%a.count int) (%a.label string))
-  (('root %a.count %a.label))
-  ()))
-('root.total (law monitored () () (('root))))
+(table 'root (ground (primarykey 0)) ((%a.count int) (%a.label string)))
+(law
+ 'root.foreignKey
+ enforced
+ ((%a.count int) (%a.label string))
+ (and ('root %a.count %a.label))
+ (and))
+(law 'root.total monitored () (and) (and ('root)))
 ```
 
 -- messages

@@ -15,7 +15,7 @@ end
 realm named TRealm
 
 ```flir
-('root (law monitored () () ()))
+(law 'root monitored () (and) (and))
 ```
 
 -- messages

@@ -24,17 +24,17 @@ end
 realm named TRealm
 
 ```flir
-('root
- (table
-  (ground (primarykey 0))
-  ((%a.payload.name string) (%a.payload.inner.rank int))))
-('root.foreignKey
- (law
-  enforced
-  ((%a.payload.name string) (%a.payload.inner.rank int))
-  (('root %a.payload.name %a.payload.inner.rank))
-  ()))
-('root.total (law monitored () () (('root))))
+(table
+ 'root
+ (ground (primarykey 0))
+ ((%a.payload.name string) (%a.payload.inner.rank int)))
+(law
+ 'root.foreignKey
+ enforced
+ ((%a.payload.name string) (%a.payload.inner.rank int))
+ (and ('root %a.payload.name %a.payload.inner.rank))
+ (and))
+(law 'root.total monitored () (and) (and ('root)))
 ```
 
 -- messages

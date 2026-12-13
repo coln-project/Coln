@@ -36,43 +36,45 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.P (table (ground (primarykey 0)) ()))
-('root.first
- (table
-  (ground (primarykey 0))
-  ((%a.inner.value 'root.X) (%a.trailing 'root.X))))
-('root.second
- (table
-  (ground (primarykey 0))
-  ((%a.inner.value 'root.X) (%a.trailing 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.P.foreignKey (law enforced () (('root.P)) ()))
-('root.first.foreignKey
- (law
-  enforced
-  ((%a.inner.value 'root.X) (%a.trailing 'root.X))
-  (('root.first %a.inner.value %a.trailing))
-  (('root.X (id %a.inner.value)) ('root.P) ('root.X (id %a.trailing)))))
-('root.first.total (law monitored () () (('root.first))))
-('root.second.foreignKey
- (law
-  enforced
-  ((%a.inner.value 'root.X) (%a.trailing 'root.X))
-  (('root.second %a.inner.value %a.trailing))
-  (('root.X (id %a.inner.value)) ('root.P) ('root.X (id %a.trailing)))))
-('root.second.total (law monitored () () (('root.second))))
-('root.same
- (law
-  monitored
-  ((%a.inner.value 'root.X)
-   (%a.trailing 'root.X)
-   (%b.inner.value 'root.X)
-   (%b.trailing 'root.X))
-  (('root.first %a.inner.value %a.trailing)
-   ('root.second %b.inner.value %b.trailing))
-  ((= 'root.X %a.inner.value %b.inner.value)
-   (= 'root.X %a.trailing %b.trailing))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.P (ground (primarykey 0)) ())
+(law 'root.P.foreignKey enforced () (and ('root.P)) (and))
+(table
+ 'root.first
+ (ground (primarykey 0))
+ ((%a.inner.value 'root.X) (%a.trailing 'root.X)))
+(law
+ 'root.first.foreignKey
+ enforced
+ ((%a.inner.value 'root.X) (%a.trailing 'root.X))
+ (and ('root.first %a.inner.value %a.trailing))
+ (and ('root.X (id %a.inner.value)) ('root.P) ('root.X (id %a.trailing))))
+(law 'root.first.total monitored () (and) (and ('root.first)))
+(table
+ 'root.second
+ (ground (primarykey 0))
+ ((%a.inner.value 'root.X) (%a.trailing 'root.X)))
+(law
+ 'root.second.foreignKey
+ enforced
+ ((%a.inner.value 'root.X) (%a.trailing 'root.X))
+ (and ('root.second %a.inner.value %a.trailing))
+ (and ('root.X (id %a.inner.value)) ('root.P) ('root.X (id %a.trailing))))
+(law 'root.second.total monitored () (and) (and ('root.second)))
+(law
+ 'root.same
+ monitored
+ ((%a.inner.value 'root.X)
+  (%a.trailing 'root.X)
+  (%b.inner.value 'root.X)
+  (%b.trailing 'root.X))
+ (and
+  ('root.first %a.inner.value %a.trailing)
+  ('root.second %b.inner.value %b.trailing))
+ (and
+  (`=` 'root.X %a.inner.value %b.inner.value)
+  (`=` 'root.X %a.trailing %b.trailing)))
 ```
 
 -- messages

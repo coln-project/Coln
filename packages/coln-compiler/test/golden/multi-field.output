@@ -84,14 +84,14 @@ end
 realm named MultiFieldRealm
 
 ```flir
-('root.T (table (ground) ()))
-('view.pair (table view ((%pair.a 'root.T) (%pair.b 'root.T))))
-('view.pair.definition
- (rule
-  ((%pair.a 'root.T) (%pair.b 'root.T))
-  (('root.T (id %pair.a)) ('root.T (id %pair.b)))
-  ('view.pair %pair.a %pair.b)))
-('root.T.foreignKey (law enforced () (('root.T)) ()))
+(table 'root.T (ground) ())
+(law 'root.T.foreignKey enforced () (and ('root.T)) (and))
+(table 'view.pair view ((%pair.a 'root.T) (%pair.b 'root.T)))
+(rule
+ 'view.pair.definition
+ ((%pair.a 'root.T) (%pair.b 'root.T))
+ (and ('root.T (id %pair.a)) ('root.T (id %pair.b)))
+ ('view.pair %pair.a %pair.b))
 ```
 
 -- messages

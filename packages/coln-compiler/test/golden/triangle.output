@@ -10,45 +10,46 @@ end
 realm named TriangleRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.E (table (ground) ((%a 'root.V) (%b 'root.V))))
-('view.triangle
- (table
-  view
-  ((%triangle.a 'root.V)
-   (%triangle.b 'root.V)
-   (%triangle.c 'root.V)
-   (%triangle.f 'root.E)
-   (%triangle.g 'root.E)
-   (%triangle.h 'root.E))))
-('view.triangle.definition
- (rule
-  ((%triangle.a 'root.V)
-   (%triangle.b 'root.V)
-   (%triangle.c 'root.V)
-   (%triangle.f 'root.E)
-   (%triangle.g 'root.E)
-   (%triangle.h 'root.E))
-  (('root.V (id %triangle.a))
-   ('root.V (id %triangle.b))
-   ('root.V (id %triangle.c))
-   ('root.E (id %triangle.f) %triangle.a %triangle.b)
-   ('root.E (id %triangle.g) %triangle.b %triangle.c)
-   ('root.E (id %triangle.h) %triangle.a %triangle.c))
-  ('view.triangle
-   %triangle.a
-   %triangle.b
-   %triangle.c
-   %triangle.f
-   %triangle.g
-   %triangle.h)))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
-('root.E.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b 'root.V))
-  (('root.E %a %b))
-  (('root.V (id %a)) ('root.V (id %b)))))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.E (ground) ((%a 'root.V) (%b 'root.V)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.V) (%b 'root.V))
+ (and ('root.E %a %b))
+ (and ('root.V (id %a)) ('root.V (id %b))))
+(table
+ 'view.triangle
+ view
+ ((%triangle.a 'root.V)
+  (%triangle.b 'root.V)
+  (%triangle.c 'root.V)
+  (%triangle.f 'root.E)
+  (%triangle.g 'root.E)
+  (%triangle.h 'root.E)))
+(rule
+ 'view.triangle.definition
+ ((%triangle.a 'root.V)
+  (%triangle.b 'root.V)
+  (%triangle.c 'root.V)
+  (%triangle.f 'root.E)
+  (%triangle.g 'root.E)
+  (%triangle.h 'root.E))
+ (and
+  ('root.V (id %triangle.a))
+  ('root.V (id %triangle.b))
+  ('root.V (id %triangle.c))
+  ('root.E (id %triangle.f) %triangle.a %triangle.b)
+  ('root.E (id %triangle.g) %triangle.b %triangle.c)
+  ('root.E (id %triangle.h) %triangle.a %triangle.c))
+ ('view.triangle
+  %triangle.a
+  %triangle.b
+  %triangle.c
+  %triangle.f
+  %triangle.g
+  %triangle.h))
 ```
 
 -- messages

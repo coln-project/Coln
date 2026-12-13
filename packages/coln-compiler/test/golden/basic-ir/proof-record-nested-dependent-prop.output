@@ -25,16 +25,16 @@ end
 realm named TRealm
 
 ```flir
-('root.P (table (ground (primarykey 1)) ((%a int))))
-('root.package (table (ground (primarykey 0)) ((%a.value int))))
-('root.P.foreignKey (law enforced ((%a int)) (('root.P %a)) ()))
-('root.package.foreignKey
- (law
-  enforced
-  ((%a.value int))
-  (('root.package %a.value))
-  (('root.P %a.value))))
-('root.package.total (law monitored () () (('root.package))))
+(table 'root.P (ground (primarykey 1)) ((%a int)))
+(law 'root.P.foreignKey enforced ((%a int)) (and ('root.P %a)) (and))
+(table 'root.package (ground (primarykey 0)) ((%a.value int)))
+(law
+ 'root.package.foreignKey
+ enforced
+ ((%a.value int))
+ (and ('root.package %a.value))
+ (and ('root.P %a.value)))
+(law 'root.package.total monitored () (and) (and ('root.package)))
 ```
 
 -- messages

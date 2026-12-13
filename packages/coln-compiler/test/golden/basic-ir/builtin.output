@@ -11,26 +11,34 @@ end
 realm named TRealm
 
 ```flir
-('root.V (table (ground) ()))
-('root.count (table (ground (primarykey 1)) ((%a 'root.V) (%b int))))
-('root.label (table (ground (primarykey 1)) ((%a 'root.V) (%b string))))
-('root.V.foreignKey (law enforced () (('root.V)) ()))
-('root.count.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b int))
-  (('root.count %a %b))
-  (('root.V (id %a)))))
-('root.count.total
- (law monitored ((%a 'root.V)) (('root.V (id %a))) (('root.count %a))))
-('root.label.foreignKey
- (law
-  enforced
-  ((%a 'root.V) (%b string))
-  (('root.label %a %b))
-  (('root.V (id %a)))))
-('root.label.total
- (law monitored ((%a 'root.V)) (('root.V (id %a))) (('root.label %a))))
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.count (ground (primarykey 1)) ((%a 'root.V) (%b int)))
+(law
+ 'root.count.foreignKey
+ enforced
+ ((%a 'root.V) (%b int))
+ (and ('root.count %a %b))
+ (and ('root.V (id %a))))
+(law
+ 'root.count.total
+ monitored
+ ((%a 'root.V))
+ (and ('root.V (id %a)))
+ (and ('root.count %a)))
+(table 'root.label (ground (primarykey 1)) ((%a 'root.V) (%b string)))
+(law
+ 'root.label.foreignKey
+ enforced
+ ((%a 'root.V) (%b string))
+ (and ('root.label %a %b))
+ (and ('root.V (id %a))))
+(law
+ 'root.label.total
+ monitored
+ ((%a 'root.V))
+ (and ('root.V (id %a)))
+ (and ('root.label %a)))
 ```
 
 -- messages

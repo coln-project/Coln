@@ -24,15 +24,15 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.nested (table (ground) ((%a.inner.value 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.nested.foreignKey
- (law
-  enforced
-  ((%a.inner.value 'root.X))
-  (('root.nested %a.inner.value))
-  (('root.X (id %a.inner.value)))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.nested (ground) ((%a.inner.value 'root.X)))
+(law
+ 'root.nested.foreignKey
+ enforced
+ ((%a.inner.value 'root.X))
+ (and ('root.nested %a.inner.value))
+ (and ('root.X (id %a.inner.value))))
 ```
 
 -- messages

@@ -15,42 +15,58 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground) ()))
-('root.B (table (ground) ()))
-('root.C (table (ground) ()))
-('root.E (table (ground) ((%a 'root.C))))
-('root.first (table (ground (primarykey 1)) ((%a 'root.A) (%b 'root.B))))
-('root.second (table (ground (primarykey 1)) ((%a 'root.B) (%b 'root.C))))
-('root.edge (table (ground (primarykey 1)) ((%x 'root.A) (%a 'root.E))))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey (law enforced () (('root.B)) ()))
-('root.C.foreignKey (law enforced () (('root.C)) ()))
-('root.E.foreignKey
- (law enforced ((%a 'root.C)) (('root.E %a)) (('root.C (id %a)))))
-('root.first.foreignKey
- (law
-  enforced
-  ((%a 'root.A) (%b 'root.B))
-  (('root.first %a %b))
-  (('root.A (id %a)) ('root.B (id %b)))))
-('root.first.total
- (law monitored ((%a 'root.A)) (('root.A (id %a))) (('root.first %a))))
-('root.second.foreignKey
- (law
-  enforced
-  ((%a 'root.B) (%b 'root.C))
-  (('root.second %a %b))
-  (('root.B (id %a)) ('root.C (id %b)))))
-('root.second.total
- (law monitored ((%a 'root.B)) (('root.B (id %a))) (('root.second %a))))
-('root.edge.foreignKey
- (law
-  enforced
-  ((%x 'root.A) (%a 'root.E) (%b 'root.C) (%c 'root.B))
-  (('root.first %x %c) ('root.second %c %b) ('root.edge %x %a))
-  (('root.A (id %x)) ('root.E (id %a) %b))))
-('root.edge.total
- (law monitored ((%x 'root.A)) (('root.A (id %x))) (('root.edge %x))))
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and))
+(table 'root.C (ground) ())
+(law 'root.C.foreignKey enforced () (and ('root.C)) (and))
+(table 'root.E (ground) ((%a 'root.C)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.C))
+ (and ('root.E %a))
+ (and ('root.C (id %a))))
+(table 'root.first (ground (primarykey 1)) ((%a 'root.A) (%b 'root.B)))
+(law
+ 'root.first.foreignKey
+ enforced
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.first %a %b))
+ (and ('root.A (id %a)) ('root.B (id %b))))
+(law
+ 'root.first.total
+ monitored
+ ((%a 'root.A))
+ (and ('root.A (id %a)))
+ (and ('root.first %a)))
+(table 'root.second (ground (primarykey 1)) ((%a 'root.B) (%b 'root.C)))
+(law
+ 'root.second.foreignKey
+ enforced
+ ((%a 'root.B) (%b 'root.C))
+ (and ('root.second %a %b))
+ (and ('root.B (id %a)) ('root.C (id %b))))
+(law
+ 'root.second.total
+ monitored
+ ((%a 'root.B))
+ (and ('root.B (id %a)))
+ (and ('root.second %a)))
+(table 'root.edge (ground (primarykey 1)) ((%x 'root.A) (%a 'root.E)))
+(law
+ 'root.edge.foreignKey
+ enforced
+ ((%x 'root.A) (%a 'root.E) (%b 'root.C) (%c 'root.B))
+ (and ('root.first %x %c) ('root.second %c %b) ('root.edge %x %a))
+ (and ('root.A (id %x)) ('root.E (id %a) %b)))
+(law
+ 'root.edge.total
+ monitored
+ ((%x 'root.A))
+ (and ('root.A (id %x)))
+ (and ('root.edge %x)))
 ```
 
 -- messages

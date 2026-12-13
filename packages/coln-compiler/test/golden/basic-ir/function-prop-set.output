@@ -11,14 +11,18 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground (primarykey 0)) ()))
-('root.Y (table (ground) ()))
-('root.next (table (ground (primarykey 0)) ((%b 'root.Y))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.Y.foreignKey (law enforced () (('root.Y)) ()))
-('root.next.foreignKey
- (law enforced ((%b 'root.Y)) (('root.next %b)) (('root.X) ('root.Y (id %b)))))
-('root.next.total (law monitored () (('root.X)) (('root.next))))
+(table 'root.X (ground (primarykey 0)) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.Y (ground) ())
+(law 'root.Y.foreignKey enforced () (and ('root.Y)) (and))
+(table 'root.next (ground (primarykey 0)) ((%b 'root.Y)))
+(law
+ 'root.next.foreignKey
+ enforced
+ ((%b 'root.Y))
+ (and ('root.next %b))
+ (and ('root.X) ('root.Y (id %b))))
+(law 'root.next.total monitored () (and ('root.X)) (and ('root.next)))
 ```
 
 -- messages

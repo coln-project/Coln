@@ -27,34 +27,36 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.comparison
- (table
-  (ground (primarykey 0))
-  ((%a.first.left 'root.X)
-   (%a.first.right 'root.X)
-   (%a.second.left 'root.X)
-   (%a.second.right 'root.X))))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.comparison.foreignKey
- (law
-  enforced
-  ((%a.first.left 'root.X)
-   (%a.first.right 'root.X)
-   (%a.second.left 'root.X)
-   (%a.second.right 'root.X))
-  (('root.comparison
-    %a.first.left
-    %a.first.right
-    %a.second.left
-    %a.second.right))
-  (('root.X (id %a.first.left))
-   ('root.X (id %a.first.right))
-   ('root.X (id %a.second.left))
-   ('root.X (id %a.second.right))
-   (= 'root.X %a.first.left %a.second.left)
-   (= 'root.X %a.first.right %a.second.right))))
-('root.comparison.total (law monitored () () (('root.comparison))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table
+ 'root.comparison
+ (ground (primarykey 0))
+ ((%a.first.left 'root.X)
+  (%a.first.right 'root.X)
+  (%a.second.left 'root.X)
+  (%a.second.right 'root.X)))
+(law
+ 'root.comparison.foreignKey
+ enforced
+ ((%a.first.left 'root.X)
+  (%a.first.right 'root.X)
+  (%a.second.left 'root.X)
+  (%a.second.right 'root.X))
+ (and
+  ('root.comparison
+   %a.first.left
+   %a.first.right
+   %a.second.left
+   %a.second.right))
+ (and
+  ('root.X (id %a.first.left))
+  ('root.X (id %a.first.right))
+  ('root.X (id %a.second.left))
+  ('root.X (id %a.second.right))
+  (`=` 'root.X %a.first.left %a.second.left)
+  (`=` 'root.X %a.first.right %a.second.right)))
+(law 'root.comparison.total monitored () (and) (and ('root.comparison)))
 ```
 
 -- messages

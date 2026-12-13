@@ -13,36 +13,48 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground) ()))
-('root.B (table (ground) ((%a 'root.A))))
-('root.E (table (ground) ((%x 'root.A) (%a 'root.B))))
-('root.next (table (ground (primarykey 1)) ((%x 'root.A) (%a 'root.B))))
-('root.nextedge (table (ground (primarykey 1)) ((%x 'root.A) (%a 'root.E))))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey
- (law enforced ((%a 'root.A)) (('root.B %a)) (('root.A (id %a)))))
-('root.E.foreignKey
- (law
-  enforced
-  ((%x 'root.A) (%a 'root.B))
-  (('root.E %x %a))
-  (('root.A (id %x)) ('root.B (id %a) %x))))
-('root.next.foreignKey
- (law
-  enforced
-  ((%x 'root.A) (%a 'root.B))
-  (('root.next %x %a))
-  (('root.A (id %x)) ('root.B (id %a) %x))))
-('root.next.total
- (law monitored ((%x 'root.A)) (('root.A (id %x))) (('root.next %x))))
-('root.nextedge.foreignKey
- (law
-  enforced
-  ((%x 'root.A) (%a 'root.E) (%b 'root.B))
-  (('root.next %x %b) ('root.nextedge %x %a))
-  (('root.A (id %x)) ('root.E (id %a) %x %b))))
-('root.nextedge.total
- (law monitored ((%x 'root.A)) (('root.A (id %x))) (('root.nextedge %x))))
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ((%a 'root.A)))
+(law
+ 'root.B.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.B %a))
+ (and ('root.A (id %a))))
+(table 'root.E (ground) ((%x 'root.A) (%a 'root.B)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%x 'root.A) (%a 'root.B))
+ (and ('root.E %x %a))
+ (and ('root.A (id %x)) ('root.B (id %a) %x)))
+(table 'root.next (ground (primarykey 1)) ((%x 'root.A) (%a 'root.B)))
+(law
+ 'root.next.foreignKey
+ enforced
+ ((%x 'root.A) (%a 'root.B))
+ (and ('root.next %x %a))
+ (and ('root.A (id %x)) ('root.B (id %a) %x)))
+(law
+ 'root.next.total
+ monitored
+ ((%x 'root.A))
+ (and ('root.A (id %x)))
+ (and ('root.next %x)))
+(table 'root.nextedge (ground (primarykey 1)) ((%x 'root.A) (%a 'root.E)))
+(law
+ 'root.nextedge.foreignKey
+ enforced
+ ((%x 'root.A) (%a 'root.E) (%b 'root.B))
+ (and ('root.next %x %b) ('root.nextedge %x %a))
+ (and ('root.A (id %x)) ('root.E (id %a) %x %b)))
+(law
+ 'root.nextedge.total
+ monitored
+ ((%x 'root.A))
+ (and ('root.A (id %x)))
+ (and ('root.nextedge %x)))
 ```
 
 -- messages

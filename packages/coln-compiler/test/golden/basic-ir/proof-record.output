@@ -17,10 +17,14 @@ end
 realm named TRealm
 
 ```flir
-('root.X (table (ground) ()))
-('root.X.foreignKey (law enforced () (('root.X)) ()))
-('root.witness
- (law monitored ((%x 'root.X)) (('root.X (id %x))) ((= 'root.X %x %x))))
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(law
+ 'root.witness
+ monitored
+ ((%x 'root.X))
+ (and ('root.X (id %x)))
+ (and (`=` 'root.X %x %x)))
 ```
 
 -- messages

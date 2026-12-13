@@ -36,158 +36,166 @@ end
 realm named BipartiteGraphOverRealm
 
 ```flir
-('root.red (table (ground) ()))
-('root.blue (table (ground) ()))
-('root.red-blue (table (ground) ((%a 'root.red) (%b 'root.blue))))
-('root.blue-red (table (ground) ((%a 'root.blue) (%b 'root.red))))
-('root.red-over (table (ground) ((%a 'root.red))))
-('root.blue-over (table (ground) ((%a 'root.blue))))
-('root.red-blue-over
- (table
-  (ground)
-  ((%v 'root.red) (%a 'root.red-over) (%w 'root.blue) (%b 'root.blue-over))))
-('root.blue-red-over
- (table
-  (ground)
-  ((%w 'root.blue) (%a 'root.blue-over) (%v 'root.red) (%b 'root.red-over))))
-('init.connection-info.red-red (table view ((%a 'root.red) (%b 'root.red))))
-('init.connection-info.blue-blue (table view ((%a 'root.blue) (%b 'root.blue))))
-('init.connection-info.red-red-over
- (table
-  view
-  ((%v0 'root.red) (%a 'root.red-over) (%v1 'root.red) (%b 'root.red-over))))
-('init.connection-info.blue-blue-over
- (table
-  view
-  ((%w0 'root.blue)
-   (%a 'root.blue-over)
-   (%w1 'root.blue)
-   (%b 'root.blue-over))))
-('init.connection-info.red/refl
- (rule
-  ((%v 'root.red))
-  (('root.red (id %v)))
-  ('init.connection-info.red-red %v %v)))
-('init.connection-info.blue/refl
- (rule
-  ((%w 'root.blue))
-  (('root.blue (id %w)))
-  ('init.connection-info.blue-blue %w %w)))
-('init.connection-info.red-over/lift
- (rule
-  ((%v0 'root.red) (%x0 'root.red-over) (%v1 'root.red) (%x1 'root.red-over))
-  (('root.red (id %v0))
-   ('root.red-over (id %x0) %v0)
-   ('root.red (id %v1))
-   ('root.red-over (id %x1) %v1)
-   ('init.connection-info.red-red %v0 %v1))
-  ('init.connection-info.red-red-over %v0 %x0 %v1 %x1)))
-('init.connection-info.blue-over/lift
- (rule
-  ((%w0 'root.blue)
-   (%y0 'root.blue-over)
-   (%w1 'root.blue)
-   (%y1 'root.blue-over))
-  (('root.blue (id %w0))
-   ('root.blue-over (id %y0) %w0)
-   ('root.blue (id %w1))
-   ('root.blue-over (id %y1) %w1)
-   ('init.connection-info.blue-blue %w0 %w1))
-  ('init.connection-info.blue-blue-over %w0 %y0 %w1 %y1)))
-('init.connection-info.red-over/refl
- (rule
-  ((%v 'root.red) (%x 'root.red-over))
-  (('root.red (id %v)) ('root.red-over (id %x) %v))
-  ('init.connection-info.red-red-over %v %x %v %x)))
-('init.connection-info.blue-over/refl
- (rule
-  ((%w 'root.blue) (%y 'root.blue-over))
-  (('root.blue (id %w)) ('root.blue-over (id %y) %w))
-  ('init.connection-info.blue-blue-over %w %y %w %y)))
-('init.connection-info.red/trans
- (rule
-  ((%v0 'root.red)
-   (%x0 'root.red-over)
-   (%v1 'root.red)
-   (%x1 'root.red-over)
-   (%w0 'root.blue)
-   (%y0 'root.blue-over)
-   (%w1 'root.blue)
-   (%y1 'root.blue-over)
-   (%a 'root.red-blue-over)
-   (%c 'root.blue-red-over))
-  (('root.red (id %v0))
-   ('root.red-over (id %x0) %v0)
-   ('root.red (id %v1))
-   ('root.red-over (id %x1) %v1)
-   ('root.blue (id %w0))
-   ('root.blue-over (id %y0) %w0)
-   ('root.blue (id %w1))
-   ('root.blue-over (id %y1) %w1)
-   ('root.red-blue-over (id %a) %v0 %x0 %w0 %y0)
-   ('init.connection-info.blue-blue-over %w0 %y0 %w1 %y1)
-   ('root.blue-red-over (id %c) %w1 %y1 %v1 %x1))
-  ('init.connection-info.red-red-over %v0 %x0 %v1 %x1)))
-('init.connection-info.blue/trans
- (rule
-  ((%w0 'root.blue)
-   (%y0 'root.blue-over)
-   (%w1 'root.blue)
-   (%y1 'root.blue-over)
-   (%v0 'root.red)
-   (%x0 'root.red-over)
-   (%v1 'root.red)
-   (%x1 'root.red-over)
-   (%a 'root.blue-red-over)
-   (%c 'root.red-blue-over))
-  (('root.blue (id %w0))
-   ('root.blue-over (id %y0) %w0)
-   ('root.blue (id %w1))
-   ('root.blue-over (id %y1) %w1)
-   ('root.red (id %v0))
-   ('root.red-over (id %x0) %v0)
-   ('root.red (id %v1))
-   ('root.red-over (id %x1) %v1)
-   ('root.blue-red-over (id %a) %w0 %y0 %v0 %x0)
-   ('init.connection-info.red-red-over %v0 %x0 %v1 %x1)
-   ('root.red-blue-over (id %c) %v1 %x1 %w1 %y1))
-  ('init.connection-info.blue-blue-over %w0 %y0 %w1 %y1)))
-('root.red.foreignKey (law enforced () (('root.red)) ()))
-('root.blue.foreignKey (law enforced () (('root.blue)) ()))
-('root.red-blue.foreignKey
- (law
-  enforced
-  ((%a 'root.red) (%b 'root.blue))
-  (('root.red-blue %a %b))
-  (('root.red (id %a)) ('root.blue (id %b)))))
-('root.blue-red.foreignKey
- (law
-  enforced
-  ((%a 'root.blue) (%b 'root.red))
-  (('root.blue-red %a %b))
-  (('root.blue (id %a)) ('root.red (id %b)))))
-('root.red-over.foreignKey
- (law enforced ((%a 'root.red)) (('root.red-over %a)) (('root.red (id %a)))))
-('root.blue-over.foreignKey
- (law enforced ((%a 'root.blue)) (('root.blue-over %a)) (('root.blue (id %a)))))
-('root.red-blue-over.foreignKey
- (law
-  enforced
-  ((%v 'root.red) (%a 'root.red-over) (%w 'root.blue) (%b 'root.blue-over))
-  (('root.red-blue-over %v %a %w %b))
-  (('root.red (id %v))
-   ('root.red-over (id %a) %v)
-   ('root.blue (id %w))
-   ('root.blue-over (id %b) %w))))
-('root.blue-red-over.foreignKey
- (law
-  enforced
-  ((%w 'root.blue) (%a 'root.blue-over) (%v 'root.red) (%b 'root.red-over))
-  (('root.blue-red-over %w %a %v %b))
-  (('root.blue (id %w))
-   ('root.blue-over (id %a) %w)
-   ('root.red (id %v))
-   ('root.red-over (id %b) %v))))
+(table 'root.red (ground) ())
+(law 'root.red.foreignKey enforced () (and ('root.red)) (and))
+(table 'root.blue (ground) ())
+(law 'root.blue.foreignKey enforced () (and ('root.blue)) (and))
+(table 'root.red-blue (ground) ((%a 'root.red) (%b 'root.blue)))
+(law
+ 'root.red-blue.foreignKey
+ enforced
+ ((%a 'root.red) (%b 'root.blue))
+ (and ('root.red-blue %a %b))
+ (and ('root.red (id %a)) ('root.blue (id %b))))
+(table 'root.blue-red (ground) ((%a 'root.blue) (%b 'root.red)))
+(law
+ 'root.blue-red.foreignKey
+ enforced
+ ((%a 'root.blue) (%b 'root.red))
+ (and ('root.blue-red %a %b))
+ (and ('root.blue (id %a)) ('root.red (id %b))))
+(table 'root.red-over (ground) ((%a 'root.red)))
+(law
+ 'root.red-over.foreignKey
+ enforced
+ ((%a 'root.red))
+ (and ('root.red-over %a))
+ (and ('root.red (id %a))))
+(table 'root.blue-over (ground) ((%a 'root.blue)))
+(law
+ 'root.blue-over.foreignKey
+ enforced
+ ((%a 'root.blue))
+ (and ('root.blue-over %a))
+ (and ('root.blue (id %a))))
+(table
+ 'root.red-blue-over
+ (ground)
+ ((%v 'root.red) (%a 'root.red-over) (%w 'root.blue) (%b 'root.blue-over)))
+(law
+ 'root.red-blue-over.foreignKey
+ enforced
+ ((%v 'root.red) (%a 'root.red-over) (%w 'root.blue) (%b 'root.blue-over))
+ (and ('root.red-blue-over %v %a %w %b))
+ (and
+  ('root.red (id %v))
+  ('root.red-over (id %a) %v)
+  ('root.blue (id %w))
+  ('root.blue-over (id %b) %w)))
+(table
+ 'root.blue-red-over
+ (ground)
+ ((%w 'root.blue) (%a 'root.blue-over) (%v 'root.red) (%b 'root.red-over)))
+(law
+ 'root.blue-red-over.foreignKey
+ enforced
+ ((%w 'root.blue) (%a 'root.blue-over) (%v 'root.red) (%b 'root.red-over))
+ (and ('root.blue-red-over %w %a %v %b))
+ (and
+  ('root.blue (id %w))
+  ('root.blue-over (id %a) %w)
+  ('root.red (id %v))
+  ('root.red-over (id %b) %v)))
+(table 'init.connection-info.red-red view ((%a 'root.red) (%b 'root.red)))
+(table 'init.connection-info.blue-blue view ((%a 'root.blue) (%b 'root.blue)))
+(rule
+ 'init.connection-info.red/refl
+ ((%v 'root.red))
+ (and ('root.red (id %v)))
+ ('init.connection-info.red-red %v %v))
+(rule
+ 'init.connection-info.blue/refl
+ ((%w 'root.blue))
+ (and ('root.blue (id %w)))
+ ('init.connection-info.blue-blue %w %w))
+(table
+ 'init.connection-info.red-red-over
+ view
+ ((%v0 'root.red) (%a 'root.red-over) (%v1 'root.red) (%b 'root.red-over)))
+(table
+ 'init.connection-info.blue-blue-over
+ view
+ ((%w0 'root.blue) (%a 'root.blue-over) (%w1 'root.blue) (%b 'root.blue-over)))
+(rule
+ 'init.connection-info.red-over/lift
+ ((%v0 'root.red) (%x0 'root.red-over) (%v1 'root.red) (%x1 'root.red-over))
+ (and
+  ('root.red (id %v0))
+  ('root.red-over (id %x0) %v0)
+  ('root.red (id %v1))
+  ('root.red-over (id %x1) %v1)
+  ('init.connection-info.red-red %v0 %v1))
+ ('init.connection-info.red-red-over %v0 %x0 %v1 %x1))
+(rule
+ 'init.connection-info.blue-over/lift
+ ((%w0 'root.blue) (%y0 'root.blue-over) (%w1 'root.blue) (%y1 'root.blue-over))
+ (and
+  ('root.blue (id %w0))
+  ('root.blue-over (id %y0) %w0)
+  ('root.blue (id %w1))
+  ('root.blue-over (id %y1) %w1)
+  ('init.connection-info.blue-blue %w0 %w1))
+ ('init.connection-info.blue-blue-over %w0 %y0 %w1 %y1))
+(rule
+ 'init.connection-info.red-over/refl
+ ((%v 'root.red) (%x 'root.red-over))
+ (and ('root.red (id %v)) ('root.red-over (id %x) %v))
+ ('init.connection-info.red-red-over %v %x %v %x))
+(rule
+ 'init.connection-info.blue-over/refl
+ ((%w 'root.blue) (%y 'root.blue-over))
+ (and ('root.blue (id %w)) ('root.blue-over (id %y) %w))
+ ('init.connection-info.blue-blue-over %w %y %w %y))
+(rule
+ 'init.connection-info.red/trans
+ ((%v0 'root.red)
+  (%x0 'root.red-over)
+  (%v1 'root.red)
+  (%x1 'root.red-over)
+  (%w0 'root.blue)
+  (%y0 'root.blue-over)
+  (%w1 'root.blue)
+  (%y1 'root.blue-over)
+  (%a 'root.red-blue-over)
+  (%c 'root.blue-red-over))
+ (and
+  ('root.red (id %v0))
+  ('root.red-over (id %x0) %v0)
+  ('root.red (id %v1))
+  ('root.red-over (id %x1) %v1)
+  ('root.blue (id %w0))
+  ('root.blue-over (id %y0) %w0)
+  ('root.blue (id %w1))
+  ('root.blue-over (id %y1) %w1)
+  ('root.red-blue-over (id %a) %v0 %x0 %w0 %y0)
+  ('init.connection-info.blue-blue-over %w0 %y0 %w1 %y1)
+  ('root.blue-red-over (id %c) %w1 %y1 %v1 %x1))
+ ('init.connection-info.red-red-over %v0 %x0 %v1 %x1))
+(rule
+ 'init.connection-info.blue/trans
+ ((%w0 'root.blue)
+  (%y0 'root.blue-over)
+  (%w1 'root.blue)
+  (%y1 'root.blue-over)
+  (%v0 'root.red)
+  (%x0 'root.red-over)
+  (%v1 'root.red)
+  (%x1 'root.red-over)
+  (%a 'root.blue-red-over)
+  (%c 'root.red-blue-over))
+ (and
+  ('root.blue (id %w0))
+  ('root.blue-over (id %y0) %w0)
+  ('root.blue (id %w1))
+  ('root.blue-over (id %y1) %w1)
+  ('root.red (id %v0))
+  ('root.red-over (id %x0) %v0)
+  ('root.red (id %v1))
+  ('root.red-over (id %x1) %v1)
+  ('root.blue-red-over (id %a) %w0 %y0 %v0 %x0)
+  ('init.connection-info.red-red-over %v0 %x0 %v1 %x1)
+  ('root.red-blue-over (id %c) %v1 %x1 %w1 %y1))
+ ('init.connection-info.blue-blue-over %w0 %y0 %w1 %y1))
 ```
 
 -- messages

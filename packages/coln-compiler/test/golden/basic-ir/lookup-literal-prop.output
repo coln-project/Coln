@@ -12,13 +12,22 @@ end
 realm named TRealm
 
 ```flir
-('root.IntFact (table (ground (primarykey 1)) ((%a int))))
-('root.StringFact (table (ground (primarykey 1)) ((%a string))))
-('root.IntFact.foreignKey (law enforced ((%a int)) (('root.IntFact %a)) ()))
-('root.StringFact.foreignKey
- (law enforced ((%a string)) (('root.StringFact %a)) ()))
-('root.intFact (law monitored () () (('root.IntFact 19))))
-('root.stringFact (law monitored () () (('root.StringFact "zombocom"))))
+(table 'root.IntFact (ground (primarykey 1)) ((%a int)))
+(law
+ 'root.IntFact.foreignKey
+ enforced
+ ((%a int))
+ (and ('root.IntFact %a))
+ (and))
+(table 'root.StringFact (ground (primarykey 1)) ((%a string)))
+(law
+ 'root.StringFact.foreignKey
+ enforced
+ ((%a string))
+ (and ('root.StringFact %a))
+ (and))
+(law 'root.intFact monitored () (and) (and ('root.IntFact 19)))
+(law 'root.stringFact monitored () (and) (and ('root.StringFact "zombocom")))
 ```
 
 -- messages

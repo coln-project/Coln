@@ -15,17 +15,17 @@ end
 realm named TRealm
 
 ```flir
-('root.A (table (ground (primarykey 0)) ()))
-('root.B (table (ground (primarykey 0)) ()))
-('root.C (table (ground (primarykey 0)) ()))
-('root.E (table (ground (primarykey 0)) ()))
-('root.A.foreignKey (law enforced () (('root.A)) ()))
-('root.B.foreignKey (law enforced () (('root.B)) ()))
-('root.C.foreignKey (law enforced () (('root.C)) ()))
-('root.E.foreignKey (law enforced () (('root.E)) (('root.C))))
-('root.first (law monitored () (('root.A)) (('root.B))))
-('root.second (law monitored () (('root.B)) (('root.C))))
-('root.edge (law monitored () (('root.A)) (('root.E))))
+(table 'root.A (ground (primarykey 0)) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground (primarykey 0)) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and))
+(table 'root.C (ground (primarykey 0)) ())
+(law 'root.C.foreignKey enforced () (and ('root.C)) (and))
+(table 'root.E (ground (primarykey 0)) ())
+(law 'root.E.foreignKey enforced () (and ('root.E)) (and ('root.C)))
+(law 'root.first monitored () (and ('root.A)) (and ('root.B)))
+(law 'root.second monitored () (and ('root.B)) (and ('root.C)))
+(law 'root.edge monitored () (and ('root.A)) (and ('root.E)))
 ```
 
 -- messages
