@@ -1056,7 +1056,14 @@ dependencies = [
 name = "coln-flir-rs"
 version = "0.1.0"
 dependencies = [
- "coln-flir-rs",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "coln-flir-rs-legacy"
+version = "0.1.0"
+dependencies = [
+ "coln-flir-rs-legacy",
  "either",
  "serde",
  "serde_json",
@@ -1077,7 +1084,7 @@ dependencies = [
 name = "coln-node-runtime"
 version = "0.0.1"
 dependencies = [
- "coln-flir-rs",
+ "coln-flir-rs-legacy",
  "coln-store",
  "napi",
  "napi-build 1.2.1",
@@ -1093,7 +1100,7 @@ dependencies = [
  "anyhow",
  "cli-table",
  "coln-batch",
- "coln-flir-rs",
+ "coln-flir-rs-legacy",
  "coln-query",
  "criterion",
  "dbsp",
@@ -1111,7 +1118,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "clap",
- "coln-flir-rs",
+ "coln-flir-rs-legacy",
  "coln-query",
  "csv",
  "ena",
@@ -1143,7 +1150,7 @@ dependencies = [
 name = "coln-wasm-runtime"
 version = "0.1.0"
 dependencies = [
- "coln-flir-rs",
+ "coln-flir-rs-legacy",
  "coln-store",
  "console_error_panic_hook",
  "hex",

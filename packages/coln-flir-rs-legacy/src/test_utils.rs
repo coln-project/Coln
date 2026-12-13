@@ -10,7 +10,7 @@ use crate::ir::FlatRealm;
 use std::path::{Path, PathBuf};
 
 /// Reads and parses the coln-compiler's JSON FLIR output with `name` stored in
-/// `coln-flir-rs/tests/data` into a [`FlatRealm`].
+/// `coln-flir-rs-legacy/tests/data` into a [`FlatRealm`].
 pub fn load_theory_from_json<T: AsRef<Path>>(name: T) -> FlatRealm {
     let path = test_data_dir().join(name);
 

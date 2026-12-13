@@ -2,8 +2,7 @@
 name = "coln-flir-rs"
 version = "0.1.0"
 edition = "2024"
-description = "The Rust definitions of the Coln language first order logic intermediate representation."
-readme = "README.md"
+description = "The Rust implementation of the Coln first-order logic intermediate representation (FLIR), compatible with the Haskell coln-flir package."
 repository = "https://github.com/coln-project/Coln"
 license = "MIT OR Apache-2.0"
 
@@ -12,15 +11,4 @@ exclude = ["/.gitignore"]
 [lib]
 
 [dependencies]
-either.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-specta.workspace = true
-
-[dev-dependencies]
-# This is a self-referential dev-dependency to have the feature-gated
-# test-utils be available in this crate's integration tests, too.
-coln-flir-rs = { path = ".", features = ["test-utils"] }
-
-[features]
-test-utils = []
+thiserror.workspace = true

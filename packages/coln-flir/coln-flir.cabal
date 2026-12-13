@@ -94,6 +94,7 @@ test-suite coln-flir-test
                 prettyprinter,
                 QuickCheck,
                 tasty,
+                tasty-golden,
                 tasty-hunit,
                 tasty-quickcheck,
                 text

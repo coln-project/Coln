@@ -5,14 +5,14 @@
 //! Integration tests for REPL commands.
 //! Integration tests for `begin batch` … `commit` REPL semantics.
 
-use coln_flir_rs::ir::{FlatRealm, Path};
+use coln_flir_rs_legacy::ir::{FlatRealm, Path};
 use coln_store::{
     repl::{exe::run_transact, parse::coln::BatchAssignment},
     store::{ColnDef, Store},
 };
 use rstest::{fixture, rstest};
 
-static GRAPH_IR: &str = include_str!("../../coln-flir-rs/tests/data/GraphRealm.json");
+static GRAPH_IR: &str = include_str!("../../coln-flir-rs-legacy/tests/data/GraphRealm.json");
 
 #[fixture]
 fn theory() -> FlatRealm {

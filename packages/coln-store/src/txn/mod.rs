@@ -17,7 +17,7 @@ use crate::{
         rw::{StoreRead, StoreWrite, WhereClause},
     },
 };
-use coln_flir_rs::ir;
+use coln_flir_rs_legacy::ir;
 
 pub(crate) use id::{PendingOp, TempRowId};
 pub use id::{TxnWireRowId, TxnWireValue, empty_row};

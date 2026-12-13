@@ -17,7 +17,7 @@ use crate::{
     pipeline::Pipeline,
     relational::{Runtime, expr::SourceId, incremental::DbspRuntime},
 };
-use coln_flir_rs::ir::{self, FlatRealm};
+use coln_flir_rs_legacy::ir::{self, FlatRealm};
 use query::FlirProgram;
 
 pub mod deltas;
@@ -602,14 +602,14 @@ mod test {
     #[test]
     fn a_consequent_sharing_no_variable_holds_or_fails_as_a_whole() -> Result<()> {
         use test_utils::{flir_builders as flir, monitored_flir::row};
-        let realm = coln_flir_rs::ir::FlatRealm {
+        let realm = coln_flir_rs_legacy::ir::FlatRealm {
             tables: ["t", "u"]
                 .map(|name| flir::table_entry(name, vec![("a", flir::builtin_int())]))
                 .into(),
             definitions: vec![],
             rules: vec![flir::rule_entry(
                 "m",
-                coln_flir_rs::ir::RuleVariant::Monitored,
+                coln_flir_rs_legacy::ir::RuleVariant::Monitored,
                 [("x", flir::builtin_int()), ("y", flir::builtin_int())],
                 flir::atom_props(vec![flir::atom("t", None, vec![(0, flir::var_term(0))])]),
                 flir::atom_props(vec![flir::atom("u", None, vec![(0, flir::var_term(1))])]),

@@ -10,7 +10,7 @@ pub mod sorted;
 mod undo;
 
 pub use cell::{CellKind, WireRowId, WireValue};
-use coln_flir_rs::ir::{EntityVariant, Materialization};
+use coln_flir_rs_legacy::ir::{EntityVariant, Materialization};
 pub use handle::TableHandle;
 
 use std::collections::{HashMap, HashSet};

@@ -79,14 +79,14 @@ pub mod dump {
 /// Builders for FLIR by hand, for the realms no `.json` fixture covers — a
 /// monitored rule today, since coln-compiler does not emit one yet.
 ///
-/// These are the [`ir`](coln_flir_rs::ir) halves only. A caller that also needs
+/// These are the [`ir`](coln_flir_rs_legacy::ir) halves only. A caller that also needs
 /// the *lowering's*
 /// own vocabulary (`FriendlyVar` and friends, to drive
 /// [`FlirProgram`](crate::api::query::FlirProgram) internals directly) keeps that
 /// next to those tests; what lives here is the part every such test states the
 /// same way.
 pub mod flir_builders {
-    use coln_flir_rs::ir;
+    use coln_flir_rs_legacy::ir;
 
     /// A base table `name` whose columns are given as `(name, type)` pairs, in
     /// order, and which declares no primary key of its own.
@@ -208,7 +208,7 @@ pub mod flir_builders {
 pub mod monitored_flir {
     use super::flir_builders;
     use crate::{relational::TupleValue, scalarial::ScalarTypedValue};
-    use coln_flir_rs::ir;
+    use coln_flir_rs_legacy::ir;
 
     /// The one base table.
     pub const TABLE: &str = "t";
@@ -261,14 +261,14 @@ pub mod flir {
         relational::{TupleValue, schema::EntityRef},
         scalarial::ScalarTypedValue,
     };
-    use coln_flir_rs::ir;
+    use coln_flir_rs_legacy::ir;
     use std::{collections::HashMap, marker::PhantomData};
 
     pub trait JsonFlir {
         const NAME: &'static str;
 
         fn load(&self) -> ir::FlatRealm {
-            coln_flir_rs::test_utils::load_theory_from_json(format!("{}.json", Self::NAME))
+            coln_flir_rs_legacy::test_utils::load_theory_from_json(format!("{}.json", Self::NAME))
         }
     }
 

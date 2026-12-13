@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeSet, error::Error, net::SocketAddr, sync::Arc, time::Duration};
 
-use coln_flir_rs::ir::{
+use coln_flir_rs_legacy::ir::{
     BuiltinTy, ColType, ColumnEntry, EntityVariant, FlatRealm, Path, Schema, TableEntry,
 };
 use coln_store::{

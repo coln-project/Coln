@@ -208,7 +208,7 @@ impl<'a> TableMut<'a> {
 
 #[cfg(test)]
 mod test {
-    use coln_flir_rs::ir::Path;
+    use coln_flir_rs_legacy::ir::Path;
     use rstest::rstest;
 
     use super::*;

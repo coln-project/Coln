@@ -70,7 +70,7 @@ commit;
 Test the transitive closure computation:
 
 ```text
-.load ../coln-flir-rs/tests/data/TransitiveClosureRealm.json
+.load ../coln-flir-rs-legacy/tests/data/TransitiveClosureRealm.json
 
 begin transact;
     va = add root.V values ();

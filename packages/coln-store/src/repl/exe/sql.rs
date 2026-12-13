@@ -177,7 +177,7 @@ fn sql_schema_from_cols(columns: Vec<Col>) -> Schema {
 
 #[cfg(test)]
 mod tests {
-    use coln_flir_rs::ir::ColType;
+    use coln_flir_rs_legacy::ir::ColType;
 
     use super::*;
     use crate::repl::ShellMode;
@@ -194,13 +194,13 @@ mod tests {
                 Col {
                     col_name: "name".to_string(),
                     col_typ: ColType::BuiltinTy {
-                        builtin_ty: coln_flir_rs::ir::BuiltinTy::BuiltinStr,
+                        builtin_ty: coln_flir_rs_legacy::ir::BuiltinTy::BuiltinStr,
                     },
                 },
                 Col {
                     col_name: "age".to_string(),
                     col_typ: ColType::BuiltinTy {
-                        builtin_ty: coln_flir_rs::ir::BuiltinTy::BuiltinInt,
+                        builtin_ty: coln_flir_rs_legacy::ir::BuiltinTy::BuiltinInt,
                     },
                 },
             ],
@@ -295,7 +295,7 @@ mod tests {
             vec![Col {
                 col_name: "email".to_string(),
                 col_typ: ColType::BuiltinTy {
-                    builtin_ty: coln_flir_rs::ir::BuiltinTy::BuiltinStr,
+                    builtin_ty: coln_flir_rs_legacy::ir::BuiltinTy::BuiltinStr,
                 },
             }],
         )

@@ -29,7 +29,11 @@ import SExp.Printer ()
 import SExp.Reader
 import Test.Tasty
 import Test.Tasty.HUnit
+import Test.QuickCheck.Gen (unGen)
+import Test.QuickCheck.Random (mkQCGen)
+import Test.Tasty.Golden (goldenVsString)
 import Test.Tasty.QuickCheck
+import Data.ByteString.Lazy qualified as LBS
 
 main :: IO ()
 main =
@@ -144,6 +148,17 @@ main =
               fmap (.code) diags @?= [UnclosedParen]
           ]
       , testGroup
+          "corpus (read by the coln-flir-rs tests)"
+          [ goldenVsString "schema" "test/golden/corpus-schema.flir" $
+              pure $ corpusFile $ serMany schemaCorpus
+          , goldenVsString "data" "test/golden/corpus-data.sexp" $
+              pure $ corpusFile dataCorpus
+          , testCase "schema corpus roundtrips" $
+              case runDeser noLocation (deserMany (serMany schemaCorpus)) of
+                ([], Just s) -> s == schemaCorpus @? "different schema"
+                (diags, _) -> assertFailure (render diags)
+          ]
+      , testGroup
           "diagnostics"
           [ testCase "unbound variable" $
               expectError UnboundVariable 8 (deserMany @Rule) $
@@ -208,6 +223,23 @@ canonical m s d = case runDeser noLocation m of
   (ds, Just _) -> counterexample ("succeeded with diagnostics:\n" <> render ds) False
   ([], Nothing) -> counterexample "failed with no diagnostics" False
   (_, Nothing) -> label "rejected" $ property True
+
+--------------------------------------------------------------------------------
+-- Corpus
+
+{- | Deterministically generated random FLIR, checked in as golden files so that
+the Rust implementation (coln-flir-rs) can check that it reads and prints it
+identically. Regenerate with @cabal test coln-flir --test-options=--accept@.
+-}
+schemaCorpus :: Schema
+schemaCorpus =
+  Schema $ concatMap (.declarations) $ unGen (vectorOf 60 (arbitrary @Schema)) (mkQCGen 2026) 20
+
+dataCorpus :: Data ()
+dataCorpus = unGen (vectorOf 300 arbitrary) (mkQCGen 2027) 30
+
+corpusFile :: Data () -> LBS.ByteString
+corpusFile ds = LBS.fromStrict (encodeUtf8 (printData (Just 80) ds <> "\n"))
 
 --------------------------------------------------------------------------------
 -- Reader

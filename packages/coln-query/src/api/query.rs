@@ -20,7 +20,7 @@ use crate::relational::{
     schema::{Column, EntityRef, TableSchema},
 };
 use crate::scalarial::ScalarType;
-use coln_flir_rs::{
+use coln_flir_rs_legacy::{
     ir::{self, El, FlatRealm},
     schema::{
         BaseTable, ColnSchema, ColnSchemaWrapper, CompilerColIdx, DerivedView, NativeScalarType,
@@ -1132,7 +1132,7 @@ mod tests {
     }
 
     fn logical_program_from_json_flir(file_name: &str) -> FlirLogicalProgram {
-        let flat_realm = coln_flir_rs::test_utils::load_theory_from_json(file_name);
+        let flat_realm = coln_flir_rs_legacy::test_utils::load_theory_from_json(file_name);
         FlirLogicalProgram::from_flat_realm(&flat_realm).unwrap_or_else(|err| {
             panic!("{file_name} can be JSON-parsed but no (unverified) logical program can be made of it: {err}")
         })

@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeSet, sync::Once};
 
-use coln_flir_rs::ir::{self, FlatRealm, Path};
+use coln_flir_rs_legacy::ir::{self, FlatRealm, Path};
 use coln_store::{
     commit::{hash::CommitHash, pst},
     store::{ColnDef, Store, error::StoreError},
@@ -14,7 +14,7 @@ use coln_store::{
 use rstest::{fixture, rstest};
 use tracing_subscriber::EnvFilter;
 
-static GRAPH_IR: &str = include_str!("../../coln-flir-rs/tests/data/GraphRealm.json");
+static GRAPH_IR: &str = include_str!("../../coln-flir-rs-legacy/tests/data/GraphRealm.json");
 
 // For testing only
 #[allow(dead_code)]

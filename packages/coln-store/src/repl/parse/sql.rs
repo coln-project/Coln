@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use anyhow::{Context, Result, bail};
-use coln_flir_rs::ir::BuiltinTy::{BuiltinInt, BuiltinStr};
+use coln_flir_rs_legacy::ir::BuiltinTy::{BuiltinInt, BuiltinStr};
 use sqlparser::{
     ast::{
         ColumnDef, CopyLegacyOption, CopyOption, CopySource, CopyTarget, DataType, Expr, Insert,
@@ -16,7 +16,7 @@ use sqlparser::{
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Col {
     pub(crate) col_name: String,
-    pub(crate) col_typ: coln_flir_rs::ir::ColType,
+    pub(crate) col_typ: coln_flir_rs_legacy::ir::ColType,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -71,15 +71,17 @@ fn parse_create_table(name: &ObjectName, columns: &[ColumnDef]) -> Result<Comman
     let mut cols = Vec::new();
     for col in columns {
         let col_typ = match &col.data_type {
-            DataType::Int(_) | DataType::Integer(_) => coln_flir_rs::ir::ColType::BuiltinTy {
-                builtin_ty: BuiltinInt,
-            },
+            DataType::Int(_) | DataType::Integer(_) => {
+                coln_flir_rs_legacy::ir::ColType::BuiltinTy {
+                    builtin_ty: BuiltinInt,
+                }
+            }
             DataType::Text | DataType::String(_) | DataType::Varchar(_) => {
-                coln_flir_rs::ir::ColType::BuiltinTy {
+                coln_flir_rs_legacy::ir::ColType::BuiltinTy {
                     builtin_ty: BuiltinStr,
                 }
             }
-            DataType::Uuid => coln_flir_rs::ir::ColType::RowId {
+            DataType::Uuid => coln_flir_rs_legacy::ir::ColType::RowId {
                 path: "dummy".into(),
             },
             other => bail!("unsupported data type: {other}"),
