@@ -17,6 +17,7 @@ library
     SExp.Printer
     SExp.Reader
     SExp.Datum
+    SExp.Deserialize
     Coln.FLIR
     Coln.FLIR.Law
     Coln.FLIR.Prop
@@ -62,6 +63,7 @@ library
                 base ^>=4.21.1.0,
                 base64,
                 bytestring,
+                diagnostician,
                 flatparse,
                 prettyprinter,
                 text,
@@ -78,7 +80,20 @@ test-suite coln-flir-test
   type: exitcode-stdio-1.0
   hs-source-dirs: test
   main-is: Main.hs
+  default-extensions:
+    BlockArguments
+    OverloadedRecordDot
+    OverloadedStrings
+  ghc-options: -Wno-orphans
   build-depends:
                 base ^>=4.21.1.0,
+                bytestring,
                 coln-flir,
-                vector
+                diagnostician,
+                flatparse,
+                prettyprinter,
+                QuickCheck,
+                tasty,
+                tasty-hunit,
+                tasty-quickcheck,
+                text

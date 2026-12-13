@@ -6,6 +6,7 @@ import Data.ByteString (ByteString)
 import Data.Text (Text)
 
 import SExp.Datum
+import SExp.Deserialize
 import Prettyprinter
 \end{code}
 }
@@ -18,6 +19,7 @@ import Prettyprinter
 
 \begin{code}
 data Term = Var Id | LitPrim PrimLiteral | LitId ByteString Int
+  deriving (Eq, Show)
 
 data PrimLiteral
   =  LitString Text
@@ -41,3 +43,20 @@ instance Serialize PrimLiteral where
     LitInt i              ->  ser i
 \end{code}
 
+\ignore{
+\begin{code}
+instance Deserialize PrimLiteral where
+  deser = \case
+    DSimple (DString t) _ -> pure (LitString t)
+    DSimple (DInt i) _ -> pure (LitInt i)
+    d -> unexpected "a string or integer literal" d
+
+instance DeserializeInEnv Term where
+  deserIn e d = case d of
+    DSimple (DVar _) _ -> Var <$> deserIn e d
+    DSimple (DString _) _ -> LitPrim <$> deser d
+    DSimple (DInt _) _ -> LitPrim <$> deser d
+    DCompound _ _ -> uncurry LitId <$> deser d
+    _ -> unexpected "a term (a variable, literal, or row ID literal)" d
+\end{code}
+}

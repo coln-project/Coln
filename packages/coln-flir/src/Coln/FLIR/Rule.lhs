@@ -6,6 +6,7 @@ import Coln.FLIR.ValType
 import Coln.FLIR.Prop
 
 import SExp.Datum
+import SExp.Deserialize
 \end{code}
 }
 
@@ -19,6 +20,7 @@ data Rule = Rule
   ,  antecedent  ::  Prop
   ,  consequent  ::  Atom
   }
+  deriving (Eq, Show)
 \end{code}
 
 \noindent Rules are serialized using |SerializeMany| because the data produced is put into the @...@ in a @(rule <name> ...)@ top-level declaration.
@@ -29,3 +31,15 @@ instance SerializeMany Rule where
     let e = bindingsToEnv r.context
     [ser r.context, serIn e r.antecedent, serIn e r.consequent]
 \end{code}
+
+\ignore{
+\begin{code}
+instance DeserializeMany Rule where
+  deserMany = \case
+    [c, a, k] -> do
+      ctx <- deser c
+      let e = bindingsToEnv ctx
+      Rule ctx <$> deserIn e a <*> deserIn e k
+    xs -> wrongLength Nothing "elements in a rule declaration" 3 xs
+\end{code}
+}

@@ -4,6 +4,7 @@ module Coln.FLIR.Table where
 
 import Coln.FLIR.ValType
 import SExp.Datum
+import SExp.Deserialize
 \end{code}
 }
 
@@ -11,6 +12,7 @@ Tables in FLIR are similar to tables in a typical database; they have rows and c
 
 \begin{code}
 newtype PrimaryKey = PrimaryKey { columns :: Int }
+  deriving (Eq, Show)
 
 instance Serialize PrimaryKey where
   ser (PrimaryKey k) = ser (kw "primarykey", k)
@@ -20,6 +22,7 @@ data TableVariant
   |  View
   |  Cons
   |  Union [Symbol]
+  deriving (Eq, Show)
 
 instance Serialize TableVariant where
   ser = \case
@@ -37,6 +40,7 @@ data Table = Table
   {  variant  :: TableVariant
   ,  columns  :: Bindings
   }
+  deriving (Eq, Show)
 \end{code}
 
 \begin{code}
@@ -45,3 +49,32 @@ instance SerializeMany Table where
 \end{code}
 
 \noindent We discuss the meaning of the different table variants in \S\ref{sec:semantics}.
+
+\ignore{
+\begin{code}
+instance Deserialize PrimaryKey where
+  deser d = headed "primarykey" d \case
+    [k] -> PrimaryKey <$> deser k
+    args -> wrongLength (Just (loc d)) "argument to `primarykey`" 1 args
+
+instance Deserialize TableVariant where
+  deser d = case d of
+    DSimple _ _ -> keywordCases d [("view", pure View), ("cons", pure Cons)]
+    DCompound _ _ ->
+      headedCases
+        d
+        [ ( "ground"
+          , \case
+              [] -> pure (Ground Nothing)
+              [pk] -> Ground . Just <$> deser pk
+              args -> wrongLength (Just (loc d)) "or fewer arguments to `ground`" 1 args
+          )
+        , ("union", \args -> Union <$> collect (deser <$> args))
+        ]
+
+instance DeserializeMany Table where
+  deserMany = \case
+    [v, cs] -> Table <$> deser v <*> deser cs
+    xs -> wrongLength Nothing "elements in a table declaration" 2 xs
+\end{code}
+}

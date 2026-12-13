@@ -6,6 +6,7 @@ import Coln.FLIR.ValType
 import Coln.FLIR.Prop
 
 import SExp.Datum
+import SExp.Deserialize
 \end{code}
 }
 
@@ -22,8 +23,10 @@ data Law = Law
   ,  antecedent  ::  Prop
   ,  consequent  ::  Prop
   }
+  deriving (Eq, Show)
   
 data LawVariant = Enforced | Monitored
+  deriving (Eq, Show)
 \end{code}
 
 \begin{code}
@@ -37,3 +40,19 @@ instance Serialize LawVariant where
     Enforced -> kw "enforced"
     Monitored -> kw "monitored"
 \end{code}
+
+\ignore{
+\begin{code}
+instance Deserialize LawVariant where
+  deser d = keywordCases d [("enforced", pure Enforced), ("monitored", pure Monitored)]
+
+instance DeserializeMany Law where
+  deserMany = \case
+    [v, c, a, k] -> do
+      variant <- deser v
+      ctx <- deser c
+      let e = bindingsToEnv ctx
+      Law variant ctx <$> deserIn e a <*> deserIn e k
+    xs -> wrongLength Nothing "elements in a law declaration" 4 xs
+\end{code}
+}

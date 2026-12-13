@@ -6,6 +6,7 @@ import Coln.FLIR.Law
 import Coln.FLIR.Rule
 import Coln.FLIR.Table
 import SExp.Datum
+import SExp.Deserialize
 \end{code}
 }
 
@@ -16,8 +17,10 @@ data DeclarationBody
   =  DeclareTable Table
   |  DeclareRule Rule
   |  DeclareLaw Law
+  deriving (Eq, Show)
 
 newtype Schema = Schema { declarations :: [(Symbol, DeclarationBody)] }
+  deriving (Eq, Show)
 \end{code}
 
 \noindent The natural serialization for a schema, following the structure of the data type, would be something like @(<x> (table <body>)) (<y> (rule <body>)) ...@. For readability, we instead serialize as @(table <x> <body>...) (rule <y> <body>...)@. 
@@ -47,3 +50,24 @@ instance SerializeMany Schema where
   \caption{The schema for graphs}
   \label{fig:graph-schema}
 \end{figure}
+
+\ignore{
+\begin{code}
+deserDecl :: forall l. Datum l -> Deser l (Symbol, DeclarationBody)
+deserDecl d =
+  headedCases
+    d
+    [ ("table", decl DeclareTable)
+    , ("rule", decl DeclareRule)
+    , ("law", decl DeclareLaw)
+    ]
+ where
+  decl :: DeserializeMany a => (a -> DeclarationBody) -> Data l -> Deser l (Symbol, DeclarationBody)
+  decl f = \case
+    [] -> wrongLength (Just (loc d)) "or more elements in a declaration" 2 []
+    x : body -> (,) <$> deser x <*> (f <$> deserMany body)
+
+instance DeserializeMany Schema where
+  deserMany ds = Schema <$> collect (deserDecl <$> ds)
+\end{code}
+}

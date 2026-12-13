@@ -16,7 +16,7 @@ We include a type parameter |l| in the definition of |Datum| so that when parsin
 data Datum l
   =  DSimple SimpleDatum l
   |  DCompound (Data l) l
-  deriving (Eq, Show)
+  deriving (Eq, Show, Functor)
 
 type Data l = [Datum l]
 
@@ -85,6 +85,7 @@ In FLIR data structures, variables are often identified by integers, which count
 newtype Env = Env { names :: V.Vector Text }
 
 newtype Id = Id { index :: Int }
+  deriving (Eq, Ord, Show)
 
 class SerializeInEnv a where
   serIn :: Env -> a -> Datum ()

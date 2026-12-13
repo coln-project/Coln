@@ -8,3 +8,6 @@ FLIR is represented textually by s-expressions. In this section, we describe the
 
 \subsection{Reading}
 %include ../src/SExp/Reader.lhs
+
+\subsection{Deserialization}
+%include ../src/SExp/Deserialize.lhs

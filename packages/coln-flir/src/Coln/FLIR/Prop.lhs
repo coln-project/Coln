@@ -6,6 +6,7 @@ import Coln.FLIR.Term
 import Coln.FLIR.ValType
 
 import SExp.Datum
+import SExp.Deserialize
 \end{code}
 }
 
@@ -21,16 +22,20 @@ data Atom = Atom
   ,  rowId  :: Maybe Term
   ,  args   :: [Term]
   }
+  deriving (Eq, Show)
 
 data Equation = Equation
   {  atType  :: ValType
   ,  lhs     :: Term
   ,  rhs     :: Term
   }
+  deriving (Eq, Show)
 
 data Clause = Atomic Atom | Equality Equation
+  deriving (Eq, Show)
 
 data Prop = Prop { clauses :: [Clause] }
+  deriving (Eq, Show)
 \end{code}
 
 \noindent Because propositions contain terms, they must be serialized in an environment.
@@ -53,3 +58,36 @@ instance SerializeInEnv Clause where
 instance SerializeInEnv Prop where
   serIn e p = compound_ $ kw "and" : fmap (serIn e) p.clauses
 \end{code}
+
+\ignore{
+\begin{code}
+instance DeserializeInEnv Atom where
+  deserIn e d = do
+    xs <- compound d
+    case xs of
+      [] -> unexpected "an atom (a list starting with a table symbol)" d
+      t : rest -> do
+        table <- deser t
+        (rowId, args) <- case rest of
+          r@(DCompound (DSimple (DKeyword "id") _ : _) _) : args -> do
+            (_, i) <- tuple2 r
+            i' <- deserIn e i
+            pure (Just i', args)
+          args -> pure (Nothing, args)
+        Atom table rowId <$> collect (deserIn e <$> args)
+
+instance DeserializeInEnv Equation where
+  deserIn e d = headed "=" d \case
+    [t, l, r] -> Equation <$> deser t <*> deserIn e l <*> deserIn e r
+    args -> wrongLength (Just (loc d)) "arguments to `=`" 3 args
+
+instance DeserializeInEnv Clause where
+  deserIn e d = case d of
+    DCompound (DSimple (DKeyword "=") _ : _) _ -> Equality <$> deserIn e d
+    DCompound (DSimple (DSymbol _) _ : _) _ -> Atomic <$> deserIn e d
+    _ -> unexpected "a clause (an atom or an equation)" d
+
+instance DeserializeInEnv Prop where
+  deserIn e d = headed "and" d \args -> Prop <$> collect (deserIn e <$> args)
+\end{code}
+}
