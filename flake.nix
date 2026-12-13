@@ -24,8 +24,10 @@
         };
 
         inherit (pkgs) colnHaskellPackages;
-        rustToolchain = pkgs.rust-bin.stable.latest.default.override {
-          extensions = [ "rust-src" "rust-analyzer" ];
+        # Use the same Rust version as CI (rust-toolchain.toml), plus the
+        # extra components and targets needed for development.
+        rustToolchain = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
+          extensions = [ "rustfmt" "clippy" "rust-src" "rust-analyzer" ];
           targets = [ "wasm32-unknown-unknown" ];
         };
 
