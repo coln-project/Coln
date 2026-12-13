@@ -19,6 +19,9 @@ import Coln.MIR.Value qualified as V
 import Coln.SIR.Realm
 import Coln.SIR.Syntax qualified as S
 
+import Coln.FLIR.ValType
+import Coln.FLIR.Law (LawVariant (..))
+
 type CtxLen = Int
 
 class Separate a b | a -> b where
@@ -45,10 +48,15 @@ separateClo :: (Separate a b) => CtxLen -> V.Clo (V.El N Set) a -> S.Abs b
 separateClo n (V.Clo x body) = S.Abs (Just x) (separate (n + 1) (body (V.local (FId n))))
 separateClo n (V.CloConst body) = S.AbsConst (separate n body)
 
+builtinToPrim :: BuiltinTy -> PrimType
+builtinToPrim = \case
+  BuiltinInt -> PrimInt
+  BuiltinString -> PrimString
+
 shapeOf :: V.Ty N Set -> S.Shape
 shapeOf = \case
   V.EltOf SPropU _ _ -> S.Unstored
-  V.EltOf SSetU x _ -> S.Scalar $ S.RowId x
+  V.EltOf SSetU x _ -> S.Scalar $ RowID x
   V.Record rt -> do
     let go [] _ _ = []
         go ((x, k) : rest) vs v = do
@@ -56,7 +64,7 @@ shapeOf = \case
           (x, shapeOf (k vs)) : go rest (vs :> Pair SSet v') v
     let v = V.local (FId 0)
     S.Tuple $ fromList $ go (toList rt.fieldTypes) rt.capture v
-  V.BuiltinTy t -> S.Scalar $ S.BuiltinTy t
+  V.BuiltinTy t -> S.Scalar $ Prim $ builtinToPrim t
   V.Eq _ _ _ -> S.Unstored
 
 theoryShapeOf :: CtxShape -> V.Ty N Theory -> V.El N Theory -> S.TheoryShape
@@ -77,7 +85,7 @@ theoryShapeOf cs a v = case a of
     let fields = snd $ mapAccumWithKeyL doField rt.capture rt.fieldTypes
     S.Record fields
   V.U (inferSetCodes -> u) -> case v of
-    V.PrimCode pr _ tn _ -> S.BaseU pr u (S.Scalar (S.RowId tn))
+    V.PrimCode pr _ tn _ -> S.BaseU pr u (S.Scalar (RowID tn))
     V.Code SSetU a -> S.ViewU u $ shapeOf a
     V.Code SPropU a -> S.ViewU u $ shapeOf a
     _ -> panic "expected a primcode or a code"
@@ -108,7 +116,7 @@ defsOf cols ante = \case
 
 addToVariants :: S.Shape -> GeneratorWriter ()
 addToVariants = \case
-  S.Scalar (S.RowId tn) -> emitVariantOf tn
+  S.Scalar (RowID tn) -> emitVariantOf tn
   S.Scalar _ -> panic "not supported: constructor for primitive type"
   S.Tuple _ -> panic "not supported: constructor producing a tuple"
   S.Unstored -> pure ()
@@ -120,10 +128,10 @@ addParameterRules ctx ante = \case
   S.PAnd _ -> panic "not supported: constructor producing a tuple"
   S.PEq _ _ _ -> panic "not supported: constructor producing an equality"
 
-atomOfArgs :: GlobalSymbol -> Int -> S.Prop
+atomOfArgs :: Symbol -> Int -> S.Prop
 atomOfArgs tn n = atomOfArgs' tn n n V.Erased
 
-atomOfArgs' :: GlobalSymbol -> Int -> Int -> V.El N Set -> S.Prop
+atomOfArgs' :: Symbol -> Int -> Int -> V.El N Set -> S.Prop
 atomOfArgs' tn n k v = S.PAtom $ S.Atom tn (separate n v) [S.Var (reverseId n i) | i <- fIdsUpTo k]
 
 makePrimaryKey :: SUniverse Set Theory -> LogicalPrimaryKey -> Maybe LogicalPrimaryKey

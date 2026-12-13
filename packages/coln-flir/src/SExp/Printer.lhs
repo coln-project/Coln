@@ -72,7 +72,7 @@ validWordStart :: Char -> Bool
 validWordStart c = isLetter c || c == '.' || c == '/'
 
 validWordInner :: Char -> Bool
-validWordInner c = validWordStart c || isDigit c
+validWordInner c = validWordStart c || isDigit c || c == '-'
 
 wordSafe :: Text -> Doc ann
 wordSafe t = case T.uncons t of

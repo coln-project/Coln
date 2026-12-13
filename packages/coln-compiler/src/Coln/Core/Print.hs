@@ -13,6 +13,7 @@ import Coln.Core.Memoed (Memoed (..))
 import Coln.Core.Params
 import Coln.Core.Readback
 import Coln.Core.Syntax
+import Coln.FLIR (PrimLiteral (..))
 import Coln.Frontend.Notation
 import Data.Maybe (mapMaybe)
 import Data.String (fromString)
@@ -40,8 +41,8 @@ instance ToNotation BId where
     go (xs' :> x) n prev = go xs' (n - 1) (x : prev)
     go BwdNil _ _ = error $ "name " ++ show i ++ " not bound. ?names = " ++ (show $ toList xs)
 
-instance ToNotation GlobalSymbol where
-  toNotation _ x = N.Raw x.name ()
+instance ToNotation Symbol where
+  toNotation _ x = N.Raw x.content ()
 
 instance ToNotation (El e) where
   toNotation xs = \case

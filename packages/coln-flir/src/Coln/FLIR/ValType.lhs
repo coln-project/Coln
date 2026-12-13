@@ -36,6 +36,8 @@ instance Serialize ValType where
 \noindent We also define here types for \emph{bindings}, which are essentially just lists of variable names along with value types.
 
 \begin{code}
+type LocalName = Text
+
 data Binding = Binding { name :: Text, ty :: ValType }
 
 instance Serialize Binding where

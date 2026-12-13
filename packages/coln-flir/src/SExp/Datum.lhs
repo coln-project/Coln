@@ -16,10 +16,12 @@ We include a type parameter |l| in the definition of |Datum| so that when parsin
 data Datum l
   =  DSimple SimpleDatum l
   |  DCompound (Data l) l
+  deriving (Eq, Show)
 
 type Data l = [Datum l]
 
 newtype Symbol = Symbol { content :: Text }
+  deriving (Eq, Ord, Show)
 
 data SimpleDatum
   =  DInt Int
@@ -28,6 +30,7 @@ data SimpleDatum
   |  DSymbol Symbol
   |  DKeyword Text
   |  DHash ByteString
+  deriving (Eq, Show)
 \end{code}
 
 We implement the conversion from the algebraic data structures that make up FLIR to data using the typeclasses |Serialize| and |SerializeMany|.

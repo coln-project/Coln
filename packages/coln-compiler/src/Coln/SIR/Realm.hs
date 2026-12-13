@@ -7,27 +7,25 @@ module Coln.SIR.Realm where
 import Coln.Common
 import Coln.Core.Params
 import Coln.SIR.Syntax
+import Coln.FLIR.Law (LawVariant)
 
 import Control.Monad.RWS.Strict
-import Data.Aeson qualified as AE
 import Data.Map.Ordered qualified as OMap
-import GHC.Generics
-
 
 data Materialization
   = Recomputed
   | Materialized
-  deriving (Show, Eq, Generic)
+  deriving (Show, Eq)
 
 newtype LogicalPrimaryKey = LogicalPrimaryKey Int
-  deriving (Show, Eq, Generic)
+  deriving (Show, Eq)
 
 data TableVariant pkey
   = Ground (Maybe pkey)
   | Cons
-  | Union (Bwd GlobalSymbol)
+  | Union (Bwd Symbol)
   | View Materialization
-  deriving (Show, Eq, Generic, Functor)
+  deriving (Show, Eq, Functor)
 
 data Table = Table
   { tableVariant :: TableVariant LogicalPrimaryKey
@@ -40,9 +38,6 @@ data Rule = Rule
   , consequent :: Atom
   }
 
-data LawVariant = Enforced | Monitored
-  deriving (Show, Eq, Generic)
-
 data LawContextSide = Antecedent | Consequent
 
 data Law = Law
@@ -52,14 +47,15 @@ data Law = Law
   , consequent :: [Prop]
   }
 
-data Generators = Generators
-  { tables :: OMap GlobalSymbol Table
-  , rules :: OMap GlobalSymbol Rule
-  , laws :: OMap GlobalSymbol Law
-  }
+data Generator
+  = GenTable Table
+  | GenRule Rule
+  | GenLaw Law
+
+type Generators = OMap Symbol Generator
 
 emptyGenerators :: Generators
-emptyGenerators = Generators OMap.empty OMap.empty OMap.empty
+emptyGenerators = OMap.empty
 
 data Realm = Realm
   { generators :: Generators
@@ -78,36 +74,32 @@ runGeneratorWriter action = do
   let (result, generators, _) = runRWS action.underlying BwdNil emptyGenerators
   (result, generators)
 
-currentSymbol :: GeneratorWriter GlobalSymbol
+currentSymbol :: GeneratorWriter Symbol
 currentSymbol = manglePath <$> ask
 
 emitTable :: Table -> GeneratorWriter ()
 emitTable t = do
   x <- currentSymbol
-  modify (\gs -> gs { tables = gs.tables OMap.>| (x, t) })
+  modify (OMap.>| (x, GenTable t))
 
 emitRule :: Rule -> GeneratorWriter ()
 emitRule r = do
   x <- currentSymbol
-  modify (\gs -> gs { rules = gs.rules OMap.>| (x, r) })
+  modify (OMap.>| (x, GenRule r))
 
 emitLaw :: Law -> GeneratorWriter ()
 emitLaw l = do
   x <- currentSymbol
-  modify (\gs -> gs { laws = gs.laws OMap.>| (x, l) })
+  modify (OMap.>| (x, GenLaw l))
 
-emitVariantOf :: GlobalSymbol -> GeneratorWriter ()
+emitVariantOf :: Symbol -> GeneratorWriter ()
 emitVariantOf s = do
   x <- currentSymbol
   modify $ \gs -> do
-    let t = elemAt gs.tables s
-    let t' = case t.tableVariant of
-          Union variants -> t { tableVariant = Union (variants :> x) }
-          _ -> panic "attempted to add a case to a non-union table"
-    gs { tables = gs.tables OMap.>| (s, t') }
-
--- JSON
---------------------------------------------------------------------------------
-
-instance AE.ToJSON LawVariant where
-  toEncoding = AE.genericToEncoding aeOptions
+    let t = elemAt gs s
+    let t' = case t of
+          GenTable t -> case t.tableVariant of
+            Union variants -> GenTable (t { tableVariant = Union (variants :> x) })
+            _ -> panic "attempted to add a case to a non-union table"
+          _ -> panic "attempted to add a case to a non-table"
+    gs OMap.|> (s, t')

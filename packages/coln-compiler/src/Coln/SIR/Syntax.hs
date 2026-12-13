@@ -7,26 +7,22 @@ module Coln.SIR.Syntax where
 import Coln.Common
 import Coln.Core.Params
 import Coln.MIR.Params
-
-import Data.Aeson qualified as AE
-import Data.Aeson.Encoding qualified as AE
-import Data.Char (toLower)
-import GHC.Generics
+import Coln.FLIR (ValType)
 
 data El :: MLevel -> Type where
   LiftEl :: El Set -> El Theory
   Var :: BId -> El Set
-  Lookup :: GlobalSymbol -> [El Set] -> Shape -> El Set
+  Lookup :: Symbol -> [El Set] -> Shape -> El Set
   Proj :: El Set -> Name -> El Set
-  SelectRowId :: SUniverse Set Theory -> GlobalSymbol -> [El Set] -> El Theory
-  SelectLast :: SUniverse Set Theory -> GlobalSymbol -> [El Set] -> Shape -> El Theory
+  SelectRowId :: SUniverse Set Theory -> Symbol -> [El Set] -> El Theory
+  SelectLast :: SUniverse Set Theory -> Symbol -> [El Set] -> Shape -> El Theory
   Lam :: Query -> Abs (El Theory) -> El Theory
   Bundle :: Dict (El l) -> El l
   Lit :: Literal -> El Set
   Erased :: El Set
 
 data Atom = Atom
-  { table :: GlobalSymbol
+  { table :: Symbol
   , rowId :: El Set
   , args :: [El Set]
   }
@@ -36,14 +32,9 @@ data Prop
   | PAnd (Dict Prop)
   | PEq Shape (El Set) (El Set)
 
-data ScalarType
-  = RowId GlobalSymbol
-  | BuiltinTy BuiltinTy
-  deriving (Eq, Show, Generic)
-
 data Shape
   = Tuple (Dict Shape)
-  | Scalar ScalarType
+  | Scalar ValType
   | Unstored
 
 shapeSize :: Shape -> Int
@@ -70,22 +61,3 @@ data TheoryShape
   | Record (Dict TheoryShape)
   | ViewU (SUniverse Set Theory) Shape
   | BaseU Providence (SUniverse Set Theory) Shape
-
--- JSON
---------------------------------------------------------------------------------
-
-aeOptions :: AE.Options
-aeOptions =
-  AE.defaultOptions
-    { AE.allNullaryToStringTag = True
-    , AE.constructorTagModifier = \x -> fmap toLower (take 1 x) ++ (drop 1 x)
-    }
-
-taggedEncoding :: Text -> AE.Series -> AE.Encoding
-taggedEncoding t v = AE.pairs $ AE.pair "tag" (AE.toEncoding t) <> v
-
-instance AE.ToJSON ScalarType where
-  toJSON = panic "aesons behaving badly"
-  toEncoding = \case
-    RowId e -> taggedEncoding "rowId" $ AE.pair "path" $ AE.toEncoding e.name
-    BuiltinTy bt -> taggedEncoding "builtin" $ AE.pair "type" $ AE.genericToEncoding aeOptions bt

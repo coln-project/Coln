@@ -45,9 +45,6 @@ library
     Coln.Elaborator.Rules.Variable
     Coln.FLIR.Flatten
     Coln.FLIR.Top
-    Coln.FLIR.Value
-    Coln.FLIR.Serialization
-    Coln.FLIR.Sexp
     Coln.Frontend.Diagnostics
     Coln.Frontend.Notation
     Coln.Frontend.Parser
@@ -119,6 +116,7 @@ library
     barbies,
     base,
     bytestring,
+    coln-flir,
     containers,
     diagnostician,
     directory,

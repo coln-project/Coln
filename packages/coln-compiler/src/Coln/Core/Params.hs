@@ -8,6 +8,7 @@ module Coln.Core.Params where
 import Coln.Common
 import GHC.Generics (Generic)
 import Prettyprinter
+import Coln.FLIR (PrimLiteral)
 
 -- Level stuff (levels, universes, function variants)
 --------------------------------------------------------------------------------
@@ -153,15 +154,7 @@ data SCase :: Case -> Type where
 -- Literals
 --------------------------------------------------------------------------------
 
-data Literal
-  = LitInt Int
-  | LitString Text
-  deriving (Show, Eq)
-
-instance Pretty Literal where
-  pretty = \case
-    LitInt i -> pretty i
-    LitString t -> "\"" <> pretty t <> "\""
+type Literal = PrimLiteral
 
 data BuiltinTy
   = BuiltinInt
@@ -199,14 +192,8 @@ type RealmId = Name
 
 type Path = Bwd Name
 
-newtype GlobalSymbol = GlobalSymbol {name :: Text}
-  deriving (Eq, Ord, Show)
-
-instance DPretty GlobalSymbol where
-  dpretty tn = pretty tn.name
-
-manglePath :: Path -> GlobalSymbol
-manglePath = GlobalSymbol . renderText . concatWith (surround dot) . fmap dpretty . toList
+manglePath :: Path -> Symbol
+manglePath = Symbol . renderText . concatWith (surround dot) . fmap dpretty . toList
 
 -- Mode
 --------------------------------------------------------------------------------

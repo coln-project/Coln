@@ -5,14 +5,10 @@
 module Coln.FLIR.Top where
 
 import Coln.FLIR.Flatten
-import Coln.FLIR.Value qualified as FLIR
+import Coln.FLIR qualified as FLIR
 import Coln.SIR.Realm qualified as SIR
 
-sirToFLIR :: SIR.Realm -> FLIR.Realm
-sirToFLIR r = do
-  let g = r.generators
-  FLIR.Realm
-    { tables = fmap flattenTable g.tables
-    , rules = fmap flattenRule g.rules
-    , laws = fmap flattenLaw g.laws
-    }
+import Data.Map.Ordered qualified as OMap
+
+sirToFLIR :: SIR.Realm -> FLIR.Schema
+sirToFLIR r = FLIR.Schema $ OMap.assocs $ fmap flattenGenerator r.generators

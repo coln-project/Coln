@@ -25,9 +25,9 @@ newtype Schema = Schema { declarations :: [(Symbol, DeclarationBody)] }
 \begin{code}
 serDecl :: (Symbol, DeclarationBody) -> Datum ()
 serDecl (x, body) = case body of
-  DeclareTable t  ->  group_ ([kw "table", ser x] ++ serMany t)
-  DeclareRule r   ->  group_ ([kw "rule", ser x] ++ serMany r)
-  DeclareLaw l    ->  group_ ([kw "law", ser x] ++ serMany l)
+  DeclareTable t  ->  compound_ ([kw "table", ser x] ++ serMany t)
+  DeclareRule r   ->  compound_ ([kw "rule", ser x] ++ serMany r)
+  DeclareLaw l    ->  compound_ ([kw "law", ser x] ++ serMany l)
 
 instance SerializeMany Schema where
   serMany schema = map serDecl schema.declarations

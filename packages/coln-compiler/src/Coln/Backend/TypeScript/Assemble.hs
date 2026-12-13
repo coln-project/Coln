@@ -8,7 +8,7 @@ import Prettyprinter hiding (tupled)
 
 import Coln.Backend.TypeScript.AST
 import Coln.Common
-import Coln.Core.Params
+import Coln.FLIR (PrimLiteral (..))
 
 tupled :: [Doc a] -> Doc a
 tupled =

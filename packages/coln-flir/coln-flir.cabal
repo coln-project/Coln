@@ -2,7 +2,6 @@ cabal-version: 3.4
 name: coln-flir
 version: 0.1.0.0
 license: (Apache-2.0 OR MIT)
-license-file: LICENSE
 author: Coln contributors
 maintainer: root@owenlynch.org
 category: Language
@@ -18,6 +17,14 @@ library
     SExp.Printer
     SExp.Reader
     SExp.Datum
+    Coln.FLIR
+    Coln.FLIR.Law
+    Coln.FLIR.Prop
+    Coln.FLIR.Rule
+    Coln.FLIR.Schema
+    Coln.FLIR.Table
+    Coln.FLIR.Term
+    Coln.FLIR.ValType
 
   default-extensions:
     BlockArguments

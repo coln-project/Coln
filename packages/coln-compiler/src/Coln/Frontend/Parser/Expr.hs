@@ -24,6 +24,7 @@ import Coln.Elaborator.Rules.Initial qualified as Initial
 import Coln.Elaborator.Rules.Record qualified as Record
 import Coln.Elaborator.Rules.Universe qualified as Universe
 import Coln.Elaborator.Rules.Variable qualified as Variable
+import Coln.FLIR (PrimLiteral (..))
 
 import Coln.Frontend.Diagnostics
 
