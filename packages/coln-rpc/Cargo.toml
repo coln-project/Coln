@@ -8,7 +8,7 @@ homepage.workspace = true
 repository.workspace = true
 
 [dependencies]
-coln-flir-rs-legacy = { version = "0.1.0", path = "../coln-flir-rs-legacy" }
+coln-flir-rs = { version = "0.1.0", path = "../coln-flir-rs" }
 coln-store = { version = "0.1.0", path = "../coln-store" }
 serde.workspace = true
 serde_json.workspace = true

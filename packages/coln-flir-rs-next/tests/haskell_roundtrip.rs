@@ -14,12 +14,12 @@
 //! - randomly generated corpora (`coln-flir/test/golden/corpus-*`), which
 //!   exercise escapes, unusual names, and extreme values.
 
-use coln_flir_rs::datum::{Datum, ToData};
-use coln_flir_rs::deserialize::FromData;
-use coln_flir_rs::flir::Schema;
-use coln_flir_rs::printer::print_data;
-use coln_flir_rs::reader::read_data;
-use coln_flir_rs::{print_flir, read_flir};
+use coln_flir_rs_next::datum::{Datum, ToData};
+use coln_flir_rs_next::deserialize::FromData;
+use coln_flir_rs_next::flir::Schema;
+use coln_flir_rs_next::printer::print_data;
+use coln_flir_rs_next::reader::read_data;
+use coln_flir_rs_next::{print_flir, read_flir};
 use std::path::{Path, PathBuf};
 
 fn packages_dir() -> PathBuf {

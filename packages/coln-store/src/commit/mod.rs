@@ -222,7 +222,7 @@ fn collect_op_hashes(pending: &[PendingOp], hash_mapper: &mut HashMapper) {
 
 #[cfg(test)]
 mod tests {
-    use coln_flir_rs_legacy::ir::Schema;
+    use coln_flir_rs::ir::Schema;
     use rstest::{fixture, rstest};
 
     use super::*;

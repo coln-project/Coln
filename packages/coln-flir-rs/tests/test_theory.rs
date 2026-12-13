@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs_legacy::ir::Path;
-use coln_flir_rs_legacy::test_utils::{self, all_theory_fixtures};
+use coln_flir_rs::ir::Path;
+use coln_flir_rs::test_utils::{self, all_theory_fixtures};
 
 #[test]
 fn deserialises_all_theory_fixtures() {

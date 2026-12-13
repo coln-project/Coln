@@ -40,7 +40,7 @@ pub(crate) fn parse_command(mode: ShellMode, input: &str) -> Result<Command> {
 #[cfg(test)]
 mod tests {
 
-    use coln_flir_rs_legacy::ir::BuiltinTy;
+    use coln_flir_rs::ir::BuiltinTy;
 
     use crate::repl::parse::coln::BatchAssignment;
 

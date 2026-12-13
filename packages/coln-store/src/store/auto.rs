@@ -6,7 +6,7 @@
 //! But the user is still responsible for starting/finishing transactions
 //!
 
-use coln_flir_rs_legacy::ir::{self, FlatRealm};
+use coln_flir_rs::ir::{self, FlatRealm};
 
 use crate::{
     commit::hash::CommitHash,
@@ -142,7 +142,7 @@ impl Drop for AutoStore {
 #[cfg(test)]
 mod tests {
 
-    use coln_flir_rs_legacy::ir::Path;
+    use coln_flir_rs::ir::Path;
     use rstest::rstest;
 
     use super::*;

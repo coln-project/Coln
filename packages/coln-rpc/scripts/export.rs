@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs_legacy::ir::Path;
+use coln_flir_rs::ir::Path;
 use coln_rpc::api::*;
 use coln_store::{table::WireValue, txn::TxnWireValue};
 use specta::Types;

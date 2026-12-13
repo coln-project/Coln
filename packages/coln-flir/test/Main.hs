@@ -148,7 +148,7 @@ main =
               fmap (.code) diags @?= [UnclosedParen]
           ]
       , testGroup
-          "corpus (read by the coln-flir-rs tests)"
+          "corpus (read by the coln-flir-rs-next tests)"
           [ goldenVsString "schema" "test/golden/corpus-schema.flir" $
               pure $ corpusFile $ serMany schemaCorpus
           , goldenVsString "data" "test/golden/corpus-data.sexp" $
@@ -228,7 +228,7 @@ canonical m s d = case runDeser noLocation m of
 -- Corpus
 
 {- | Deterministically generated random FLIR, checked in as golden files so that
-the Rust implementation (coln-flir-rs) can check that it reads and prints it
+the Rust implementation (coln-flir-rs-next) can check that it reads and prints it
 identically. Regenerate with @cabal test coln-flir --test-options=--accept@.
 -}
 schemaCorpus :: Schema

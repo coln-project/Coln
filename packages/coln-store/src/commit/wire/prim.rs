@@ -4,7 +4,7 @@
 
 use std::io::Write;
 
-use coln_flir_rs_legacy::ir::{self, BuiltinTy};
+use coln_flir_rs::ir::{self, BuiltinTy};
 use hexane::{Codec, PackError, lebsize};
 
 use crate::commit::leb128 as commit_leb128;

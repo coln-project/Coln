@@ -514,7 +514,7 @@ mod tests {
 
     fn graph_ir_path() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../coln-flir-rs-legacy/tests/data")
+            .join("../coln-flir-rs/tests/data")
             .join(GRAPH_IR)
     }
 

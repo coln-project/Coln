@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use coln_flir_rs_legacy::ir::{FlatRealm, Path};
+use coln_flir_rs::ir::{FlatRealm, Path};
 use coln_store::{
     store::{ColnDef, auto::AutoStore},
     txn::{
@@ -14,8 +14,7 @@ use coln_store::{
 };
 use rstest::{fixture, rstest};
 
-static TC_IR: &str =
-    include_str!("../../coln-flir-rs-legacy/tests/data/TransitiveClosureRealm.json");
+static TC_IR: &str = include_str!("../../coln-flir-rs/tests/data/TransitiveClosureRealm.json");
 
 #[fixture]
 fn ir() -> FlatRealm {

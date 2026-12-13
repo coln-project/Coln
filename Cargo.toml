@@ -1,7 +1,7 @@
 [workspace]
 members = [
   "packages/coln-flir-rs",
-  "packages/coln-flir-rs-legacy",
+  "packages/coln-flir-rs-next",
   "packages/coln-store",
   "packages/coln-query",
   "packages/coln-integrator",

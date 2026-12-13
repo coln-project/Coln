@@ -17,4 +17,4 @@ mod test_utils;
 pub mod txn;
 pub mod value;
 
-use coln_flir_rs_legacy::ir;
+use coln_flir_rs::ir;

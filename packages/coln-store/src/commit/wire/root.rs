@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use crate::{commit::error::CodecError, store::ColnDef};
-use coln_flir_rs_legacy::ir::FlatRealm;
+use coln_flir_rs::ir::FlatRealm;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
