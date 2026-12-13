@@ -33,38 +33,109 @@ use super::{
     operator::Operator,
     stmt::{BlockStmt, ExprStmt, Stmt, VarStmt},
     tuple::Tuple,
-    variable::{Environment, Value},
+    variable::{Environment, Value, all_values},
 };
 use crate::{error::BuildError, relational::expr::RelExpr, scalarial::ScalarTypedValue};
-use std::collections::HashMap;
+use std::{cmp::Ordering, collections::HashMap};
 
 pub type EvalResult = Result<Value, BuildError>;
 pub type StmtResult = Result<Option<Value>, BuildError>;
 
-macro_rules! comparison_helper {
-    ($left:expr, $right:expr, $op:tt, $($variant:path),*) => {{
-        match (&$left, &$right) {
-            $(
-                ($variant(left), $variant(right)) => Ok(Value::Bool(left $op right)),
-            )*
-            _ => Err(BuildError::new(
-                format!("expected comparable type, got: {:?} and {:?}", $left, $right),
-            )),
+/// Orders two values of the same scalar type, or `None` for two nulls, which
+/// are equal to each other but unordered. Any other pair is incomparable.
+fn compare(left: &Value, right: &Value) -> Result<Option<Ordering>, BuildError> {
+    Ok(Some(match (left, right) {
+        (Value::String(a), Value::String(b)) => a.cmp(b),
+        (Value::U64(a), Value::U64(b)) => a.cmp(b),
+        (Value::U32(a), Value::U32(b)) => a.cmp(b),
+        (Value::I64(a), Value::I64(b)) => a.cmp(b),
+        (Value::I32(a), Value::I32(b)) => a.cmp(b),
+        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+        (Value::Char(a), Value::Char(b)) => a.cmp(b),
+        (Value::Null(()), Value::Null(())) => return Ok(None),
+        // Not a wildcard, so a new variant fails to compile here until it is
+        // decided whether it is comparable.
+        (all_values!(), _) => {
+            return Err(BuildError::new(format!(
+                "expected comparable type, got: {left:?} and {right:?}"
+            )));
         }
-    }}
+    }))
 }
 
-macro_rules! arithmetic_helper {
-    ($left:expr, $right:expr, $op:tt, $($variant:path),*) => {{
-        match (&$left, &$right) {
-            $(
-                ($variant(left), $variant(right)) => Ok($variant(left $op right)),
-            )*
-            _ => Err(BuildError::new(
-                format!("expected number type, got: {:?} and {:?}", $left, $right),
-            )),
-        }
-    }}
+/// Like [`compare`], but for the operators that require an order, which
+/// nulls lack.
+fn order(left: &Value, right: &Value) -> Result<Ordering, BuildError> {
+    compare(left, right)?.ok_or_else(|| {
+        BuildError::new(format!(
+            "expected ordered type, got: {left:?} and {right:?}"
+        ))
+    })
+}
+
+/// Applies the checked integer method `$op` (`checked_add`, `checked_div`, …)
+/// to two numbers of the same type. Evaluates to an [`EvalResult`], which is
+/// an error for operands that are no numbers of the same type, and for an
+/// overflow or a division by zero, where `$op` yields `None`.
+macro_rules! binary_arithmetic {
+    ($left:expr, $right:expr, $op:ident) => {{
+        let (left, right): (&Value, &Value) = ($left, $right);
+        let result: Result<Option<Value>, BuildError> = match (left, right) {
+            (Value::U64(a), Value::U64(b)) => Ok(a.$op(*b).map(Value::U64)),
+            (Value::U32(a), Value::U32(b)) => Ok(a.$op(*b).map(Value::U32)),
+            (Value::I64(a), Value::I64(b)) => Ok(a.$op(*b).map(Value::I64)),
+            (Value::I32(a), Value::I32(b)) => Ok(a.$op(*b).map(Value::I32)),
+            // Not a wildcard, so a new variant fails to compile here until
+            // it is decided whether it is a number.
+            (all_values!(), _) => Err(BuildError::new(format!(
+                "expected number type, got: {left:?} and {right:?}"
+            ))),
+        };
+        result.and_then(|value| {
+            value.ok_or_else(|| {
+                BuildError::new(format!(
+                    "arithmetic overflow or division by zero in {}: {left:?} and {right:?}",
+                    stringify!($op)
+                ))
+            })
+        })
+    }};
+}
+
+/// Applies the checked integer method `$op` (`checked_neg`, …) to a signed
+/// number. Evaluates to an [`EvalResult`], which is an error for an operand
+/// that is no signed number, and for an overflow, where `$op` yields `None`.
+macro_rules! unary_arithmetic {
+    ($operand:expr, $op:ident) => {{
+        let operand: &Value = $operand;
+        let result: Result<Option<Value>, BuildError> = match operand {
+            Value::I64(a) => Ok(a.$op().map(Value::I64)),
+            Value::I32(a) => Ok(a.$op().map(Value::I32)),
+            // Spelled out rather than `all_values!()`, whose `I64` and `I32`
+            // would be unreachable here, causing rustc warnings. Unsigned
+            // numbers are rejected as a type error rather than reported as an
+            // overflow for any operand but zero.
+            Value::String(_)
+            | Value::U64(_)
+            | Value::U32(_)
+            | Value::Bool(_)
+            | Value::Char(_)
+            | Value::Null(_)
+            | Value::Function(_)
+            | Value::Relation(_)
+            | Value::Tuple(_) => Err(BuildError::new(format!(
+                "expected signed number type, got: {operand:?}"
+            ))),
+        };
+        result.and_then(|value| {
+            value.ok_or_else(|| {
+                BuildError::new(format!(
+                    "arithmetic overflow in {}: {operand:?}",
+                    stringify!($op)
+                ))
+            })
+        })
+    }};
 }
 
 macro_rules! assert_type {
@@ -88,7 +159,17 @@ pub(crate) fn is_truthy(value: &Value) -> bool {
     match value {
         Value::Null(()) => false,
         Value::Bool(value) => *value,
-        _ => true,
+        // Spelled out rather than `all_values!()`, whose `Null` and `Bool`
+        // would be unreachable here, causing rustc warnings.
+        Value::String(_)
+        | Value::U64(_)
+        | Value::U32(_)
+        | Value::I64(_)
+        | Value::I32(_)
+        | Value::Char(_)
+        | Value::Function(_)
+        | Value::Relation(_)
+        | Value::Tuple(_) => true,
     }
 }
 
@@ -162,7 +243,7 @@ pub trait HostInterpreter {
         let target = self.visit_expr(&expr.target, ctx)?;
         let index = self.visit_expr(&expr.index, ctx)?;
 
-        if let Value::Uint(idx) = index {
+        if let Value::U64(idx) = index {
             match target {
                 Value::Tuple(tuple) => {
                     let idx = idx as usize;
@@ -207,39 +288,25 @@ pub trait HostInterpreter {
             let left = self.visit_expr(&expr.left, ctx)?;
             let right = self.visit_expr(&expr.right, ctx)?;
             match expr.operator {
-                Operator::Equal => {
-                    comparison_helper!(left, right, ==, Value::Iint, Value::Uint, Value::Bool, Value::String, Value::Null)
-                }
-                Operator::NotEqual => {
-                    comparison_helper!(left, right, !=, Value::Iint, Value::Uint, Value::Bool, Value::String, Value::Null)
-                }
-                Operator::Less => {
-                    comparison_helper!(left, right, <, Value::Iint, Value::Uint, Value::Bool, Value::String)
-                }
-                Operator::LessEqual => {
-                    comparison_helper!(left, right, <=, Value::Iint, Value::Uint, Value::Bool, Value::String)
-                }
-                Operator::Greater => {
-                    comparison_helper!(left, right, >, Value::Iint, Value::Uint, Value::Bool, Value::String)
-                }
-                Operator::GreaterEqual => {
-                    comparison_helper!(left, right, >=, Value::Iint, Value::Uint, Value::Bool, Value::String)
-                }
+                Operator::Equal => Ok(Value::Bool(
+                    compare(&left, &right)?.is_none_or(Ordering::is_eq),
+                )),
+                Operator::NotEqual => Ok(Value::Bool(
+                    !compare(&left, &right)?.is_none_or(Ordering::is_eq),
+                )),
+                Operator::Less => Ok(Value::Bool(order(&left, &right)?.is_lt())),
+                Operator::LessEqual => Ok(Value::Bool(order(&left, &right)?.is_le())),
+                Operator::Greater => Ok(Value::Bool(order(&left, &right)?.is_gt())),
+                Operator::GreaterEqual => Ok(Value::Bool(order(&left, &right)?.is_ge())),
                 Operator::Addition => {
                     if let (Value::String(left), Value::String(right)) = (&left, &right) {
                         return Ok(Value::String(format!("{left}{right}")));
                     }
-                    arithmetic_helper!(left, right, +, Value::Iint, Value::Uint)
+                    binary_arithmetic!(&left, &right, checked_add)
                 }
-                Operator::Subtraction => {
-                    arithmetic_helper!(left, right, -, Value::Iint, Value::Uint)
-                }
-                Operator::Multiplication => {
-                    arithmetic_helper!(left, right, *, Value::Iint, Value::Uint)
-                }
-                Operator::Division => {
-                    arithmetic_helper!(left, right, /, Value::Iint, Value::Uint)
-                }
+                Operator::Subtraction => binary_arithmetic!(&left, &right, checked_sub),
+                Operator::Multiplication => binary_arithmetic!(&left, &right, checked_mul),
+                Operator::Division => binary_arithmetic!(&left, &right, checked_div),
                 _ => Err(BuildError::new(format!(
                     "unsupported (eager) binary operator: {:?}",
                     expr.operator
@@ -251,12 +318,7 @@ pub trait HostInterpreter {
     fn visit_unary_expr(&mut self, expr: &UnaryExpr, ctx: &mut InterpreterContext) -> EvalResult {
         let operand = self.visit_expr(&expr.operand, ctx)?;
         match expr.operator {
-            Operator::Subtraction => match operand {
-                Value::Iint(value) => Ok(Value::Iint(-value)),
-                _ => Err(BuildError::new(format!(
-                    "expected signed int, got: {operand:?}",
-                ))),
-            },
+            Operator::Subtraction => unary_arithmetic!(&operand, checked_neg),
             Operator::Not => Ok(Value::Bool(!is_truthy(&operand))),
             _ => Err(BuildError::new(format!(
                 "unsupported unary operator: {:?}",
@@ -501,7 +563,7 @@ mod tests {
                 ),
             ),
         ]);
-        assert_eq!(value, Value::Uint(3));
+        assert_eq!(value, Value::U64(3));
     }
 
     #[test]
@@ -515,7 +577,7 @@ mod tests {
             bind("y", Expr::from(LiteralExpr::from(3u64))),
             bind("z", Expr::from(VarExpr::new("y"))),
         ]);
-        assert_eq!(value, Value::Uint(3));
+        assert_eq!(value, Value::U64(3));
     }
 
     #[test]
@@ -526,6 +588,47 @@ mod tests {
             bind("x", Expr::from(LiteralExpr::from(2u64))),
             bind("y", Expr::from(VarExpr::new("x"))),
         ]);
-        assert_eq!(value, Value::Uint(2));
+        assert_eq!(value, Value::U64(2));
+    }
+
+    #[test]
+    fn chars_compare_by_value() {
+        let (a, b) = (Value::Char('a'), Value::Char('b'));
+        assert_eq!(compare(&a, &a).unwrap(), Some(Ordering::Equal));
+        assert_eq!(order(&a, &b).unwrap(), Ordering::Less);
+    }
+
+    #[test]
+    fn nulls_are_equal_but_unordered() {
+        let null = Value::Null(());
+        assert_eq!(compare(&null, &null).unwrap(), None);
+        assert!(order(&null, &null).is_err());
+    }
+
+    #[test]
+    fn values_of_different_types_are_incomparable() {
+        assert!(compare(&Value::U64(1), &Value::I64(1)).is_err());
+        assert!(binary_arithmetic!(&Value::U64(1), &Value::I64(1), checked_add).is_err());
+    }
+
+    #[test]
+    fn arithmetic_reports_overflow_and_division_by_zero() {
+        assert!(binary_arithmetic!(&Value::U64(u64::MAX), &Value::U64(1), checked_add).is_err());
+        assert!(binary_arithmetic!(&Value::I64(1), &Value::I64(0), checked_div).is_err());
+        assert_eq!(
+            binary_arithmetic!(&Value::I64(-6), &Value::I64(3), checked_div).unwrap(),
+            Value::I64(-2)
+        );
+    }
+
+    #[test]
+    fn negation_reports_overflow_and_rejects_unsigned_numbers() {
+        assert_eq!(
+            unary_arithmetic!(&Value::I32(5), checked_neg).unwrap(),
+            Value::I32(-5)
+        );
+        assert!(unary_arithmetic!(&Value::I64(i64::MIN), checked_neg).is_err());
+        assert!(unary_arithmetic!(&Value::I32(i32::MIN), checked_neg).is_err());
+        assert!(unary_arithmetic!(&Value::U64(0), checked_neg).is_err());
     }
 }

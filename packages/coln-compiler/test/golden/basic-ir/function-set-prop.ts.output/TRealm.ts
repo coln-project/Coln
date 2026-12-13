@@ -8,10 +8,10 @@ export function createRealm(runtime: typeof Runtime) {
       next: (a: Runtime.RowId<"root.X">) => Runtime.Ref<null>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        X: (new runtime.InductiveViewSet(mstore, "root.X", [])),
-        Y: (new runtime.ViewProp(mstore, "root.Y", [])),
+        X: (new runtime.InductiveViewSet(mbouncer, "root.X", [])),
+        Y: (new runtime.ViewProp(mbouncer, "root.Y", [])),
         next: (a: Runtime.RowId<"root.X">) => {
           return (new runtime.ConstRef(null));
         }

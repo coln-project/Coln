@@ -214,23 +214,23 @@ mod test {
     #[test]
     fn tuple_creation_and_get() {
         let check_tuple = |tuple: Tuple| {
-            assert_eq!(*tuple.get(0), Value::Uint(1));
-            assert_eq!(*tuple.get(1), Value::Uint(2));
+            assert_eq!(*tuple.get(0), Value::U64(1));
+            assert_eq!(*tuple.get(1), Value::U64(2));
         };
 
-        let vec = vec![Value::Uint(1), Value::Uint(2)];
+        let vec = vec![Value::U64(1), Value::U64(2)];
         let tuple = Tuple::from(vec);
         check_tuple(tuple);
 
-        let array = [Value::Uint(1), Value::Uint(2)];
+        let array = [Value::U64(1), Value::U64(2)];
         let tuple = Tuple::from(array);
         check_tuple(tuple);
 
-        let slice = &[Value::Uint(1), Value::Uint(2)][..];
+        let slice = &[Value::U64(1), Value::U64(2)][..];
         let tuple = Tuple::from(slice);
         check_tuple(tuple);
 
-        let tuple = vec![1_u32, 2].into_iter().collect::<Tuple>();
+        let tuple = vec![1_u64, 2].into_iter().collect::<Tuple>();
         check_tuple(tuple);
     }
 
@@ -253,14 +253,14 @@ mod test {
         use crate::scalarial::ScalarType;
 
         let tuple_type = TupleType::from(vec![
-            ExprType::Scalar(ScalarType::Uint),
+            ExprType::Scalar(ScalarType::U64),
             ExprType::Scalar(ScalarType::Bool),
         ]);
 
         assert_eq!(format!("{}", tuple_type.display_compact()), "2-tuple");
-        assert_eq!(format!("{}", tuple_type.display_detailed()), "(uint, bool)");
+        assert_eq!(format!("{}", tuple_type.display_detailed()), "(u64, bool)");
         // the `Display` impl uses the detailed form
-        assert_eq!(format!("{tuple_type}"), "(uint, bool)");
+        assert_eq!(format!("{tuple_type}"), "(u64, bool)");
 
         let empty = TupleType::from(Vec::<ExprType>::new());
         assert_eq!(format!("{}", empty.display_compact()), "0-tuple");
@@ -279,8 +279,8 @@ mod test {
 
     #[test]
     fn tuple_iter() {
-        let tuple = Tuple::from([Value::Uint(1), Value::Uint(2), Value::Uint(3)]);
-        let expected = [Value::Uint(1), Value::Uint(2), Value::Uint(3)];
+        let tuple = Tuple::from([Value::U64(1), Value::U64(2), Value::U64(3)]);
+        let expected = [Value::U64(1), Value::U64(2), Value::U64(3)];
 
         // via the inherent `iter` method
         assert!(tuple.iter().eq(expected.iter()));
@@ -302,8 +302,8 @@ mod test {
 
     #[test]
     fn tuple_into_iter() {
-        let tuple = Tuple::from([Value::Uint(1), Value::Uint(2), Value::Uint(3)]);
-        let expected = vec![Value::Uint(1), Value::Uint(2), Value::Uint(3)];
+        let tuple = Tuple::from([Value::U64(1), Value::U64(2), Value::U64(3)]);
+        let expected = vec![Value::U64(1), Value::U64(2), Value::U64(3)];
 
         // consuming iteration yields owned `Value`s
         let collected: Vec<Value> = tuple.clone().into_iter().collect();
@@ -324,9 +324,9 @@ mod test {
 
         // front and back cursors meet without overlap
         let mut iter = tuple.clone().into_iter();
-        assert_eq!(iter.next(), Some(Value::Uint(1)));
-        assert_eq!(iter.next_back(), Some(Value::Uint(3)));
-        assert_eq!(iter.next(), Some(Value::Uint(2)));
+        assert_eq!(iter.next(), Some(Value::U64(1)));
+        assert_eq!(iter.next_back(), Some(Value::U64(3)));
+        assert_eq!(iter.next(), Some(Value::U64(2)));
         assert_eq!(iter.next(), None);
         assert_eq!(iter.next_back(), None);
 

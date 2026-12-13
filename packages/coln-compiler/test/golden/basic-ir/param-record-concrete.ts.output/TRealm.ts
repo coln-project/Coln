@@ -8,11 +8,11 @@ export function createRealm(runtime: typeof Runtime) {
       }) => Runtime.MutableSet<Runtime.RowId<"root.boxed">>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
         boxed: (a: { value: { name: string } }) => {
           return (new runtime.InductiveViewSet(
-            mstore,
+            mbouncer,
             "root.boxed",
             [a.value.name]
           ));

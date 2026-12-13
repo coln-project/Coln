@@ -8,6 +8,7 @@ use super::super::schema::{DbspTupleContext, SchemaTuple, TupleKey};
 use super::StreamWrapper;
 use super::projection::is_pickable;
 use crate::{
+    error::BuildError,
     host::{InterpreterContext, expr::Expr, variable::Environment},
     scalarial::{RowScalarEngine, ScalarTypedValue},
 };
@@ -18,7 +19,7 @@ pub fn reindex_helper<E: RowScalarEngine>(
     on: &[&Expr],
     environment: &Environment,
     engine: E,
-) -> (StreamWrapper, Vec<String>) {
+) -> Result<(StreamWrapper, Vec<String>), BuildError> {
     let requires_projection = on.iter().any(|expr| is_pickable(expr).is_none());
     // We disable the pick optimization for now, as it may cause trouble with
     // column ordering.
@@ -32,15 +33,13 @@ pub fn reindex_helper<E: RowScalarEngine>(
             .enumerate()
             .map(|(idx, _)| format!("anonym_field_{idx}"))
             .collect();
+        // Compile each key expression once, off the per-tuple hot path.
+        let programs = on
+            .iter()
+            .map(|map| engine.compile(map))
+            .collect::<Result<Vec<_>, _>>()?;
         let indexed = relation_ref.as_dbsp().stream().map_index({
             let relation = Rc::clone(relation);
-            // Compile each key expression once, off the per-tuple hot path.
-            let programs = on
-                .iter()
-                .map(|map| engine.compile(map))
-                .collect::<Result<Vec<_>, _>>()
-                // TODO: beautify.
-                .expect("Key expression compilation error");
             let environment = environment.clone();
             move |(_key, tuple)| {
                 let relation_ref = relation.borrow();
@@ -62,7 +61,7 @@ pub fn reindex_helper<E: RowScalarEngine>(
                 (key, tuple.clone())
             }
         });
-        (indexed, schema)
+        Ok((indexed, schema))
     } else {
         let key_field_picks: Vec<String> = on
             .iter()
@@ -83,6 +82,6 @@ pub fn reindex_helper<E: RowScalarEngine>(
                 (key, tuple.clone())
             }
         });
-        (indexed, key_field_picks)
+        Ok((indexed, key_field_picks))
     }
 }

@@ -11,12 +11,12 @@ export function createRealm(runtime: typeof Runtime) {
       edge: Runtime.Ref<null>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.ViewProp(mstore, "root.A", [])),
-        B: (new runtime.ViewProp(mstore, "root.B", [])),
+        A: (new runtime.ViewProp(mbouncer, "root.A", [])),
+        B: (new runtime.ViewProp(mbouncer, "root.B", [])),
         E: (a: null) => {
-          return (new runtime.ViewProp(mstore, "root.E", []));
+          return (new runtime.ViewProp(mbouncer, "root.E", []));
         },
         x: (new runtime.ConstRef(null)),
         next: (a: null) => {

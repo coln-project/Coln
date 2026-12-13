@@ -90,7 +90,7 @@ impl<'a> TypeResolver<'a> {
     fn const_eval_uint(&self, expr: &Expr) -> Option<u64> {
         match expr {
             Expr::Literal(literal) => match literal.value {
-                Literal::Uint(n) => Some(n),
+                Literal::U64(n) => Some(n),
                 _ => None,
             },
             Expr::Grouping(grouping) => self.const_eval_uint(&grouping.expr),
@@ -215,10 +215,10 @@ impl ExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         let index_type = self.visit_expr(&expr.index, ctx).and_then(|expr_type| {
             let scalar_type = assert_type!(expr_type, ExprType::Scalar)?;
             match scalar_type {
-                ScalarType::Uint => Ok(scalar_type),
+                ScalarType::U64 => Ok(scalar_type),
                 _ => Err(SyntaxError::new(format!(
                     "expected {} type, got: {}",
-                    ScalarType::Uint,
+                    ScalarType::U64,
                     scalar_type
                 ))),
             }
@@ -227,7 +227,7 @@ impl ExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         match self.visit_expr(&expr.target, ctx)? {
             ExprType::Tuple(tuple_type) => {
                 let const_index = self
-                    .const_eval_uint(&expr.target)
+                    .const_eval_uint(&expr.index)
                     .ok_or(SyntaxError::new("cannot compute tuple index statically"))?;
                 tuple_type
                     .element_type(const_index as usize)
@@ -406,20 +406,20 @@ impl RelExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         expr: &FixedPointIterExpr,
         ctx: VisitorCtx,
     ) -> VisitorResult {
-        // We steal the relation's type from the accumulator's type.
-        self.visit_expr(&expr.accumulator.1, ctx)
+        // We steal each relation's type from its accumulator's type, and the
+        // node evaluates to a tuple of them.
+        let types = expr
+            .accumulators
+            .iter()
+            .map(|(_, init)| self.visit_expr(init, ctx))
+            .collect::<Result<Vec<ExprType>, _>>()?;
+        Ok(ExprType::Tuple(TupleType::from(types)))
     }
 }
 
 impl From<&Literal> for ExprType {
     fn from(value: &Literal) -> Self {
-        match value {
-            Literal::String(_) => Self::Scalar(ScalarType::String),
-            Literal::Iint(_) => Self::Scalar(ScalarType::Iint),
-            Literal::Uint(_) => Self::Scalar(ScalarType::Uint),
-            Literal::Bool(_) => Self::Scalar(ScalarType::Bool),
-            Literal::Null(_) => Self::Scalar(ScalarType::Null),
-        }
+        Self::Scalar(value.scalar_type())
     }
 }
 

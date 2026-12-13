@@ -4,7 +4,8 @@
 
 use crate::relational::schema::TableSchema;
 use crate::scalarial::{ScalarType, ScalarTypedValue};
-use dbsp::{never_none, never_roaring_filter};
+use coln_flir_rs::engine::delta::ZRow;
+pub use coln_flir_rs::engine::delta::ZWeight;
 use std::{
     any::Any,
     cell::RefCell,
@@ -12,6 +13,10 @@ use std::{
     fmt::{self, Debug, Display},
     rc::Rc,
 };
+
+/// This is the `ZRow` type coln-query uses internally, based on the
+/// [shared `ZRow` type](ZRow). Its tuple type is [`TupleValue`].
+pub type ZRowInt = ZRow<TupleValue>;
 
 pub trait Tuple: FromIterator<ScalarTypedValue> {
     /// The empty tuple is also called the _unit tuple_.
@@ -46,6 +51,8 @@ pub trait Tuple: FromIterator<ScalarTypedValue> {
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
+    feldera_macros::IsNone,
+    feldera_macros::OrdRepr,
 )]
 #[archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))]
 pub struct TupleValue {
@@ -63,9 +70,6 @@ impl TupleValue {
         Self { data }
     }
 }
-
-never_none!(TupleValue);
-never_roaring_filter!(TupleValue);
 
 #[macro_export]
 macro_rules! tuple {

@@ -29,7 +29,6 @@ use crate::{
     scalarial::ScalarTypedValue,
     utils::cli_table::{Cell, CellStruct, CliTableHeader},
 };
-use dbsp::{never_none, never_roaring_filter};
 use std::{
     collections::HashSet,
     fmt::{self, Debug, Display},
@@ -48,14 +47,13 @@ use std::{
     rkyv::Archive,
     rkyv::Serialize,
     rkyv::Deserialize,
+    feldera_macros::IsNone,
+    feldera_macros::OrdRepr,
 )]
 #[archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))]
 pub struct TupleKey {
     pub data: Vec<ScalarTypedValue>,
 }
-
-never_none!(TupleKey);
-never_roaring_filter!(TupleKey);
 
 impl<T: Into<ScalarTypedValue>> FromIterator<T> for TupleKey {
     fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
@@ -444,7 +442,7 @@ impl Eq for StreamSchema {}
 ///
 /// A [`TableSchema`] may declare several candidate keys, or none; an
 /// `OrdIndexedZSet` has exactly one. We take the first declared key. For a
-/// FLIR base table that is the row id, the only key guaranteed to be unique,
+/// FLIR ground table that is the row id, the only key guaranteed to be unique,
 /// and fall back to the empty key, which indexes every row under the same
 /// (empty) key, for a relation that declares none.
 impl From<&TableSchema> for StreamSchema {

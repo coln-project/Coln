@@ -23,11 +23,12 @@
 //! joins on columns (chains are flattened into one n-ary rule body),
 //! multi-way equi joins (FLIR's native n-ary node, consumed directly),
 //! cartesian products, projections onto columns and literals, equality
-//! selections against literals, unions, distinct, and fixed points whose
-//! step is a single relational expression. Everything that needs the
-//! scalar engine (computed columns, general conditions) and the
-//! remaining operators (anti join, difference) fail with a clear error
-//! instead of a wrong answer.
+//! selections against literals, unions, distinct, outputs (also bound to a
+//! variable, as the FLIR frontend writes them), and fixed points, also
+//! with several accumulators for mutual recursion, whose step may name
+//! intermediate relations before its result. Everything that needs the scalar engine (computed columns,
+//! general conditions) and the remaining operators (anti join, difference)
+//! fail with a clear error instead of a wrong answer.
 //!
 //! The tests at the bottom build up in difficulty and double as a guided
 //! tour of the translation.
@@ -40,15 +41,15 @@ use coln_batch::query::{Atom, Term};
 use coln_batch::rule::{Program, Rule};
 use coln_batch::types::{Column, ScalarType, Schema, Value};
 
-use super::values::{batch_schema, engine_value, literal_value};
+use super::values::{batch_schema, engine_value};
 use crate::host::QueryIr;
-use crate::host::expr::Expr;
+use crate::host::expr::{Expr, Literal};
 use crate::host::operator::Operator;
 use crate::host::stmt::{Stmt, VarStmt};
 use crate::relational::catalog::SourceSchemas;
 use crate::relational::expr::{
     ConstantExpr, EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr, Multiplicity, OutputKind,
-    RelExpr, SourceExpr,
+    RelExpr, SinkId, SourceExpr,
 };
 use crate::relational::relation::Tuple;
 
@@ -249,6 +250,10 @@ struct Lowerer {
     /// Keyed by content, so two occurrences of one constant share a relation.
     constants: Vec<(ConstantExpr, ConstantTable)>,
     env: HashMap<String, RelInfo>,
+    /// Plan variables bound to a tuple of relations, which only a fixed point
+    /// evaluates to. Kept apart from `env`, so that a tuple is only ever read
+    /// through an index, never as a relation itself.
+    tuples: HashMap<String, Vec<RelInfo>>,
     outputs: HashMap<String, String>,
 }
 
@@ -271,55 +276,94 @@ impl Lowerer {
             .initializer
             .as_ref()
             .with_context(|| format!("variable {} has no initializer", var.name))?;
+        self.bind(&var.name, initializer)
+    }
 
+    /// Bind the plan variable `name` to what `initializer` evaluates to.
+    fn bind(&mut self, name: &str, initializer: &Expr) -> Result<()> {
+        // An output passes its relation through unchanged, so the variable
+        // binds to the tapped relation, which also becomes a sink. This is how
+        // the FLIR frontend names every result: `var x = Output(..)`.
+        if let Expr::Relational(RelExpr::Output(output)) = initializer {
+            self.bind(name, &output.relation)?;
+            let relation = self.lookup(name)?.relation.clone();
+            self.record_output(&output.id, output.kind, relation);
+            return Ok(());
+        }
         let schema = match initializer {
             // Aliasing one relation variable to another.
             Expr::Var(inner) => {
                 let info = self.lookup(&inner.name)?.clone();
-                self.env.insert(var.name.clone(), info.clone());
+                self.env.insert(name.to_string(), info.clone());
                 return Ok(());
             }
-            Expr::Relational(rel) => match rel {
-                RelExpr::FixedPointIter(fixed_point) => {
-                    self.lower_fixed_point(&var.name, fixed_point)?
-                }
-                RelExpr::Union(union) => {
-                    let mut schema: Option<Schema> = None;
-                    for branch in &union.relations {
-                        let branch_schema = self.push_rule_for(&var.name, branch)?;
-                        match &schema {
-                            None => schema = Some(branch_schema),
-                            Some(first) => {
-                                if first.types() != branch_schema.types() {
-                                    bail!(
-                                        "union branches for {} have different schemas, \
-                                         {} and {}",
-                                        var.name,
-                                        describe(first),
-                                        describe(&branch_schema)
-                                    );
-                                }
-                            }
-                        }
+            // Reading one relation of a tuple, which aliases it just like the
+            // arm above.
+            Expr::GetIndex(get_index) => {
+                let elements = match &get_index.target {
+                    Expr::Var(target) => self
+                        .tuples
+                        .get(&target.name)
+                        .with_context(|| format!("unknown tuple variable {}", target.name))?
+                        .clone(),
+                    // A fixed point indexed right away, its tuple never bound.
+                    Expr::Relational(RelExpr::FixedPointIter(fixed_point)) => {
+                        self.lower_fixed_point(name, fixed_point)?
                     }
-                    schema.with_context(|| format!("union for {} is empty", var.name))?
-                }
-                _ => self.push_rule_for(&var.name, initializer)?,
-            },
+                    _ => {
+                        bail!("batch lowering only indexes into a bound variable or a fixed point")
+                    }
+                };
+                let info = tuple_element(&elements, &get_index.index)
+                    .with_context(|| format!("while binding {name}"))?;
+                self.env.insert(name.to_string(), info);
+                return Ok(());
+            }
+            Expr::Relational(RelExpr::FixedPointIter(fixed_point)) => {
+                let infos = self.lower_fixed_point(name, fixed_point)?;
+                self.tuples.insert(name.to_string(), infos);
+                return Ok(());
+            }
+            Expr::Relational(_) => self.push_rules_for(name, initializer)?,
             _ => bail!(
-                "batch lowering only supports relational initializers, {} is a host expression",
-                var.name
+                "batch lowering only supports relational initializers, {name} is a host expression"
             ),
         };
 
         self.env.insert(
-            var.name.clone(),
+            name.to_string(),
             RelInfo {
-                relation: var.name.clone(),
+                relation: name.to_string(),
                 schema,
             },
         );
         Ok(())
+    }
+
+    /// Lower one relational expression into rules with the given head
+    /// relation, one per branch of a union and one otherwise; returns the
+    /// head's schema.
+    fn push_rules_for(&mut self, head: &str, expr: &Expr) -> Result<Schema> {
+        let Expr::Relational(RelExpr::Union(union)) = expr else {
+            return self.push_rule_for(head, expr);
+        };
+        let mut schema: Option<Schema> = None;
+        for branch in &union.relations {
+            let branch_schema = self.push_rule_for(head, branch)?;
+            match &schema {
+                None => schema = Some(branch_schema),
+                Some(first) => {
+                    if first.types() != branch_schema.types() {
+                        bail!(
+                            "union branches for {head} have different schemas, {} and {}",
+                            describe(first),
+                            describe(&branch_schema)
+                        );
+                    }
+                }
+            }
+        }
+        schema.with_context(|| format!("union for {head} is empty"))
     }
 
     /// Lower one relational expression into a single rule with the given
@@ -332,56 +376,111 @@ impl Lowerer {
         Ok(schema)
     }
 
-    /// A fixed point defines its accumulator as a recursive relation:
-    /// one base rule from the initializer, one rule per step statement,
-    /// all with the accumulator as their head. Semi-naive evaluation in
-    /// coln-batch then iterates them to the fixpoint.
+    /// A fixed point defines each accumulator as a recursive relation:
+    /// base rules from its initializer and rules from its element of the
+    /// step's result, all with the accumulator's relation as their head.
+    /// Relations the step names on the way become derived relations in the
+    /// same recursion. Several accumulators recurse together, each reading
+    /// the others, which is how mutually recursive views come out of the
+    /// FLIR frontend. Semi-naive evaluation in coln-batch then iterates all
+    /// of them to the fixpoint.
+    ///
+    /// Returns the accumulators' relations in order, the tuple the fixed
+    /// point evaluates to. A single accumulator's relation is named after
+    /// the fixed point itself, several get their index appended.
     fn lower_fixed_point(
         &mut self,
         head: &str,
         fixed_point: &FixedPointIterExpr,
-    ) -> Result<Schema> {
-        let (accumulator, init) = (&fixed_point.accumulator.0, &fixed_point.accumulator.1);
-        let schema = self.push_rule_for(head, init)?;
+    ) -> Result<Vec<RelInfo>> {
+        let relation = |index: usize| match fixed_point.accumulators.len() {
+            1 => head.to_string(),
+            _ => format!("{head}[{index}]"),
+        };
+        let mut infos = Vec::with_capacity(fixed_point.accumulators.len());
+        for (index, (_, init)) in fixed_point.accumulators.iter().enumerate() {
+            let relation = relation(index);
+            let schema = self.push_rules_for(&relation, init)?;
+            infos.push(RelInfo { relation, schema });
+        }
 
-        // Inside the step, the accumulator name refers to the relation
-        // being defined; that reference is what makes the rule recursive.
-        let previous = self.env.insert(
-            accumulator.clone(),
-            RelInfo {
-                relation: head.to_string(),
-                schema: schema.clone(),
-            },
-        );
+        // Inside the step, each accumulator name refers to the relation being
+        // defined; those references are what make the rules recursive.
+        let mut shadowed = Vec::new();
+        for ((accumulator, _), info) in fixed_point.accumulators.iter().zip(&infos) {
+            let previous = self.env.insert(accumulator.clone(), info.clone());
+            shadowed.push((accumulator.clone(), previous));
+        }
 
+        // The step may name intermediate relations before its result, as the
+        // FLIR frontend does with one per recursive rule. Each becomes a
+        // derived relation of its own, read by the step rule and reading the
+        // accumulators, so it joins the recursion. Its name is only visible
+        // inside the step.
+        let mut locals = Vec::new();
         let result = (|| {
-            let [step] = fixed_point.step.stmts.as_slice() else {
-                bail!("batch lowering expects exactly one statement in a fixed point step");
+            let Some((step, intermediates)) = fixed_point.step.stmts.split_last() else {
+                bail!("the fixed point step for {head} is empty");
             };
+            for intermediate in intermediates {
+                let Stmt::Var(var) = intermediate else {
+                    bail!(
+                        "batch lowering expects the fixed point step for {head} to bind \
+                         variables before its result"
+                    );
+                };
+                if self.env.contains_key(&var.name) || self.tuples.contains_key(&var.name) {
+                    bail!(
+                        "the fixed point step for {head} rebinds {}, which is already bound",
+                        var.name
+                    );
+                }
+                locals.push(var.name.clone());
+                self.lower_var_stmt(var)?;
+            }
             let Stmt::Expr(step_expr) = step else {
-                bail!("batch lowering expects the fixed point step to be an expression");
+                bail!("batch lowering expects the fixed point step to end in an expression");
             };
-            let step_schema = self.push_rule_for(head, &step_expr.expr)?;
-            if step_schema.types() != schema.types() {
+            let Expr::Tuple(step_tuple) = &step_expr.expr else {
+                bail!("batch lowering expects the fixed point step to be a tuple");
+            };
+            if step_tuple.elements.len() != infos.len() {
                 bail!(
-                    "fixed point step for {head} has schema {}, its base has {}",
-                    describe(&step_schema),
-                    describe(&schema)
+                    "fixed point step for {head} has {} elements, but there are {} accumulators",
+                    step_tuple.elements.len(),
+                    infos.len()
                 );
+            }
+            for (step_expr, info) in step_tuple.elements.iter().zip(&infos) {
+                let step_schema = self.push_rules_for(&info.relation, step_expr)?;
+                if step_schema.types() != info.schema.types() {
+                    bail!(
+                        "fixed point step for {} has schema {}, its base has {}",
+                        info.relation,
+                        describe(&step_schema),
+                        describe(&info.schema)
+                    );
+                }
             }
             Ok(())
         })();
 
-        match previous {
-            Some(info) => {
-                self.env.insert(accumulator.clone(), info);
-            }
-            None => {
-                self.env.remove(accumulator);
+        for local in &locals {
+            self.env.remove(local);
+            self.tuples.remove(local);
+        }
+        for (accumulator, previous) in shadowed.into_iter().rev() {
+            match previous {
+                Some(info) => {
+                    self.env.insert(accumulator, info);
+                }
+                None => {
+                    self.env.remove(&accumulator);
+                }
             }
         }
         result?;
-        Ok(schema)
+        Ok(infos)
     }
 
     /// An output statement names a derived relation as a sink.
@@ -395,16 +494,20 @@ impl Lowerer {
         let Expr::Var(var) = &output.relation else {
             bail!("batch lowering expects outputs to tap a bound variable");
         };
-        let info = self.lookup(&var.name)?;
-        match output.kind {
+        let relation = self.lookup(&var.name)?.relation.clone();
+        self.record_output(&output.id, output.kind, relation);
+        Ok(())
+    }
+
+    /// Make `relation` readable under the sink id `id`.
+    fn record_output(&mut self, id: &SinkId, kind: OutputKind, relation: String) {
+        match kind {
             OutputKind::Channel => {
-                self.outputs
-                    .insert(output.id.0.clone(), info.relation.clone());
+                self.outputs.insert(id.0.clone(), relation);
             }
             // Print-only taps have no readable result; nothing to record.
             OutputKind::Cli => {}
         }
-        Ok(())
     }
 
     /// Lower a relational expression into atoms of `frame`, returning the
@@ -773,7 +876,7 @@ impl Lowerer {
     fn lower_attribute(&self, attribute: &Expr, scope: &Scope) -> Result<Bind> {
         match attribute {
             Expr::Var(var) => scope.resolve(&var.name),
-            Expr::Literal(literal) => Ok(Bind::Lit(literal_value(&literal.value)?)),
+            Expr::Literal(literal) => Ok(Bind::Lit(engine_value(&literal.value)?)),
             _ => bail!(
                 "computed attributes need the scalar engine and are not supported in this slice"
             ),
@@ -795,8 +898,8 @@ impl Lowerer {
             bail!("selection conditions beyond column = literal need the scalar engine");
         }
         let (column, literal) = match (&binary.left, &binary.right) {
-            (Expr::Var(var), Expr::Literal(lit)) => (&var.name, literal_value(&lit.value)?),
-            (Expr::Literal(lit), Expr::Var(var)) => (&var.name, literal_value(&lit.value)?),
+            (Expr::Var(var), Expr::Literal(lit)) => (&var.name, engine_value(&lit.value)?),
+            (Expr::Literal(lit), Expr::Var(var)) => (&var.name, engine_value(&lit.value)?),
             _ => bail!("selection conditions beyond column = literal need the scalar engine"),
         };
         let bind = scope.resolve(column)?;
@@ -878,7 +981,6 @@ impl Lowerer {
             .get(name)
             .with_context(|| format!("unknown plan variable {name}"))
     }
-
     fn column_name(expr: &Expr) -> Result<&str> {
         match expr {
             Expr::Var(var) => Ok(&var.name),
@@ -897,6 +999,26 @@ fn describe(schema: &Schema) -> String {
     format!("({})", columns.join(", "))
 }
 
+/// The relation a tuple holds at `index`, which must be a literal.
+fn tuple_element(elements: &[RelInfo], index: &Expr) -> Result<RelInfo> {
+    let Expr::Literal(index) = index else {
+        bail!("batch lowering only supports a literal tuple index");
+    };
+    let Literal::U64(index) = index.value else {
+        bail!("a tuple index must be an unsigned integer");
+    };
+    usize::try_from(index)
+        .ok()
+        .and_then(|index| elements.get(index))
+        .cloned()
+        .with_context(|| {
+            format!(
+                "index {index} is out of bounds for a {}-tuple",
+                elements.len()
+            )
+        })
+}
+
 #[cfg(test)]
 mod tests {
     //! A guided tour of the translation, from a single source scan to a
@@ -904,7 +1026,7 @@ mod tests {
     //! single concept on top of the previous.
 
     use super::*;
-    use crate::host::expr::{BinaryExpr, Literal, LiteralExpr, VarExpr};
+    use crate::host::expr::{BinaryExpr, GetIndexExpr, Literal, LiteralExpr, TupleExpr, VarExpr};
     use crate::host::stmt::{BlockStmt, ExprStmt, VarStmt};
     use crate::relational::expr::{
         AliasExpr, AntiJoinExpr, CartesianProductExpr, DistinctExpr, JoinVariable, OutputExpr,
@@ -940,7 +1062,7 @@ mod tests {
         .map(|(name, columns)| {
             let columns = columns
                 .into_iter()
-                .map(|column| PlanColumn::new(column, PlanType::Uint))
+                .map(|column| PlanColumn::new(column, PlanType::U64))
                 .collect();
             (
                 SourceId::from(name),
@@ -952,9 +1074,9 @@ mod tests {
             TableSchema::new(
                 EntityRef::from("person"),
                 vec![
-                    PlanColumn::new("id", PlanType::Uint),
+                    PlanColumn::new("id", PlanType::U64),
                     PlanColumn::new("name", PlanType::String),
-                    PlanColumn::new("age", PlanType::Iint),
+                    PlanColumn::new("age", PlanType::I64),
                     PlanColumn::new("active", PlanType::Bool),
                 ],
                 vec![],
@@ -980,7 +1102,7 @@ mod tests {
 
     fn lit(value: u64) -> Expr {
         Expr::from(LiteralExpr {
-            value: Literal::Uint(value),
+            value: Literal::U64(value),
         })
     }
 
@@ -1207,7 +1329,7 @@ mod tests {
                 "from_three",
                 SelectionExpr {
                     relation: Expr::from(SourceExpr::new(src("edge"))),
-                    condition: equals("from", Literal::Uint(3)),
+                    condition: equals("from", Literal::U64(3)),
                 },
             ),
             out("from_three"),
@@ -1494,29 +1616,39 @@ mod tests {
             let_rel(
                 "closure",
                 FixedPointIterExpr {
-                    accumulator: ("cur".to_string(), var("edges")),
+                    accumulators: vec![("cur".to_string(), var("edges"))],
                     step: BlockStmt {
                         stmts: vec![Stmt::from(ExprStmt {
-                            expr: Expr::from(EquiJoinExpr {
-                                left: Expr::from(AliasExpr {
-                                    relation: var("cur"),
-                                    alias: "walk".to_string(),
-                                }),
-                                right: Expr::from(AliasExpr {
-                                    relation: var("edges"),
-                                    alias: "step".to_string(),
-                                }),
-                                on: vec![(var("to"), var("from"))],
-                                attributes: Some(named_columns(&[
-                                    ("from", "walk.from"),
-                                    ("to", "step.to"),
-                                ])),
+                            expr: Expr::from(TupleExpr {
+                                elements: vec![Expr::from(EquiJoinExpr {
+                                    left: Expr::from(AliasExpr {
+                                        relation: var("cur"),
+                                        alias: "walk".to_string(),
+                                    }),
+                                    right: Expr::from(AliasExpr {
+                                        relation: var("edges"),
+                                        alias: "step".to_string(),
+                                    }),
+                                    on: vec![(var("to"), var("from"))],
+                                    attributes: Some(named_columns(&[
+                                        ("from", "walk.from"),
+                                        ("to", "step.to"),
+                                    ])),
+                                })],
                             }),
                         })],
                     },
                 },
             ),
-            out("closure"),
+            // The fixed point is a 1-tuple, whose relation is read by index.
+            let_rel(
+                "closure_set",
+                GetIndexExpr {
+                    target: var("closure"),
+                    index: lit(0),
+                },
+            ),
+            out("closure_set"),
         ])
         .unwrap();
 
@@ -1622,7 +1754,7 @@ mod tests {
                 "young",
                 SelectionExpr {
                     relation: var("anns"),
-                    condition: equals("age", Literal::Iint(-5)),
+                    condition: equals("age", Literal::I64(-5)),
                 },
             ),
             let_rel(
@@ -1700,7 +1832,7 @@ mod tests {
             "bad_selection",
             SelectionExpr {
                 relation: Expr::from(SourceExpr::new(src("person"))),
-                condition: equals("name", Literal::Uint(3)),
+                condition: equals("name", Literal::U64(3)),
             },
         )])
         .unwrap_err();
@@ -1757,7 +1889,7 @@ mod tests {
     /// it exactly as it reads a source.
     #[test]
     fn s17_a_constant_becomes_a_materialized_base_table() {
-        let pairs = table_schema("pairs", [("a", PlanType::Uint), ("b", PlanType::Uint)], []);
+        let pairs = table_schema("pairs", [("a", PlanType::U64), ("b", PlanType::U64)], []);
         let constant = ConstantExpr::set(pairs, [tuple!(1u64, 2u64), tuple!(3u64, 4u64)]).unwrap();
         let plan = lower_plan(vec![let_rel("pairs", constant), out("pairs")]).unwrap();
 
@@ -1787,11 +1919,7 @@ mod tests {
     /// out, exactly like a fed row's.
     #[test]
     fn s18_a_constant_carries_every_type_the_engine_stores() {
-        let words = table_schema(
-            "words",
-            [("w", PlanType::String), ("n", PlanType::Iint)],
-            [],
-        );
+        let words = table_schema("words", [("w", PlanType::String), ("n", PlanType::I64)], []);
         let constant =
             ConstantExpr::set(words, [tuple!("ann", -5i64), tuple!("bob", 30i64)]).unwrap();
         let plan = lower_plan(vec![let_rel("words", constant), out("words")]).unwrap();
@@ -1818,7 +1946,7 @@ mod tests {
         // This backend lowers constants as sets for now, so copies have
         // nowhere to go.
         let twice = ConstantExpr::set(
-            table_schema("ones", [("a", PlanType::Uint)], []),
+            table_schema("ones", [("a", PlanType::U64)], []),
             [tuple!(1u64), tuple!(1u64)],
         )
         .unwrap();
@@ -1839,5 +1967,198 @@ mod tests {
         .unwrap();
         let err = lower_plan(vec![let_rel("nulls", nulls)]).unwrap_err();
         assert!(format!("{err:#}").contains("does not store null values"));
+    }
+
+    /// Step 20: an output bound to a variable, `var x = Output(..)`, as the
+    /// FLIR frontend writes every result. The variable binds to the tapped
+    /// relation, so later statements can read it, and the tap is a sink.
+    #[test]
+    fn s20_an_output_can_initialize_a_variable() {
+        let plan = lower_plan(vec![
+            let_rel(
+                "targets",
+                OutputExpr {
+                    relation: Expr::from(ProjectionExpr {
+                        relation: Expr::from(SourceExpr::new(src("edge"))),
+                        attributes: named_columns(&[("node", "to")]),
+                    }),
+                    id: SinkId::from("targets"),
+                    kind: OutputKind::Channel,
+                },
+            ),
+            let_rel(
+                "loops",
+                OutputExpr {
+                    relation: var("targets"),
+                    id: SinkId::from("loops"),
+                    kind: OutputKind::Channel,
+                },
+            ),
+        ])
+        .unwrap();
+
+        assert_eq!(plan.outputs["targets"], "targets");
+        // Reading the variable reads the tapped relation, not a copy.
+        assert_eq!(plan.outputs["loops"], "targets");
+
+        let result = run(&plan, {
+            let mut edb = Catalog::new();
+            edb.insert(rel("edge", ["from", "to"], &[(0, 1), (1, 2)]));
+            edb
+        });
+        assert_eq!(rows(result.get("targets").unwrap()), vec![vec![1], vec![2]]);
+    }
+
+    /// Step 21: a fixed point step that names a relation before its result,
+    /// as the FLIR frontend writes one per recursive rule. The named relation
+    /// is derived from the accumulator and feeds it back, so both recurse
+    /// together; outside the step its name is unknown.
+    #[test]
+    fn s21_a_fixed_point_step_can_name_intermediate_relations() {
+        let closure = |after: Vec<Stmt>| {
+            let mut stmts = vec![
+                let_rel("edges", SourceExpr::new(src("edge"))),
+                let_rel(
+                    "closure",
+                    FixedPointIterExpr {
+                        accumulators: vec![("cur".to_string(), var("edges"))],
+                        step: BlockStmt {
+                            stmts: vec![
+                                let_rel(
+                                    "walked",
+                                    EquiJoinExpr {
+                                        left: Expr::from(AliasExpr {
+                                            relation: var("cur"),
+                                            alias: "walk".to_string(),
+                                        }),
+                                        right: Expr::from(AliasExpr {
+                                            relation: var("edges"),
+                                            alias: "step".to_string(),
+                                        }),
+                                        on: vec![(var("to"), var("from"))],
+                                        attributes: Some(named_columns(&[
+                                            ("from", "walk.from"),
+                                            ("to", "step.to"),
+                                        ])),
+                                    },
+                                ),
+                                Stmt::from(ExprStmt {
+                                    expr: Expr::from(TupleExpr {
+                                        elements: vec![var("walked")],
+                                    }),
+                                }),
+                            ],
+                        },
+                    },
+                ),
+                let_rel(
+                    "closure_set",
+                    GetIndexExpr {
+                        target: var("closure"),
+                        index: lit(0),
+                    },
+                ),
+            ];
+            stmts.extend(after);
+            lower_plan(stmts)
+        };
+
+        let plan = closure(vec![out("closure_set")]).unwrap();
+        let result = run(&plan, {
+            let mut edb = Catalog::new();
+            edb.insert(rel("edge", ["from", "to"], &[(0, 1), (1, 2), (2, 3)]));
+            edb
+        });
+        assert_eq!(
+            rows(result.get("closure").unwrap()),
+            vec![
+                vec![0, 1],
+                vec![0, 2],
+                vec![0, 3],
+                vec![1, 2],
+                vec![1, 3],
+                vec![2, 3],
+            ]
+        );
+
+        let err = closure(vec![out("walked")]).unwrap_err();
+        assert!(format!("{err:#}").contains("walked"), "{err:#}");
+    }
+
+    /// Step 22: mutual recursion. A fixed point with two accumulators defines
+    /// two relations that read each other: walks of odd length extend walks
+    /// of even length by an edge and the other way round. The even walks
+    /// start out empty, as the FLIR frontend seeds a member without a base
+    /// rule. The fixed point is a 2-tuple, read by index.
+    #[test]
+    fn s22_two_accumulators_recurse_together() {
+        let step = |walk: &str| {
+            Expr::from(EquiJoinExpr {
+                left: Expr::from(AliasExpr {
+                    relation: var(walk),
+                    alias: "walk".to_string(),
+                }),
+                right: Expr::from(AliasExpr {
+                    relation: var("edges"),
+                    alias: "step".to_string(),
+                }),
+                on: vec![(var("to"), var("from"))],
+                attributes: Some(named_columns(&[("from", "walk.from"), ("to", "step.to")])),
+            })
+        };
+        let edge_schema = test_sources()[&src("edge")].clone();
+        let plan = lower_plan(vec![
+            let_rel("edges", SourceExpr::new(src("edge"))),
+            let_rel(
+                "walks",
+                FixedPointIterExpr {
+                    accumulators: vec![
+                        ("odd".to_string(), var("edges")),
+                        (
+                            "even".to_string(),
+                            Expr::from(ConstantExpr::empty(edge_schema)),
+                        ),
+                    ],
+                    step: BlockStmt {
+                        stmts: vec![Stmt::from(ExprStmt {
+                            expr: Expr::from(TupleExpr {
+                                elements: vec![step("even"), step("odd")],
+                            }),
+                        })],
+                    },
+                },
+            ),
+            let_rel(
+                "odd_walks",
+                GetIndexExpr {
+                    target: var("walks"),
+                    index: lit(0),
+                },
+            ),
+            let_rel(
+                "even_walks",
+                GetIndexExpr {
+                    target: var("walks"),
+                    index: lit(1),
+                },
+            ),
+            out("odd_walks"),
+            out("even_walks"),
+        ])
+        .unwrap();
+
+        // The empty seed is a constant, which the runtime materializes
+        // alongside the sources (see s17).
+        let result = run(&plan, {
+            let mut edb = constant_catalog(&plan);
+            edb.insert(rel("edge", ["from", "to"], &[(0, 1), (1, 2), (2, 3)]));
+            edb
+        });
+        let walks = |output: &str| rows(result.get(&plan.outputs[output]).unwrap());
+        assert_eq!(
+            walks("odd_walks"),
+            vec![vec![0, 1], vec![0, 3], vec![1, 2], vec![2, 3]]
+        );
+        assert_eq!(walks("even_walks"), vec![vec![0, 2], vec![1, 3]]);
     }
 }

@@ -6,7 +6,6 @@
 //! It provides helpers for testing and benchmarking purposes.
 
 use crate::{
-    api::deltas::ZRow,
     host::QueryIr,
     program::QueryProgram,
     relational::{
@@ -14,7 +13,7 @@ use crate::{
         catalog::{Catalog, SourceSchemas},
         expr::SourceId,
         incremental::{dbsp::ZWeight, schema::TupleKey},
-        relation::Tuple,
+        relation::{Tuple, ZRowInt},
         schema::{Column, EntityRef, TableSchema},
     },
     scalarial::{ScalarType, ScalarTypedValue},
@@ -76,6 +75,9 @@ pub mod dump {
     }
 }
 
+type RowIdHash = u32;
+type RowIdCtr = u32;
+
 /// Builders for FLIR by hand, for the realms no `.json` fixture covers — a
 /// monitored rule today, since coln-compiler does not emit one yet.
 ///
@@ -88,7 +90,7 @@ pub mod dump {
 pub mod flir_builders {
     use coln_flir_rs::ir;
 
-    /// A base table `name` whose columns are given as `(name, type)` pairs, in
+    /// A ground table `name` whose columns are given as `(name, type)` pairs, in
     /// order, and which declares no primary key of its own.
     pub fn table_entry(name: &str, columns: Vec<(&str, ir::ColType)>) -> ir::TableEntry {
         ir::TableEntry {
@@ -184,11 +186,9 @@ pub mod flir_builders {
         ir::El::Var { index }
     }
 
-    pub fn lit_term(value: i64) -> ir::El {
+    pub fn lit_term(value: i32) -> ir::El {
         ir::El::Lit {
-            lit: ir::Lit::Int {
-                value: value.try_into().unwrap(),
-            },
+            lit: ir::Lit::Int { value },
         }
     }
 
@@ -207,15 +207,18 @@ pub mod flir_builders {
 /// which is the pair of transactions the monitored semantics turn on.
 pub mod monitored_flir {
     use super::flir_builders;
-    use crate::{relational::TupleValue, scalarial::ScalarTypedValue};
-    use coln_flir_rs::ir;
+    use crate::test_utils::{RowIdCtr, RowIdHash};
+    use coln_flir_rs::{
+        engine::query::{QueryScalarValue, QueryTuple},
+        ir,
+    };
 
-    /// The one base table.
+    /// The one ground table.
     pub const TABLE: &str = "t";
     /// The monitored rule, and so also the sink its violations arrive on.
     pub const RULE: &str = "m";
     /// The only value of `a` the rule tolerates.
-    pub const PERMITTED: i64 = 1;
+    pub const PERMITTED: i32 = 1;
 
     pub fn realm() -> ir::FlatRealm {
         // The single variable `x`, bound to column 0 (`a`) on both sides.
@@ -244,11 +247,11 @@ pub mod monitored_flir {
 
     /// One row of [`TABLE`]: the implicit row id, which reaches the query engine
     /// as its two halves, followed by the declared column `a`.
-    pub fn row(row_id_hash: u64, row_id_ctr: u64, a: i64) -> TupleValue {
+    pub fn row(row_id_hash: RowIdHash, row_id_ctr: RowIdCtr, a: i32) -> QueryTuple {
         [
-            ScalarTypedValue::from(row_id_hash),
-            ScalarTypedValue::from(row_id_ctr),
-            ScalarTypedValue::from(a),
+            QueryScalarValue::from(row_id_hash),
+            QueryScalarValue::from(row_id_ctr),
+            QueryScalarValue::from(a),
         ]
         .into_iter()
         .collect()
@@ -257,41 +260,52 @@ pub mod monitored_flir {
 
 pub mod flir {
     use crate::{
-        api::deltas::{StoreDelta, TableDelta, ZRow},
-        relational::{TupleValue, schema::EntityRef},
-        scalarial::ScalarTypedValue,
+        api::transaction::{StoreDelta, TableDelta, ZRowExt},
+        test_utils::{RowIdCtr, RowIdHash},
     };
-    use coln_flir_rs::ir;
+    use coln_flir_rs::{
+        engine::query::{QueryScalarValue, QueryTuple},
+        ir,
+    };
     use std::{collections::HashMap, marker::PhantomData};
 
+    /// A realm of the compiler's golden test suite, as a marker type: it names
+    /// the `.json` fixture and keys the paths of its tables (see
+    /// [`EntityPath`]), but holds no state of its own.
     pub trait JsonFlir {
         const NAME: &'static str;
 
-        fn load(&self) -> ir::FlatRealm {
+        fn load() -> ir::FlatRealm {
             coln_flir_rs::test_utils::load_theory_from_json(format!("{}.json", Self::NAME))
         }
     }
 
-    pub struct FlirDriver<F> {
-        hash: u64,
-        ctr: u64,
-        base_tables: HashMap<EntityRef, TableDelta>,
-        phantom: PhantomData<F>,
+    /// Builds the ground table deltas of the realm `R`, row by row, and hands
+    /// them out an epoch at a time.
+    pub struct Flir<R> {
+        hash: RowIdHash,
+        ctr: RowIdCtr,
+        ground_tables: HashMap<ir::Path, TableDelta>,
+        phantom: PhantomData<R>,
     }
 
-    impl<F: JsonFlir> FlirDriver<F> {
+    impl<R: JsonFlir> Flir<R> {
         pub fn new() -> Self {
             Self {
                 hash: 0,
                 ctr: 0,
-                base_tables: HashMap::new(),
+                ground_tables: HashMap::new(),
                 phantom: PhantomData,
             }
         }
-        pub fn epoch(&self) -> u64 {
+        /// The realm `R`, see [`JsonFlir::load`].
+        pub fn load(&self) -> ir::FlatRealm {
+            R::load()
+        }
+        pub fn epoch(&self) -> RowIdHash {
             self.hash
         }
-        pub fn ctr(&self) -> u64 {
+        pub fn ctr(&self) -> RowIdCtr {
             self.ctr
         }
         pub fn next_row_id(&mut self) -> RowId {
@@ -300,47 +314,67 @@ pub mod flir {
         pub fn next_epoch(&mut self) -> StoreDelta {
             self.hash += 1;
             self.ctr = 0;
-            let store_delta: StoreDelta = self.base_tables.drain().collect();
-            debug_assert!(self.base_tables.is_empty());
+            let store_delta: StoreDelta = self
+                .ground_tables
+                .drain()
+                .map(|(_, table_delta)| table_delta)
+                .collect();
+            debug_assert!(self.ground_tables.is_empty());
             store_delta
         }
-        pub fn next_ctr(&mut self) -> u64 {
+        pub fn next_ctr(&mut self) -> RowIdCtr {
             let ctr = self.ctr;
             self.ctr += 1;
             ctr
         }
-        fn with_zweight(zweight: i64, row: TupleValue) -> ZRow {
-            ZRow::new(zweight, row).expect("non-zero zweight")
+        fn with_zweight(zweight: i64, row: QueryTuple) -> ZRowExt {
+            ZRowExt::new(zweight, row).expect("non-zero zweight")
         }
         fn table_delta<E>(&mut self, entry: &E) -> &mut TableDelta
         where
-            E: EntityPath<F>,
+            E: EntityPath<R>,
         {
-            let entity_ref = EntityRef::from(&E::ir_path());
-            if !self.base_tables.contains_key(&entity_ref) {
-                let entitiy_ref = entity_ref.clone();
-                self.base_tables
-                    .insert(entitiy_ref.clone(), TableDelta::new(entitiy_ref, []));
+            let ir_path = E::ir_path();
+            if !self.ground_tables.contains_key(&ir_path) {
+                self.ground_tables
+                    .insert(ir_path.clone(), TableDelta::new(ir_path.clone(), []));
             }
-            self.base_tables.get_mut(&entity_ref).expect("just added")
+            self.ground_tables.get_mut(&ir_path).expect("just added")
         }
         fn insert_to_table_delta<E>(&mut self, entry: &E)
         where
-            E: EntityPath<F> + Entity,
+            E: EntityPath<R> + Entity,
         {
             self.table_delta(entry)
                 .extend([Self::with_zweight(1, entry.to_row())]);
         }
         fn delete_from_table_delta<E>(&mut self, entry: &E)
         where
-            E: EntityPath<F> + Entity,
+            E: EntityPath<R> + Entity,
         {
             self.table_delta(entry)
                 .extend([Self::with_zweight(-1, entry.to_row())]);
         }
+        /// Inserts the entity `entity` builds from the next row id, and hands
+        /// it back for later rows to reference.
+        pub fn insert<E>(&mut self, entity: impl FnOnce(RowId) -> E) -> E
+        where
+            E: EntityPath<R> + Entity,
+        {
+            let entity = entity(self.next_row_id());
+            self.insert_to_table_delta(&entity);
+            entity
+        }
+        pub fn remove<E>(&mut self, entity: &E)
+        where
+            E: EntityPath<R> + Entity,
+        {
+            self.delete_from_table_delta(entity);
+        }
     }
 
-    pub trait EntityPath<Flir: JsonFlir> {
+    /// The path of a ground table in the realm `R`.
+    pub trait EntityPath<R: JsonFlir> {
         const PATH: &'static str;
         fn ir_path() -> ir::Path {
             ir::Path::from(Self::PATH)
@@ -348,52 +382,59 @@ pub mod flir {
     }
 
     pub trait Entity {
-        fn to_row(&self) -> TupleValue;
+        fn to_row(&self) -> QueryTuple;
         fn row_id(&self) -> RowId;
     }
 
-    impl<T: Entity> From<&T> for RowId {
-        fn from(value: &T) -> Self {
-            value.row_id()
+    /// A column referencing a row of the entity `E`: a row of that entity, or a
+    /// bare [`RowId`], which need not identify any row at all, so that a test
+    /// can reference a dangling one.
+    pub trait Reference<E> {
+        fn row_id(&self) -> RowId;
+    }
+
+    impl<E> Reference<E> for RowId {
+        fn row_id(&self) -> RowId {
+            *self
         }
     }
 
     #[derive(Clone, Copy)]
     pub struct RowId {
-        hash: u64,
-        ctr: u64,
+        hash: RowIdHash,
+        ctr: RowIdCtr,
     }
 
     impl RowId {
-        pub fn new(hash: u64, ctr: u64) -> Self {
+        pub fn new(hash: RowIdHash, ctr: RowIdCtr) -> Self {
             Self { hash, ctr }
         }
-        pub fn hash(&self) -> u64 {
+        pub fn hash(&self) -> RowIdHash {
             self.hash
         }
-        pub fn ctr(&self) -> u64 {
+        pub fn ctr(&self) -> RowIdCtr {
             self.ctr
         }
     }
 
-    pub struct Vertex {
+    /// A row of a ground table: its own row id, followed by the row id of each
+    /// row it references, in column order.
+    pub struct Row {
         row_id: RowId,
+        references: Vec<RowId>,
     }
 
-    impl Vertex {
-        fn new(row_id: RowId) -> Vertex {
-            Self { row_id }
-        }
-    }
-
-    impl Entity for Vertex {
-        fn to_row(&self) -> TupleValue {
-            [
-                ScalarTypedValue::from(self.row_id.hash()),
-                ScalarTypedValue::from(self.row_id.ctr()),
-            ]
-            .into_iter()
-            .collect()
+    impl Entity for Row {
+        fn to_row(&self) -> QueryTuple {
+            std::iter::once(&self.row_id)
+                .chain(&self.references)
+                .flat_map(|row_id| {
+                    [
+                        QueryScalarValue::from(row_id.hash()),
+                        QueryScalarValue::from(row_id.ctr()),
+                    ]
+                })
+                .collect()
         }
 
         fn row_id(&self) -> RowId {
@@ -401,157 +442,111 @@ pub mod flir {
         }
     }
 
-    impl EntityPath<GraphFlir> for Vertex {
-        const PATH: &'static str = "root.V";
-    }
+    /// Defines an [`Entity`] per ground table, a [`Row`] that references a row
+    /// of each column's type (see [`Reference`]), at the path it has in each of
+    /// the given FLIRs.
+    macro_rules! tables {
+        (for $flirs:tt { $($entity:ident($($column:ident: $column_type:ty),*) => $path:literal),+ $(,)? }) => {
+            $( tables!(@table $flirs $entity($($column: $column_type),*) => $path); )+
+        };
+        (@table [$($flir:ty),+] $entity:ident($($column:ident: $column_type:ty),*) => $path:literal) => {
+            pub struct $entity(Row);
 
-    impl EntityPath<TriangleFlir> for Vertex {
-        const PATH: &'static str = "root.V";
-    }
-
-    impl EntityPath<TransitiveClosureFlir> for Vertex {
-        const PATH: &'static str = "root.V";
-    }
-
-    pub struct Edge {
-        row_id: RowId,
-        from: RowId,
-        to: RowId,
-    }
-
-    impl Edge {
-        pub fn new<T: Into<RowId>, U: Into<RowId>>(row_id: RowId, from: T, to: U) -> Edge {
-            Self {
-                row_id,
-                from: from.into(),
-                to: to.into(),
+            impl $entity {
+                pub fn new(row_id: RowId $(, $column: impl Reference<$column_type>)*) -> Self {
+                    Self(Row {
+                        row_id,
+                        references: vec![$($column.row_id()),*],
+                    })
+                }
             }
-        }
-    }
 
-    impl Entity for Edge {
-        fn to_row(&self) -> TupleValue {
-            [
-                ScalarTypedValue::from(self.row_id.hash()),
-                ScalarTypedValue::from(self.row_id.ctr()),
-                ScalarTypedValue::from(self.from.hash()),
-                ScalarTypedValue::from(self.from.ctr()),
-                ScalarTypedValue::from(self.to.hash()),
-                ScalarTypedValue::from(self.to.ctr()),
-            ]
-            .into_iter()
-            .collect()
-        }
-
-        fn row_id(&self) -> RowId {
-            self.row_id
-        }
-    }
-
-    impl EntityPath<GraphFlir> for Edge {
-        const PATH: &'static str = "root.E";
-    }
-
-    impl EntityPath<TriangleFlir> for Edge {
-        const PATH: &'static str = "root.E";
-    }
-
-    impl EntityPath<TransitiveClosureFlir> for Edge {
-        const PATH: &'static str = "root.E";
-    }
-
-    pub struct GraphFlir {
-        driver: FlirDriver<Self>,
-    }
-
-    impl GraphFlir {
-        pub fn new() -> Self {
-            Self {
-                driver: FlirDriver::new(),
+            impl Reference<$entity> for &$entity {
+                fn row_id(&self) -> RowId {
+                    self.0.row_id()
+                }
             }
-        }
-        pub fn driver(&mut self) -> &mut FlirDriver<Self> {
-            &mut self.driver
-        }
-        pub fn insert_vertex(&mut self) -> Vertex {
-            let vertex = Vertex::new(self.driver.next_row_id());
-            self.driver.insert_to_table_delta(&vertex);
-            vertex
-        }
-        pub fn insert_edge(&mut self, from: &Vertex, to: &Vertex) -> Edge {
-            let edge = Edge::new(self.driver.next_row_id(), from, to);
-            self.driver.insert_to_table_delta(&edge);
-            edge
-        }
-        pub fn insert_raw_edge(&mut self, edge: Edge) -> Edge {
-            self.driver.insert_to_table_delta(&edge);
-            edge
-        }
+
+            impl Entity for $entity {
+                fn to_row(&self) -> QueryTuple {
+                    self.0.to_row()
+                }
+
+                fn row_id(&self) -> RowId {
+                    self.0.row_id()
+                }
+            }
+
+            $(
+                impl EntityPath<$flir> for $entity {
+                    const PATH: &'static str = $path;
+                }
+            )+
+        };
     }
 
-    impl JsonFlir for GraphFlir {
+    tables!(for [GraphRealm, TriangleRealm, TransitiveClosureRealm] {
+        Vertex() => "root.V",
+        Edge(from: Vertex, to: Vertex) => "root.E",
+    });
+
+    tables!(for [BipartiteGraphRealm, BipartiteGraphOverRealm] {
+        Red() => "root.red",
+        Blue() => "root.blue",
+        RedBlue(a: Red, b: Blue) => "root.red-blue",
+        BlueRed(a: Blue, b: Red) => "root.blue-red",
+    });
+
+    tables!(for [BipartiteGraphOverRealm] {
+        RedOver(a: Red) => "root.red-over",
+        BlueOver(a: Blue) => "root.blue-over",
+        RedBlueOver(v: Red, a: RedOver, w: Blue, b: BlueOver) => "root.red-blue-over",
+        BlueRedOver(w: Blue, a: BlueOver, v: Red, b: RedOver) => "root.blue-red-over",
+    });
+
+    pub struct GraphRealm;
+
+    impl JsonFlir for GraphRealm {
         const NAME: &'static str = "GraphRealm";
     }
 
-    pub struct TriangleFlir {
-        driver: FlirDriver<Self>,
-    }
+    pub struct TriangleRealm;
 
-    impl TriangleFlir {
-        pub fn new() -> Self {
-            Self {
-                driver: FlirDriver::new(),
-            }
-        }
-        pub fn driver(&mut self) -> &mut FlirDriver<Self> {
-            &mut self.driver
-        }
-        pub fn insert_vertex(&mut self) -> Vertex {
-            let vertex = Vertex::new(self.driver.next_row_id());
-            self.driver.insert_to_table_delta(&vertex);
-            vertex
-        }
-        pub fn insert_edge(&mut self, from: &Vertex, to: &Vertex) -> Edge {
-            let edge = Edge::new(self.driver.next_row_id(), from, to);
-            self.driver.insert_to_table_delta(&edge);
-            edge
-        }
-    }
-
-    impl JsonFlir for TriangleFlir {
+    impl JsonFlir for TriangleRealm {
         const NAME: &'static str = "TriangleRealm";
     }
 
-    pub struct TransitiveClosureFlir {
-        driver: FlirDriver<Self>,
-    }
+    pub struct TransitiveClosureRealm;
 
-    impl TransitiveClosureFlir {
-        pub fn new() -> Self {
-            Self {
-                driver: FlirDriver::new(),
-            }
-        }
-        pub fn driver(&mut self) -> &mut FlirDriver<Self> {
-            &mut self.driver
-        }
-        pub fn insert_vertex(&mut self) -> Vertex {
-            let vertex = Vertex::new(self.driver.next_row_id());
-            self.driver.insert_to_table_delta(&vertex);
-            vertex
-        }
-        pub fn insert_edge(&mut self, from: &Vertex, to: &Vertex) -> Edge {
-            let edge = Edge::new(self.driver.next_row_id(), from, to);
-            self.driver.insert_to_table_delta(&edge);
-            edge
-        }
-        pub fn remove_edge(&mut self, edge: &Edge) {
-            self.driver.delete_from_table_delta(edge);
-        }
-    }
-
-    impl JsonFlir for TransitiveClosureFlir {
+    impl JsonFlir for TransitiveClosureRealm {
         const NAME: &'static str = "TransitiveClosureRealm";
+    }
+
+    /// The realm of `bipartite-trans-closure.coln`: `red-red` and `blue-blue`
+    /// connect the nodes of one colour through a path via the other colour,
+    /// so each is derived from the other, and both form one component.
+    pub struct BipartiteGraphRealm;
+
+    impl JsonFlir for BipartiteGraphRealm {
+        const NAME: &'static str = "BipartiteGraphRealm";
+    }
+
+    /// The realm of `tricky-clique-pair.coln`: like [`BipartiteGraphRealm`],
+    /// but over annotated nodes, where `red-red-over` and `blue-blue-over` are
+    /// the mutually recursive pair, seeded by lifting the plain `red-red` and
+    /// `blue-blue`, which are reflexive only.
+    pub struct BipartiteGraphOverRealm;
+
+    impl JsonFlir for BipartiteGraphOverRealm {
+        const NAME: &'static str = "BipartiteGraphOverRealm";
+    }
+
+    /// The realm of `tricky-self-clique.coln`, whose component of `points-to`
+    /// and `points-to-field` has no rule reading anything but the component.
+    pub struct AnalysisRealm;
+
+    impl JsonFlir for AnalysisRealm {
+        const NAME: &'static str = "AnalysisRealm";
     }
 }
 
@@ -624,10 +619,10 @@ impl QueryProgram for TestProgram {
 
 /// Convenience: turn input entities (with per-row z-weights) into the value rows
 /// that [`crate::relational::Runtime::feed`] expects.
-pub fn rows<E: InputRel>(entities: impl IntoIterator<Item = (E, ZWeight)>) -> Vec<ZRow> {
+pub fn rows<E: InputRel>(entities: impl IntoIterator<Item = (E, ZWeight)>) -> Vec<ZRowInt> {
     entities
         .into_iter()
-        .map(|(entity, weight)| ZRow::new(weight, entity.into()).expect("non-zero zweight"))
+        .map(|(entity, weight)| ZRowInt::new(weight, entity.into()).expect("non-zero zweight"))
         .collect()
 }
 
@@ -635,14 +630,14 @@ pub fn rows<E: InputRel>(entities: impl IntoIterator<Item = (E, ZWeight)>) -> Ve
 pub fn rows_with_weight<E: InputRel>(
     entities: impl IntoIterator<Item = E>,
     weight: ZWeight,
-) -> Vec<ZRow> {
+) -> Vec<ZRowInt> {
     entities
         .into_iter()
-        .map(|entity| ZRow::new(weight, entity.into()).expect("non-zero zweight"))
+        .map(|entity| ZRowInt::new(weight, entity.into()).expect("non-zero zweight"))
         .collect()
 }
 
-pub trait InputRel: Into<TupleKey> + Into<TupleValue> + Clone + Debug {
+pub trait InputRel: Into<TupleValue> + Clone + Debug {
     fn schema() -> TableSchema;
 
     /// The name a plan's [`SourceExpr`](crate::relational::expr::SourceExpr)
@@ -667,10 +662,10 @@ impl InputRel for PersonRel {
         table_schema(
             "person",
             [
-                ("person_id", ScalarType::Uint),
+                ("person_id", ScalarType::U64),
                 ("name", ScalarType::String),
-                ("age", ScalarType::Uint),
-                ("profession_id", ScalarType::Uint),
+                ("age", ScalarType::U64),
+                ("profession_id", ScalarType::U64),
             ],
             ["person_id"],
         )
@@ -680,7 +675,7 @@ impl InputRel for PersonRel {
 impl From<PersonRel> for TupleKey {
     fn from(person: PersonRel) -> Self {
         TupleKey {
-            data: vec![ScalarTypedValue::Uint(person.person_id)],
+            data: vec![ScalarTypedValue::U64(person.person_id)],
         }
     }
 }
@@ -689,10 +684,10 @@ impl From<PersonRel> for TupleValue {
     fn from(person: PersonRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(person.person_id),
+                ScalarTypedValue::U64(person.person_id),
                 ScalarTypedValue::String(person.name),
-                ScalarTypedValue::Uint(person.age),
-                ScalarTypedValue::Uint(person.profession_id),
+                ScalarTypedValue::U64(person.age),
+                ScalarTypedValue::U64(person.profession_id),
             ],
         }
     }
@@ -709,7 +704,7 @@ impl InputRel for ProfessionRel {
         table_schema(
             "profession",
             [
-                ("profession_id", ScalarType::Uint),
+                ("profession_id", ScalarType::U64),
                 ("name", ScalarType::String),
             ],
             ["profession_id"],
@@ -720,7 +715,7 @@ impl InputRel for ProfessionRel {
 impl From<ProfessionRel> for TupleKey {
     fn from(profession: ProfessionRel) -> Self {
         TupleKey {
-            data: vec![ScalarTypedValue::Uint(profession.profession_id)],
+            data: vec![ScalarTypedValue::U64(profession.profession_id)],
         }
     }
 }
@@ -729,7 +724,7 @@ impl From<ProfessionRel> for TupleValue {
     fn from(profession: ProfessionRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(profession.profession_id),
+                ScalarTypedValue::U64(profession.profession_id),
                 ScalarTypedValue::String(profession.name),
             ],
         }
@@ -836,9 +831,9 @@ impl InputRel for PlainRel {
         table_schema(
             "plain",
             [
-                ("a", ScalarType::Uint),
-                ("b", ScalarType::Uint),
-                ("c", ScalarType::Uint),
+                ("a", ScalarType::U64),
+                ("b", ScalarType::U64),
+                ("c", ScalarType::U64),
             ],
             [],
         )
@@ -855,9 +850,9 @@ impl From<PlainRel> for TupleValue {
     fn from(fact: PlainRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(fact.a),
-                ScalarTypedValue::Uint(fact.b),
-                ScalarTypedValue::Uint(fact.c),
+                ScalarTypedValue::U64(fact.a),
+                ScalarTypedValue::U64(fact.b),
+                ScalarTypedValue::U64(fact.c),
             ],
         }
     }
@@ -887,9 +882,9 @@ impl InputRel for EdgeRel {
         table_schema(
             "edges",
             [
-                ("from", ScalarType::Uint),
-                ("to", ScalarType::Uint),
-                ("weight", ScalarType::Uint),
+                ("from", ScalarType::U64),
+                ("to", ScalarType::U64),
+                ("weight", ScalarType::U64),
                 ("active", ScalarType::Bool),
             ],
             ["from", "to"],
@@ -901,8 +896,8 @@ impl From<EdgeRel> for TupleKey {
     fn from(edge: EdgeRel) -> Self {
         TupleKey {
             data: vec![
-                ScalarTypedValue::Uint(edge.from),
-                ScalarTypedValue::Uint(edge.to),
+                ScalarTypedValue::U64(edge.from),
+                ScalarTypedValue::U64(edge.to),
             ],
         }
     }
@@ -912,9 +907,9 @@ impl From<EdgeRel> for TupleValue {
     fn from(edge: EdgeRel) -> Self {
         TupleValue {
             data: vec![
-                ScalarTypedValue::Uint(edge.from),
-                ScalarTypedValue::Uint(edge.to),
-                ScalarTypedValue::Uint(edge.weight),
+                ScalarTypedValue::U64(edge.from),
+                ScalarTypedValue::U64(edge.to),
+                ScalarTypedValue::U64(edge.weight),
                 ScalarTypedValue::Bool(edge.active),
             ],
         }
@@ -945,10 +940,10 @@ impl InputRel for SetRel {
         table_schema(
             "set",
             [
-                ("RepId", ScalarType::Uint),
-                ("Ctr", ScalarType::Uint),
-                ("Key", ScalarType::Uint),
-                ("Value", ScalarType::Uint),
+                ("RepId", ScalarType::U64),
+                ("Ctr", ScalarType::U64),
+                ("Key", ScalarType::U64),
+                ("Value", ScalarType::U64),
             ],
             ["RepId", "Ctr"],
         )
@@ -991,10 +986,10 @@ impl InputRel for PredRel {
         table_schema(
             "pred",
             [
-                ("FromRepId", ScalarType::Uint),
-                ("FromCtr", ScalarType::Uint),
-                ("ToRepId", ScalarType::Uint),
-                ("ToCtr", ScalarType::Uint),
+                ("FromRepId", ScalarType::U64),
+                ("FromCtr", ScalarType::U64),
+                ("ToRepId", ScalarType::U64),
+                ("ToCtr", ScalarType::U64),
             ],
             ["FromRepId", "FromCtr", "ToRepId", "ToCtr"],
         )

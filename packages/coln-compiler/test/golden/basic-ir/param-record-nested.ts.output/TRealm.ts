@@ -9,12 +9,12 @@ export function createRealm(runtime: typeof Runtime) {
       }) => Runtime.MutableSet<Runtime.RowId<"root.nested">>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        X: (new runtime.InductiveViewSet(mstore, "root.X", [])),
+        X: (new runtime.InductiveViewSet(mbouncer, "root.X", [])),
         nested: (a: { inner: { value: Runtime.RowId<"root.X"> } }) => {
           return (new runtime.InductiveViewSet(
-            mstore,
+            mbouncer,
             "root.nested",
             [a.inner.value]
           ));

@@ -10,13 +10,13 @@ export function createRealm(runtime: typeof Runtime) {
       }) => Runtime.MutableSet<Runtime.RowId<"root.shadowed">>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.InductiveViewSet(mstore, "root.A", [])),
-        B: (new runtime.InductiveViewSet(mstore, "root.B", [])),
+        A: (new runtime.InductiveViewSet(mbouncer, "root.A", [])),
+        B: (new runtime.InductiveViewSet(mbouncer, "root.B", [])),
         shadowed: (a: { value: Runtime.RowId<"root.B"> }) => {
           return (new runtime.InductiveViewSet(
-            mstore,
+            mbouncer,
             "root.shadowed",
             [a.value]
           ));

@@ -8,15 +8,15 @@ export function createRealm(runtime: typeof Runtime) {
       R: (a: null) => (b: Runtime.RowId<"root.B">) => Runtime.MutableProp
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.ViewProp(mstore, "root.A", [])),
+        A: (new runtime.ViewProp(mbouncer, "root.A", [])),
         B: (a: null) => {
-          return (new runtime.InductiveViewSet(mstore, "root.B", []));
+          return (new runtime.InductiveViewSet(mbouncer, "root.B", []));
         },
         R: (a: null) => {
           return (b: Runtime.RowId<"root.B">) => {
-            return (new runtime.ViewProp(mstore, "root.R", [b]));
+            return (new runtime.ViewProp(mbouncer, "root.R", [b]));
           };
         }
       };

@@ -465,7 +465,7 @@ mod tests {
                 attributes: Some(vec![(
                     "z".to_string(),
                     Expr::from(LiteralExpr {
-                        value: Literal::Uint(1),
+                        value: Literal::U64(1),
                     }),
                 )]),
             })),

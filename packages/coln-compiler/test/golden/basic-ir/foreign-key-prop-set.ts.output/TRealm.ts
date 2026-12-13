@@ -7,11 +7,11 @@ export function createRealm(runtime: typeof Runtime) {
       E: (a: null) => Runtime.MutableSet<Runtime.RowId<"root.E">>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        V: (new runtime.ViewProp(mstore, "root.V", [])),
+        V: (new runtime.ViewProp(mbouncer, "root.V", [])),
         E: (a: null) => {
-          return (new runtime.InductiveViewSet(mstore, "root.E", []));
+          return (new runtime.InductiveViewSet(mbouncer, "root.E", []));
         }
       };
     }

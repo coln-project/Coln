@@ -25,7 +25,8 @@ mod test {
         error::QueryEngineError,
         host::{
             expr::{
-                AssignExpr, BinaryExpr, CallExpr, Expr, FunctionExpr, Literal, LiteralExpr, VarExpr,
+                AssignExpr, BinaryExpr, CallExpr, Expr, FunctionExpr, GetIndexExpr, Literal,
+                LiteralExpr, TupleExpr, VarExpr,
             },
             operator::Operator,
             stmt::{BlockStmt, ExprStmt, Stmt, VarStmt},
@@ -37,10 +38,11 @@ mod test {
             expr::{
                 AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
                 DistinctExpr, EquiJoinExpr, FixedPointIterExpr, Multiplicity, OutputExpr,
-                OutputKind, ProjectionExpr, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
+                OutputKind, ProjectionExpr, RelExpr, SelectionExpr, SinkId, SourceExpr, SourceId,
+                UnionExpr,
             },
             incremental::dbsp::{ZWeight, zset},
-            relation::TupleValue,
+            relation::{TupleValue, ZRowInt},
         },
         scalarial::{ScalarType, ScalarTypedValue},
         test_utils::{
@@ -60,6 +62,26 @@ mod test {
                 id: SinkId::from(name),
                 kind: OutputKind::Channel,
             }),
+        })
+    }
+
+    /// A fixed point over the single accumulator `accumulator`, seeded with
+    /// `init`, whose step is the one expression `step`. Evaluates to the
+    /// accumulator's relation, read straight out of the 1-tuple the fixed point
+    /// evaluates to.
+    fn self_recursion(accumulator: &str, init: Expr, step: Expr) -> Expr {
+        Expr::from(GetIndexExpr {
+            target: Expr::from(FixedPointIterExpr {
+                accumulators: vec![(accumulator.to_string(), init)],
+                step: BlockStmt {
+                    stmts: vec![Stmt::from(ExprStmt {
+                        expr: Expr::from(TupleExpr {
+                            elements: vec![step],
+                        }),
+                    })],
+                },
+            }),
+            index: Expr::from(LiteralExpr::from(0_u64)),
         })
     }
 
@@ -85,29 +107,29 @@ mod test {
         let initialization = vec![Stmt::from(VarStmt {
             name: "a".to_string(),
             initializer: Some(Expr::from(LiteralExpr {
-                value: Literal::Uint(1),
+                value: Literal::U64(1),
             })),
         })];
-        assert_eq!(Pipeline::run(initialization)?.unwrap(), Value::Uint(1));
+        assert_eq!(Pipeline::run(initialization)?.unwrap(), Value::U64(1));
 
         // Reassignment evaluates to the assigned value.
         let reassignment = vec![
             Stmt::from(VarStmt {
                 name: "a".to_string(),
                 initializer: Some(Expr::from(LiteralExpr {
-                    value: Literal::Uint(1),
+                    value: Literal::U64(1),
                 })),
             }),
             Stmt::from(ExprStmt {
                 expr: Expr::from(AssignExpr::new(
                     "a",
                     Expr::from(LiteralExpr {
-                        value: Literal::Uint(2),
+                        value: Literal::U64(2),
                     }),
                 )),
             }),
         ];
-        assert_eq!(Pipeline::run(reassignment)?.unwrap(), Value::Uint(2));
+        assert_eq!(Pipeline::run(reassignment)?.unwrap(), Value::U64(2));
 
         Ok(())
     }
@@ -144,10 +166,10 @@ mod test {
                     callee: Expr::from(VarExpr::new("add")),
                     arguments: vec![
                         Expr::from(LiteralExpr {
-                            value: Literal::Uint(1),
+                            value: Literal::U64(1),
                         }),
                         Expr::from(LiteralExpr {
-                            value: Literal::Uint(2),
+                            value: Literal::U64(2),
                         }),
                     ],
                 }),
@@ -155,7 +177,7 @@ mod test {
         ];
 
         let result = Pipeline::run(function_call)?.unwrap();
-        assert_eq!(Value::Uint(3), result);
+        assert_eq!(Value::U64(3), result);
 
         Ok(())
     }
@@ -170,7 +192,7 @@ mod test {
             Stmt::from(VarStmt {
                 name: "constant".to_string(),
                 initializer: Some(Expr::from(LiteralExpr {
-                    value: Literal::Uint(1),
+                    value: Literal::U64(1),
                 })),
             }),
             Stmt::from(VarStmt {
@@ -190,7 +212,7 @@ mod test {
                                 arguments: vec![
                                     Expr::from(VarExpr::new("constant")),
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ],
                             }),
@@ -586,7 +608,7 @@ mod test {
     #[test]
     fn a_constant_relation_delivers_its_multiplicities_once() -> anyhow::Result<()> {
         let constant = ConstantExpr::new(
-            table_schema("digits", [("d", ScalarType::Uint)], []),
+            table_schema("digits", [("d", ScalarType::U64)], []),
             [
                 (tuple!(1u64), Multiplicity::new(2).expect("two copies")),
                 (tuple!(2u64), Multiplicity::ONE),
@@ -776,7 +798,7 @@ mod test {
                                 (
                                     "hopcount",
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ),
                             ]
@@ -818,7 +840,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -862,7 +884,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -906,7 +928,7 @@ mod test {
                                     operator: Operator::Addition,
                                     left: Expr::from(VarExpr::new("cur.hopcount")),
                                     right: Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 }),
                             ),
@@ -1003,7 +1025,7 @@ mod test {
                                 (
                                     "hopcount",
                                     Expr::from(LiteralExpr {
-                                        value: Literal::Uint(1),
+                                        value: Literal::U64(1),
                                     }),
                                 ),
                             ]
@@ -1014,58 +1036,53 @@ mod test {
             }),
             Stmt::from(VarStmt {
                 name: "closure".to_string(),
-                initializer: Some(Expr::from(FixedPointIterExpr {
+                initializer: Some(self_recursion(
                     // `edges` is referenced in the step below and is auto-bridged
                     // into the iteration — no explicit imports needed.
-                    accumulator: ("accumulator".to_string(), Expr::from(VarExpr::new("base"))),
-                    step: BlockStmt {
-                        stmts: vec![Stmt::from(ExprStmt {
-                            expr: Expr::from(EquiJoinExpr {
-                                left: Expr::from(AliasExpr {
-                                    relation: Expr::from(VarExpr::new("accumulator")),
-                                    alias: "cur".to_string(),
-                                }),
-                                right: Expr::from(AliasExpr {
-                                    relation: Expr::from(VarExpr::new("edges")),
-                                    alias: "next".to_string(),
-                                }),
-                                on: vec![(
-                                    Expr::from(VarExpr::new("to")),
-                                    Expr::from(VarExpr::new("from")),
-                                )],
-                                attributes: Some(
-                                    [
-                                        ("start", Expr::from(VarExpr::new("cur.from"))),
-                                        ("end", Expr::from(VarExpr::new("next.to"))),
-                                        (
-                                            "cumulated_weight",
-                                            Expr::from(BinaryExpr {
-                                                operator: Operator::Addition,
-                                                left: Expr::from(VarExpr::new(
-                                                    "cur.cumulated_weight",
-                                                )),
-                                                right: Expr::from(VarExpr::new("next.weight")),
-                                            }),
-                                        ),
-                                        (
-                                            "hopcount",
-                                            Expr::from(BinaryExpr {
-                                                operator: Operator::Addition,
-                                                left: Expr::from(VarExpr::new("cur.hopcount")),
-                                                right: Expr::from(LiteralExpr {
-                                                    value: Literal::Uint(1),
-                                                }),
-                                            }),
-                                        ),
-                                    ]
-                                    .into_iter()
-                                    .map(|(name, expr)| (name.to_string(), expr))
-                                    .collect(),
+                    "accumulator",
+                    Expr::from(VarExpr::new("base")),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("accumulator")),
+                            alias: "cur".to_string(),
+                        }),
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("edges")),
+                            alias: "next".to_string(),
+                        }),
+                        on: vec![(
+                            Expr::from(VarExpr::new("to")),
+                            Expr::from(VarExpr::new("from")),
+                        )],
+                        attributes: Some(
+                            [
+                                ("start", Expr::from(VarExpr::new("cur.from"))),
+                                ("end", Expr::from(VarExpr::new("next.to"))),
+                                (
+                                    "cumulated_weight",
+                                    Expr::from(BinaryExpr {
+                                        operator: Operator::Addition,
+                                        left: Expr::from(VarExpr::new("cur.cumulated_weight")),
+                                        right: Expr::from(VarExpr::new("next.weight")),
+                                    }),
                                 ),
-                            }),
-                        })],
-                    },
-                })),
+                                (
+                                    "hopcount",
+                                    Expr::from(BinaryExpr {
+                                        operator: Operator::Addition,
+                                        left: Expr::from(VarExpr::new("cur.hopcount")),
+                                        right: Expr::from(LiteralExpr {
+                                            value: Literal::U64(1),
+                                        }),
+                                    }),
+                                ),
+                            ]
+                            .into_iter()
+                            .map(|(name, expr)| (name.to_string(), expr))
+                            .collect(),
+                        ),
+                    }),
+                )),
             }),
             output_stmt("closure"),
         ];
@@ -1119,32 +1136,29 @@ mod test {
             }),
             Stmt::from(VarStmt {
                 name: "reachable".to_string(),
-                initializer: Some(Expr::from(FixedPointIterExpr {
-                    accumulator: ("reachable".to_string(), Expr::from(VarExpr::new("base"))),
-                    step: BlockStmt {
-                        stmts: vec![Stmt::from(ExprStmt {
-                            expr: Expr::from(EquiJoinExpr {
-                                left: Expr::from(AliasExpr {
-                                    relation: Expr::from(VarExpr::new("reachable")),
-                                    alias: "cur".to_string(),
-                                }),
-                                // `edges` used inline in the step — its only use.
-                                right: Expr::from(AliasExpr {
-                                    relation: Expr::from(SourceExpr::new(EdgeRel::id())),
-                                    alias: "edge".to_string(),
-                                }),
-                                on: vec![(
-                                    Expr::from(VarExpr::new("node")),
-                                    Expr::from(VarExpr::new("from")),
-                                )],
-                                attributes: Some(vec![(
-                                    "node".to_string(),
-                                    Expr::from(VarExpr::new("edge.to")),
-                                )]),
-                            }),
-                        })],
-                    },
-                })),
+                initializer: Some(self_recursion(
+                    "reachable",
+                    Expr::from(VarExpr::new("base")),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("reachable")),
+                            alias: "cur".to_string(),
+                        }),
+                        // `edges` used inline in the step — its only use.
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(SourceExpr::new(EdgeRel::id())),
+                            alias: "edge".to_string(),
+                        }),
+                        on: vec![(
+                            Expr::from(VarExpr::new("node")),
+                            Expr::from(VarExpr::new("from")),
+                        )],
+                        attributes: Some(vec![(
+                            "node".to_string(),
+                            Expr::from(VarExpr::new("edge.to")),
+                        )]),
+                    }),
+                )),
             }),
             output_stmt("reachable"),
         ]
@@ -1160,13 +1174,13 @@ mod test {
         //
         // A plan with no sources at all, hence nothing to feed before the commit.
         let seed = ConstantExpr::set(
-            table_schema("seed", [("node", ScalarType::Uint)], []),
+            table_schema("seed", [("node", ScalarType::U64)], []),
             [tuple!(0_u64)],
         )?;
         let edges = ConstantExpr::set(
             table_schema(
                 "edges",
-                [("from", ScalarType::Uint), ("to", ScalarType::Uint)],
+                [("from", ScalarType::U64), ("to", ScalarType::U64)],
                 [],
             ),
             [
@@ -1183,31 +1197,28 @@ mod test {
             }),
             Stmt::from(VarStmt {
                 name: "reachable".to_string(),
-                initializer: Some(Expr::from(FixedPointIterExpr {
-                    accumulator: ("reachable".to_string(), Expr::from(VarExpr::new("base"))),
-                    step: BlockStmt {
-                        stmts: vec![Stmt::from(ExprStmt {
-                            expr: Expr::from(EquiJoinExpr {
-                                left: Expr::from(AliasExpr {
-                                    relation: Expr::from(VarExpr::new("reachable")),
-                                    alias: "cur".to_string(),
-                                }),
-                                right: Expr::from(AliasExpr {
-                                    relation: Expr::from(edges),
-                                    alias: "edge".to_string(),
-                                }),
-                                on: vec![(
-                                    Expr::from(VarExpr::new("node")),
-                                    Expr::from(VarExpr::new("from")),
-                                )],
-                                attributes: Some(vec![(
-                                    "node".to_string(),
-                                    Expr::from(VarExpr::new("edge.to")),
-                                )]),
-                            }),
-                        })],
-                    },
-                })),
+                initializer: Some(self_recursion(
+                    "reachable",
+                    Expr::from(VarExpr::new("base")),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("reachable")),
+                            alias: "cur".to_string(),
+                        }),
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(edges),
+                            alias: "edge".to_string(),
+                        }),
+                        on: vec![(
+                            Expr::from(VarExpr::new("node")),
+                            Expr::from(VarExpr::new("from")),
+                        )],
+                        attributes: Some(vec![(
+                            "node".to_string(),
+                            Expr::from(VarExpr::new("edge.to")),
+                        )]),
+                    }),
+                )),
             }),
             output_stmt("reachable"),
         ];
@@ -1273,6 +1284,259 @@ mod test {
         );
 
         Ok(())
+    }
+
+    /// The nodes one edge away from the nodes in the relation `from`, as a
+    /// single `node` column.
+    fn successors(from: &str) -> Expr {
+        Expr::from(EquiJoinExpr {
+            left: Expr::from(AliasExpr {
+                relation: Expr::from(VarExpr::new(from)),
+                alias: "cur".to_string(),
+            }),
+            right: Expr::from(AliasExpr {
+                relation: Expr::from(SourceExpr::new(EdgeRel::id())),
+                alias: "edge".to_string(),
+            }),
+            on: vec![(
+                Expr::from(VarExpr::new("node")),
+                Expr::from(VarExpr::new("from")),
+            )],
+            attributes: Some(vec![(
+                "node".to_string(),
+                Expr::from(VarExpr::new("edge.to")),
+            )]),
+        })
+    }
+
+    /// Two-colouring a graph by mutual recursion, the plan twin of DBSP's
+    /// `recursive_dynamic` example: the seed nodes in `plain` are red, the
+    /// successors of a red node are blue, and those of a blue node are red.
+    /// `red` is seeded with the seed nodes, `blue` with nothing at all, since
+    /// only `red` can derive blue nodes.
+    ///
+    /// `steps` are the step's statements, the last of which is to yield the
+    /// accumulators' next values. Read through a distinct so that a node both
+    /// seeded and derived red is reported once, as the incremental backend
+    /// counts derivations otherwise.
+    fn colouring_plan(steps: Vec<Stmt>) -> Vec<Stmt> {
+        let node = || table_schema("node", [("node", ScalarType::U64)], []);
+        let colour = |name: &str, index: u64| {
+            Stmt::from(VarStmt {
+                name: name.to_string(),
+                initializer: Some(Expr::from(DistinctExpr {
+                    relation: Expr::from(GetIndexExpr {
+                        target: Expr::from(VarExpr::new("colours")),
+                        index: Expr::from(LiteralExpr::from(index)),
+                    }),
+                })),
+            })
+        };
+        vec![
+            Stmt::from(VarStmt {
+                name: "seed".to_string(),
+                initializer: Some(Expr::from(ProjectionExpr {
+                    relation: Expr::from(SourceExpr::new(PlainRel::id())),
+                    attributes: vec![("node".to_string(), Expr::from(VarExpr::new("a")))],
+                })),
+            }),
+            Stmt::from(VarStmt {
+                name: "colours".to_string(),
+                initializer: Some(Expr::from(FixedPointIterExpr {
+                    accumulators: vec![
+                        ("red".to_string(), Expr::from(VarExpr::new("seed"))),
+                        ("blue".to_string(), Expr::from(ConstantExpr::empty(node()))),
+                    ],
+                    step: BlockStmt { stmts: steps },
+                })),
+            }),
+            colour("red", 0),
+            colour("blue", 1),
+            output_stmt("red"),
+            output_stmt("blue"),
+        ]
+    }
+
+    /// The colouring's actual step: each colour is the successors of the other.
+    fn colouring_steps() -> Vec<Stmt> {
+        vec![
+            Stmt::from(VarStmt {
+                name: "next_red".to_string(),
+                initializer: Some(successors("blue")),
+            }),
+            Stmt::from(VarStmt {
+                name: "next_blue".to_string(),
+                initializer: Some(successors("red")),
+            }),
+            Stmt::from(ExprStmt {
+                expr: Expr::from(TupleExpr {
+                    elements: vec![
+                        Expr::from(VarExpr::new("next_red")),
+                        Expr::from(VarExpr::new("next_blue")),
+                    ],
+                }),
+            }),
+        ]
+    }
+
+    #[test]
+    fn mutually_recursive_relations_reach_their_joint_fixed_point() -> Result<(), anyhow::Error> {
+        let mut rt = Pipeline::incremental().runtime(&mut TestProgram::new(
+            colouring_plan(colouring_steps()),
+            [PlainRel::schema(), EdgeRel::schema()],
+        ))?;
+        assert!(rt.feed(&PlainRel::id(), rows([(PlainRel::new(0, 0, 0), 1)]))?);
+        // Feeds `edges`, commits, and reads both colours' deltas.
+        let mut commit = |edges: &[(u64, u64)]| -> Result<_, anyhow::Error> {
+            let edges = edges.iter().map(|&(from, to)| EdgeRel::new(from, to, 1));
+            assert!(rt.feed(&EdgeRel::id(), rows_with_weight(edges, 1))?);
+            rt.commit()?;
+            let red = rt.output(&SinkId::from("red"))?.debug_view(false).to_zset();
+            let blue = rt
+                .output(&SinkId::from("blue"))?
+                .debug_view(false)
+                .to_zset();
+            Ok((red, blue))
+        };
+
+        // 0 -> 1 -> 2 -> 3 -> 4, seeded red at 0: the colours alternate.
+        let (red, blue) = commit(&[(0, 1), (1, 2), (2, 3), (3, 4)])?;
+        assert_eq!(
+            red,
+            zset! { tuple!(0_u64) => 1, tuple!(2_u64) => 1, tuple!(4_u64) => 1 }
+        );
+        assert_eq!(blue, zset! { tuple!(1_u64) => 1, tuple!(3_u64) => 1 });
+
+        // 2 -> 5 -> 0 closes an even cycle, which only colours 5.
+        let (red, blue) = commit(&[(2, 5), (5, 0)])?;
+        assert_eq!(red, zset! {});
+        assert_eq!(blue, zset! { tuple!(5_u64) => 1 });
+
+        // 4 -> 0 closes an odd cycle: every node ends up in both colours, which
+        // is only reached by going around both relations repeatedly.
+        let (red, blue) = commit(&[(4, 0)])?;
+        assert_eq!(
+            red,
+            zset! { tuple!(1_u64) => 1, tuple!(3_u64) => 1, tuple!(5_u64) => 1 }
+        );
+        assert_eq!(
+            blue,
+            zset! { tuple!(0_u64) => 1, tuple!(2_u64) => 1, tuple!(4_u64) => 1 }
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_step_may_index_into_an_outer_tuple() -> Result<(), anyhow::Error> {
+        // `colours` holds the fixed point's tuple; `nested` wraps it once more,
+        // so the step below reaches `blue` two tuples deep. Both are root values
+        // the step reads only by indexing, so each element has to be bridged
+        // into the step's nested circuit before the union may use it.
+        let node = table_schema("node", [("node", ScalarType::U64)], []);
+        let index = |target: Expr, index: u64| {
+            Expr::from(GetIndexExpr {
+                target,
+                index: Expr::from(LiteralExpr::from(index)),
+            })
+        };
+        let mut plan = colouring_plan(colouring_steps());
+        plan.extend([
+            Stmt::from(VarStmt {
+                name: "nested".to_string(),
+                initializer: Some(Expr::from(TupleExpr {
+                    elements: vec![
+                        Expr::from(VarExpr::new("colours")),
+                        Expr::from(VarExpr::new("seed")),
+                    ],
+                })),
+            }),
+            // The nodes reachable from a blue node, blue ones included.
+            Stmt::from(VarStmt {
+                name: "from_blue".to_string(),
+                initializer: Some(Expr::from(DistinctExpr {
+                    relation: self_recursion(
+                        "reach",
+                        Expr::from(ConstantExpr::empty(node)),
+                        Expr::from(UnionExpr {
+                            relations: vec![
+                                index(index(Expr::from(VarExpr::new("nested")), 0), 1),
+                                successors("reach"),
+                            ],
+                        }),
+                    ),
+                })),
+            }),
+            output_stmt("from_blue"),
+        ]);
+        let mut rt = Pipeline::incremental().runtime(&mut TestProgram::new(
+            plan,
+            [PlainRel::schema(), EdgeRel::schema()],
+        ))?;
+        assert!(rt.feed(&PlainRel::id(), rows([(PlainRel::new(0, 0, 0), 1)]))?);
+        // 0 -> 1 -> 2 -> 3 -> 4, seeded red at 0: 1 and 3 are blue.
+        let edges = [(0, 1), (1, 2), (2, 3), (3, 4)];
+        let edges = edges.iter().map(|&(from, to)| EdgeRel::new(from, to, 1));
+        assert!(rt.feed(&EdgeRel::id(), rows_with_weight(edges, 1))?);
+        rt.commit()?;
+
+        assert_eq!(
+            rt.output(&SinkId::from("from_blue"))?
+                .debug_view(false)
+                .to_zset(),
+            zset! {
+                tuple!(1_u64) => 1,
+                tuple!(2_u64) => 1,
+                tuple!(3_u64) => 1,
+                tuple!(4_u64) => 1,
+            }
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn a_step_must_yield_one_relation_per_accumulator() {
+        let mut steps = colouring_steps();
+        steps.pop();
+        steps.push(Stmt::from(ExprStmt {
+            expr: Expr::from(TupleExpr {
+                elements: vec![Expr::from(VarExpr::new("next_red"))],
+            }),
+        }));
+        let error = Pipeline::incremental()
+            .runtime(&mut TestProgram::new(
+                colouring_plan(steps),
+                [PlainRel::schema(), EdgeRel::schema()],
+            ))
+            .expect_err("a step yielding a 1-tuple for two accumulators is rejected");
+        assert!(
+            format!("{error:#}").contains("evaluates to a 1-tuple, but there are 2 accumulators"),
+            "{error:#}"
+        );
+    }
+
+    #[test]
+    fn accumulators_must_be_named_apart() {
+        let mut plan = colouring_plan(colouring_steps());
+        let Stmt::Var(colours) = &mut plan[1] else {
+            unreachable!("the second statement binds the fixed point")
+        };
+        let Some(Expr::Relational(RelExpr::FixedPointIter(fixed_point))) = &mut colours.initializer
+        else {
+            unreachable!("`colours` is bound to a fixed point")
+        };
+        fixed_point.accumulators[1].0 = "red".to_string();
+        let error = Pipeline::incremental()
+            .runtime(&mut TestProgram::new(
+                plan,
+                [PlainRel::schema(), EdgeRel::schema()],
+            ))
+            .expect_err("two accumulators named `red` are rejected");
+        assert!(
+            format!("{error:#}").contains("declares the accumulator 'red' more than once"),
+            "{error:#}"
+        );
     }
 
     /// The reachability plan on the batch backend, cross-checked against
@@ -1492,7 +1756,6 @@ mod test {
     /// backends.
     #[test]
     fn batch_carries_every_scalar_type() -> Result<(), anyhow::Error> {
-        use crate::api::deltas::ZRow;
         use crate::host::expr::{BinaryExpr, Literal, LiteralExpr};
         use crate::host::operator::Operator;
         use crate::relational::expr::{SelectionExpr, SourceId};
@@ -1503,8 +1766,8 @@ mod test {
             TableSchema::new(
                 EntityRef::from("cells"),
                 vec![
-                    Column::new("id", ScalarType::Uint),
-                    Column::new("delta", ScalarType::Iint),
+                    Column::new("id", ScalarType::U64),
+                    Column::new("delta", ScalarType::I64),
                     Column::new("label", ScalarType::String),
                     Column::new("flag", ScalarType::Bool),
                     Column::new("initial", ScalarType::Char),
@@ -1541,7 +1804,7 @@ mod test {
                 tuple!(3_u64, -1_i64, "b", true, 'z'),
             ]
             .into_iter()
-            .map(|row| ZRow::new(1, row).expect("non-zero zweight"))
+            .map(|row| ZRowInt::new(1, row).expect("non-zero zweight"))
             .collect::<Vec<_>>()
         };
         let expected = zset! {
@@ -1577,7 +1840,6 @@ mod test {
     /// fails at build time, a null cell at feed time.
     #[test]
     fn batch_rejects_null() -> Result<(), anyhow::Error> {
-        use crate::api::deltas::ZRow;
         use crate::relational::expr::SourceId;
         use crate::relational::schema::{Column, EntityRef, TableSchema};
         use crate::scalarial::{ScalarType, ScalarTypedValue};
@@ -1604,11 +1866,11 @@ mod test {
 
         let uint_column = TableSchema::new(
             EntityRef::from("t"),
-            vec![Column::new("n", ScalarType::Uint)],
+            vec![Column::new("n", ScalarType::U64)],
             vec![],
         );
         let mut rt = Pipeline::batch().runtime(&mut TestProgram::new(plan(), [uint_column]))?;
-        let null_cell = ZRow::new(1, tuple!(())).expect("non-zero zweight");
+        let null_cell = ZRowInt::new(1, tuple!(())).expect("non-zero zweight");
         let err = rt.feed(&SourceId::from("t"), [null_cell]).unwrap_err();
         assert!(err.to_string().contains("null"), "got: {err}");
         let _ = ScalarTypedValue::Null(());
@@ -1618,11 +1880,13 @@ mod test {
     /// One cell of plan type `ty` for the small integer `x`, injective on
     /// the values these tests use (booleans get `0..2`). Not the identity
     /// for any type, so encoding and decoding are both exercised.
-    fn typed_cell(ty: crate::scalarial::ScalarType, x: u64) -> ScalarTypedValue {
+    fn typed_cell(ty: ScalarType, x: u64) -> ScalarTypedValue {
         use crate::scalarial::ScalarType;
         match ty {
-            ScalarType::Uint => ScalarTypedValue::Uint(u64::MAX - x),
-            ScalarType::Iint => ScalarTypedValue::Iint(x as i64 - 5),
+            ScalarType::U64 => ScalarTypedValue::U64(u64::MAX - x),
+            ScalarType::U32 => ScalarTypedValue::U32(u32::MAX - (x as u32)),
+            ScalarType::I64 => ScalarTypedValue::I64(x as i64 - 5),
+            ScalarType::I32 => ScalarTypedValue::I32(x as i32 - 5),
             ScalarType::Bool => {
                 assert!(x < 2, "boolean instances use the domain 0..2");
                 ScalarTypedValue::Bool(x == 1)
@@ -1635,18 +1899,16 @@ mod test {
         }
     }
 
-    const STORED_TYPES: [crate::scalarial::ScalarType; 5] = [
-        crate::scalarial::ScalarType::Uint,
-        crate::scalarial::ScalarType::Iint,
-        crate::scalarial::ScalarType::Bool,
-        crate::scalarial::ScalarType::Char,
-        crate::scalarial::ScalarType::String,
+    const STORED_TYPES: [ScalarType; 5] = [
+        ScalarType::U64,
+        ScalarType::I64,
+        ScalarType::Bool,
+        ScalarType::Char,
+        ScalarType::String,
     ];
 
     /// The table `edge(from: ty, to: ty)`.
-    fn typed_edge_schema(
-        ty: crate::scalarial::ScalarType,
-    ) -> crate::relational::schema::TableSchema {
+    fn typed_edge_schema(ty: ScalarType) -> crate::relational::schema::TableSchema {
         use crate::relational::schema::{Column, EntityRef, TableSchema};
         TableSchema::new(
             EntityRef::from("edge"),
@@ -1655,14 +1917,11 @@ mod test {
         )
     }
 
-    fn typed_edges(
-        ty: crate::scalarial::ScalarType,
-        pairs: &[(u64, u64)],
-    ) -> Vec<crate::api::deltas::ZRow> {
+    fn typed_edges(ty: ScalarType, pairs: &[(u64, u64)]) -> Vec<ZRowInt> {
         pairs
             .iter()
             .map(|&(a, b)| {
-                crate::api::deltas::ZRow::new(
+                ZRowInt::new(
                     1,
                     TupleValue {
                         data: vec![typed_cell(ty, a), typed_cell(ty, b)],
@@ -1673,10 +1932,7 @@ mod test {
             .collect()
     }
 
-    fn typed_pairs_zset(
-        ty: crate::scalarial::ScalarType,
-        pairs: &[(u64, u64)],
-    ) -> OrdZSet<TupleValue> {
+    fn typed_pairs_zset(ty: ScalarType, pairs: &[(u64, u64)]) -> OrdZSet<TupleValue> {
         OrdZSet::from_keys(
             (),
             pairs
@@ -1745,33 +2001,30 @@ mod test {
             }),
             Stmt::from(VarStmt {
                 name: "closure".to_string(),
-                initializer: Some(Expr::from(FixedPointIterExpr {
-                    accumulator: ("cur".to_string(), Expr::from(VarExpr::new("edges"))),
-                    step: BlockStmt {
-                        stmts: vec![Stmt::from(ExprStmt {
-                            expr: Expr::from(DistinctExpr {
-                                relation: Expr::from(EquiJoinExpr {
-                                    left: Expr::from(AliasExpr {
-                                        relation: Expr::from(VarExpr::new("cur")),
-                                        alias: "walk".to_string(),
-                                    }),
-                                    right: Expr::from(AliasExpr {
-                                        relation: Expr::from(VarExpr::new("edges")),
-                                        alias: "step".to_string(),
-                                    }),
-                                    on: vec![(
-                                        Expr::from(VarExpr::new("to")),
-                                        Expr::from(VarExpr::new("from")),
-                                    )],
-                                    attributes: Some(vec![
-                                        ("from".to_string(), Expr::from(VarExpr::new("walk.from"))),
-                                        ("to".to_string(), Expr::from(VarExpr::new("step.to"))),
-                                    ]),
-                                }),
+                initializer: Some(self_recursion(
+                    "cur",
+                    Expr::from(VarExpr::new("edges")),
+                    Expr::from(DistinctExpr {
+                        relation: Expr::from(EquiJoinExpr {
+                            left: Expr::from(AliasExpr {
+                                relation: Expr::from(VarExpr::new("cur")),
+                                alias: "walk".to_string(),
                             }),
-                        })],
-                    },
-                })),
+                            right: Expr::from(AliasExpr {
+                                relation: Expr::from(VarExpr::new("edges")),
+                                alias: "step".to_string(),
+                            }),
+                            on: vec![(
+                                Expr::from(VarExpr::new("to")),
+                                Expr::from(VarExpr::new("from")),
+                            )],
+                            attributes: Some(vec![
+                                ("from".to_string(), Expr::from(VarExpr::new("walk.from"))),
+                                ("to".to_string(), Expr::from(VarExpr::new("step.to"))),
+                            ]),
+                        }),
+                    }),
+                )),
             }),
             Stmt::from(VarStmt {
                 name: "closure_set".to_string(),
@@ -1817,7 +2070,7 @@ mod test {
     #[test]
     fn batch_join_every_type_matches_incremental() -> Result<(), anyhow::Error> {
         for ty in STORED_TYPES {
-            let pairs: &[(u64, u64)] = if ty == crate::scalarial::ScalarType::Bool {
+            let pairs: &[(u64, u64)] = if ty == ScalarType::Bool {
                 &[(0, 1), (1, 1)]
             } else {
                 &[(0, 1), (1, 2), (2, 3), (3, 1), (4, 4)]
@@ -1859,7 +2112,7 @@ mod test {
         for ty in STORED_TYPES {
             // A fork (0 → 2 directly and via 1) and a self loop: pairs with
             // several derivations, which only a set semantics reports once.
-            let pairs: &[(u64, u64)] = if ty == crate::scalarial::ScalarType::Bool {
+            let pairs: &[(u64, u64)] = if ty == ScalarType::Bool {
                 &[(0, 1), (1, 1)]
             } else {
                 &[(0, 1), (1, 2), (0, 2), (2, 3), (3, 3)]
@@ -1900,8 +2153,6 @@ mod test {
     /// arity; both mismatches fail at feed time, naming the source.
     #[test]
     fn batch_feed_checks_cell_types() -> Result<(), anyhow::Error> {
-        use crate::api::deltas::ZRow;
-
         let plan = vec![
             Stmt::from(VarStmt {
                 name: "people".to_string(),
@@ -1912,12 +2163,12 @@ mod test {
         let mut rt =
             Pipeline::batch().runtime(&mut TestProgram::new(plan, [PersonRel::schema()]))?;
 
-        let wrong_type = ZRow::new(1, tuple!("zero", "Alice", 20_u64, 0_u64)).expect("non-zero");
+        let wrong_type = ZRowInt::new(1, tuple!("zero", "Alice", 20_u64, 0_u64)).expect("non-zero");
         let err = rt.feed(&PersonRel::id(), [wrong_type]).unwrap_err();
         assert!(err.to_string().contains("expected uint"), "got: {err}");
         assert!(err.to_string().contains("person"), "got: {err}");
 
-        let wrong_arity = ZRow::new(1, tuple!(0_u64, "Alice")).expect("non-zero");
+        let wrong_arity = ZRowInt::new(1, tuple!(0_u64, "Alice")).expect("non-zero");
         let err = rt.feed(&PersonRel::id(), [wrong_arity]).unwrap_err();
         assert!(err.to_string().contains("columns"), "got: {err}");
         Ok(())
@@ -2010,47 +2261,41 @@ mod test {
             }),
             Stmt::from(VarStmt {
                 name: "isCausallyReady".to_string(),
-                initializer: Some(Expr::from(FixedPointIterExpr {
+                initializer: Some(self_recursion(
                     // `pred` is referenced in the step below and is auto-bridged
                     // into the iteration — no explicit imports needed.
-                    accumulator: (
-                        "isCausallyReady".to_string(),
-                        Expr::from(VarExpr::new("isRoot")),
-                    ),
-                    step: BlockStmt {
-                        stmts: vec![Stmt::from(ExprStmt {
-                            expr: Expr::from(EquiJoinExpr {
-                                left: Expr::from(AliasExpr {
-                                    relation: Expr::from(VarExpr::new("isCausallyReady")),
-                                    alias: "cur".to_string(),
-                                }),
-                                right: Expr::from(AliasExpr {
-                                    relation: Expr::from(VarExpr::new("pred")),
-                                    alias: "next".to_string(),
-                                }),
-                                on: vec![
-                                    (
-                                        Expr::from(VarExpr::new("RepId")),
-                                        Expr::from(VarExpr::new("FromRepId")),
-                                    ),
-                                    (
-                                        Expr::from(VarExpr::new("Ctr")),
-                                        Expr::from(VarExpr::new("FromCtr")),
-                                    ),
-                                ],
-                                attributes: Some(
-                                    [
-                                        ("RepId", Expr::from(VarExpr::new("next.ToRepId"))),
-                                        ("Ctr", Expr::from(VarExpr::new("next.ToCtr"))),
-                                    ]
-                                    .into_iter()
-                                    .map(|(name, expr)| (name.to_string(), expr))
-                                    .collect(),
-                                ),
-                            }),
-                        })],
-                    },
-                })),
+                    "isCausallyReady",
+                    Expr::from(VarExpr::new("isRoot")),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("isCausallyReady")),
+                            alias: "cur".to_string(),
+                        }),
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("pred")),
+                            alias: "next".to_string(),
+                        }),
+                        on: vec![
+                            (
+                                Expr::from(VarExpr::new("RepId")),
+                                Expr::from(VarExpr::new("FromRepId")),
+                            ),
+                            (
+                                Expr::from(VarExpr::new("Ctr")),
+                                Expr::from(VarExpr::new("FromCtr")),
+                            ),
+                        ],
+                        attributes: Some(
+                            [
+                                ("RepId", Expr::from(VarExpr::new("next.ToRepId"))),
+                                ("Ctr", Expr::from(VarExpr::new("next.ToCtr"))),
+                            ]
+                            .into_iter()
+                            .map(|(name, expr)| (name.to_string(), expr))
+                            .collect(),
+                        ),
+                    }),
+                )),
             }),
             Stmt::from(VarStmt {
                 name: "mvrStore".to_string(),

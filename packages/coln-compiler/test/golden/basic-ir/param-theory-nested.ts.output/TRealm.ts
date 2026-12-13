@@ -7,12 +7,12 @@ export function createRealm(runtime: typeof Runtime) {
       outer: { inner: Runtime.Ref<{ point: Runtime.RowId<"root.X"> }> }
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        X: (new runtime.InductiveViewSet(mstore, "root.X", [])),
+        X: (new runtime.InductiveViewSet(mbouncer, "root.X", [])),
         outer: {
           inner: (new runtime.BaseTableRef(
-            mstore,
+            mbouncer,
             "root.outer.inner",
             [],
             [0, 1],
@@ -20,10 +20,13 @@ export function createRealm(runtime: typeof Runtime) {
               flatten: (a: { point: Runtime.RowId<"root.X"> }) => {
                 return [a.point];
               },
-              reconstruct: (result: Runtime.WireTuple) => {
+              reconstruct: (result: Runtime.PublicTuple) => {
                 return {
                   point: (new runtime.RowId(
-                    { type: "Existing", value: result[0] as Runtime.WireRowId },
+                    {
+                      type: "Existing",
+                      value: result[0] as Runtime.PublicRowId
+                    },
                     "root.X"
                   ))
                 };

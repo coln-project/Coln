@@ -10,15 +10,15 @@ export function createRealm(runtime: typeof Runtime) {
       nextedge: (x: null) => Runtime.Ref<null>
     };
 
-    constructor(mstore: Runtime.ManagedStore) {
+    constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.ViewProp(mstore, "root.A", [])),
+        A: (new runtime.ViewProp(mbouncer, "root.A", [])),
         B: (a: null) => {
-          return (new runtime.ViewProp(mstore, "root.B", []));
+          return (new runtime.ViewProp(mbouncer, "root.B", []));
         },
         E: (x: null) => {
           return (a: null) => {
-            return (new runtime.ViewProp(mstore, "root.E", []));
+            return (new runtime.ViewProp(mbouncer, "root.E", []));
           };
         },
         next: (x: null) => {
