@@ -1,4 +1,4 @@
-\ignore{
+%if False
 \begin{code}
 {-# LANGUAGE MultiWayIf #-}
 
@@ -31,11 +31,11 @@ import FlatParse.Basic
 import SExp.Datum
 import SExp.Printer (needsEscape, validWordInner, validWordStart)
 \end{code}
-}
+%endif
 
 Reading is the verb typically used in lisp to refer to turning text into s-expressions. We omit the implementation of the reader from the specification, because it is fully specified by being a partial inverse (up to whitespace) of the pretty-printer. The curious reader can read the source.
 
-\ignore{
+%if False
 \begin{code}
 -- Errors
 --------------------------------------------------------------------------------
@@ -271,4 +271,4 @@ readData r f = case parseData (encodeUtf8 f.contents) of
     D.reportTo r (sexpDiagnostic f e)
     pure Nothing
 \end{code}
-}
+%endif

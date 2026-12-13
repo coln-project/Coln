@@ -1,4 +1,4 @@
-\ignore{
+%if False
 \begin{code}
 module SExp.Deserialize where
 
@@ -13,11 +13,11 @@ import Prettyprinter
 import SExp.Datum
 import SExp.Printer ()
 \end{code}
-}
+%endif
 
 Deserialization is the partial inverse of serialization: it turns data back into FLIR data structures, reporting diagnostics on data that do not correspond to any FLIR data structure. We omit its implementation from the specification, because it is fully specified by the requirement that |deser (ser x)| succeeds and gives back |x|, and that whenever |deser d| succeeds with |x|, |ser x| is |d| (up to source locations).
 
-\ignore{
+%if False
 \begin{code}
 -- Diagnostic codes
 --------------------------------------------------------------------------------
@@ -288,4 +288,4 @@ instance DeserializeInEnv Id where
       _ -> failAt (Just (loc d)) AmbiguousVariable $
         "variable" <+> describe d <+> "is bound more than once in the context"
 \end{code}
-}
+%endif

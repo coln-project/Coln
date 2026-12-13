@@ -139,6 +139,8 @@
           format-hs = nuShellCheck [pkgs.fourmolu] ./nix/checks/format-hs.nu;
           format-cabal = nuShellCheck [pkgs.haskellPackages.cabal-gild] ./nix/checks/format-cabal.nu;
 
+          flir-spec = pkgs.callPackage ./nix/flir-spec.nix { };
+
           manual = pkgs.stdenv.mkDerivation {
             name = "coln-manual";
 
