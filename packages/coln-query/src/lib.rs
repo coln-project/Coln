@@ -36,10 +36,10 @@ mod test {
         relational::{
             Runtime,
             expr::{
-                AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
-                DistinctExpr, EquiJoinExpr, FixedPointIterExpr, Multiplicity, OutputExpr,
-                OutputKind, ProjectionExpr, RelExpr, SelectionExpr, SinkId, SourceExpr, SourceId,
-                UnionExpr,
+                Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr,
+                ConstantExpr, DifferenceExpr, DistinctExpr, EquiJoinExpr, FixedPointIterExpr,
+                Multiplicity, OutputExpr, OutputKind, ProjectionExpr, RelExpr, SelectionExpr,
+                SinkId, SourceExpr, SourceId, UnionExpr,
             },
             incremental::dbsp::{ZWeight, zset},
             relation::{TupleValue, ZRowInt},
@@ -2424,6 +2424,250 @@ mod test {
             );
         }
 
+        Ok(())
+    }
+
+    const SALES: &str = "sales";
+    const AGGREGATED: &str = "aggregated";
+
+    fn sales_schema() -> crate::relational::schema::TableSchema {
+        table_schema(
+            SALES,
+            [
+                ("shop", ScalarType::String),
+                ("item", ScalarType::String),
+                ("price", ScalarType::I64),
+            ],
+            [],
+        )
+    }
+
+    fn sale(shop: &str, item: &str, price: i64, weight: ZWeight) -> ZRowInt {
+        ZRowInt::new(weight, tuple!(shop, item, price)).expect("non-zero weight")
+    }
+
+    fn var(name: &str) -> Expr {
+        Expr::from(VarExpr::new(name))
+    }
+
+    /// Outputs `aggregation` of the `sales` source as `aggregated`.
+    fn aggregation_plan(
+        group_by: Vec<(String, Expr)>,
+        aggregates: Vec<(String, Aggregate)>,
+    ) -> anyhow::Result<Vec<Stmt>> {
+        Ok(vec![Stmt::from(ExprStmt {
+            expr: Expr::from(OutputExpr {
+                id: SinkId::from(AGGREGATED),
+                kind: OutputKind::Channel,
+                relation: Expr::from(AggregateExpr::new(
+                    Expr::from(SourceExpr::new(SALES)),
+                    group_by,
+                    aggregates,
+                )?),
+            }),
+        })])
+    }
+
+    #[test]
+    fn an_aggregation_keeps_each_group_up_to_date() -> anyhow::Result<()> {
+        let plan = aggregation_plan(
+            vec![("shop".to_string(), var("shop"))],
+            vec![
+                ("n".to_string(), Aggregate::count()),
+                (
+                    "total".to_string(),
+                    Aggregate::sum(var("price"), ScalarType::I64),
+                ),
+                ("low".to_string(), Aggregate::min(var("price"))),
+                ("high".to_string(), Aggregate::max(var("price"))),
+                (
+                    "cheapest".to_string(),
+                    Aggregate::arg_min(var("price"), var("item")),
+                ),
+                (
+                    "priciest".to_string(),
+                    Aggregate::arg_max(var("price"), var("item")),
+                ),
+            ],
+        )?;
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+        let source = SourceId::from(SALES);
+        let sink = SinkId::from(AGGREGATED);
+
+        // `x` and `z` tie for the cheapest item of shop `a`, and `x` is the
+        // least of the two. `z` is held twice, which counts for Count and Sum.
+        rt.feed(
+            &source,
+            [
+                sale("a", "x", 3, 1),
+                sale("a", "y", 5, 1),
+                sale("a", "z", 3, 2),
+                sale("b", "w", -4, 1),
+            ],
+        )?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("a", 4_u64, 14_i64, 3_i64, 5_i64, "x", "y") => 1,
+                tuple!("b", 1_u64, -4_i64, -4_i64, -4_i64, "w", "w") => 1,
+            }
+        );
+
+        // Retracting `x` hands the cheapest item to `z`. Shop `b` is untouched
+        // and so has no change.
+        rt.feed(&source, [sale("a", "x", 3, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("a", 4_u64, 14_i64, 3_i64, 5_i64, "x", "y") => -1,
+                tuple!("a", 3_u64, 11_i64, 3_i64, 5_i64, "z", "y") => 1,
+            }
+        );
+
+        // A group without rows has no output row.
+        rt.feed(&source, [sale("b", "w", -4, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("b", 1_u64, -4_i64, -4_i64, -4_i64, "w", "w") => -1,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_global_aggregation_has_one_row_while_its_input_has_any() -> anyhow::Result<()> {
+        let plan = aggregation_plan(
+            vec![],
+            vec![
+                ("n".to_string(), Aggregate::count()),
+                (
+                    "total".to_string(),
+                    Aggregate::sum(var("price"), ScalarType::I64),
+                ),
+            ],
+        )?;
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+        let source = SourceId::from(SALES);
+        let sink = SinkId::from(AGGREGATED);
+
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {},
+            "an empty input has no group, so not even a count of zero"
+        );
+
+        // The sum is zero, but the group has rows, so it has an output row.
+        rt.feed(&source, [sale("a", "x", 2, 1), sale("b", "y", -2, 1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! { tuple!(2_u64, 0_i64) => 1 }
+        );
+
+        rt.feed(&source, [sale("a", "x", 2, -1), sale("b", "y", -2, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! { tuple!(2_u64, 0_i64) => -1 }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_sum_that_does_not_fit_its_type_fails_at_runtime() -> anyhow::Result<()> {
+        let plan = aggregation_plan(
+            vec![],
+            vec![(
+                "total".to_string(),
+                Aggregate::sum(var("price"), ScalarType::I64),
+            )],
+        )?;
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+
+        rt.feed(
+            &SourceId::from(SALES),
+            [sale("a", "x", i64::MAX, 1), sale("a", "y", 1, 1)],
+        )?;
+        let error = rt.commit().expect_err("i64::MAX + 1 does not fit an i64");
+        assert!(
+            error
+                .to_string()
+                .contains("does not fit its result type i64"),
+            "unexpected error: {error}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_aggregation_works_inside_a_fixed_point() -> anyhow::Result<()> {
+        // Starting at node 0, follow each node's least successor. The least
+        // successors are computed inside the step, so the aggregation runs in
+        // the nested circuit.
+        let seed = ConstantExpr::set(
+            table_schema("seed", [("node", ScalarType::U64)], []),
+            [tuple!(0_u64)],
+        )?;
+        let edges = ConstantExpr::set(
+            table_schema(
+                "edges",
+                [("from", ScalarType::U64), ("to", ScalarType::U64)],
+                [],
+            ),
+            [
+                tuple!(0_u64, 2_u64),
+                tuple!(0_u64, 1_u64),
+                tuple!(1_u64, 4_u64),
+                tuple!(1_u64, 3_u64),
+                tuple!(2_u64, 5_u64),
+            ],
+        )?;
+        let least_successor = AggregateExpr::new(
+            Expr::from(edges),
+            vec![("from".to_string(), var("from"))],
+            vec![("to".to_string(), Aggregate::min(var("to")))],
+        )?;
+
+        let plan = vec![
+            Stmt::from(VarStmt {
+                name: "chain".to_string(),
+                initializer: Some(self_recursion(
+                    "chain",
+                    Expr::from(seed),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: var("chain"),
+                            alias: "cur".to_string(),
+                        }),
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(least_successor),
+                            alias: "next".to_string(),
+                        }),
+                        on: vec![(var("node"), var("from"))],
+                        attributes: Some(vec![("node".to_string(), var("next.to"))]),
+                    }),
+                )),
+            }),
+            output_stmt("chain"),
+        ];
+
+        let mut rt = Pipeline::incremental().runtime(&mut TestProgram::new(plan, []))?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&SinkId::from("chain"))?.view().to_zset(),
+            zset! {
+                tuple!(0_u64) => 1,
+                tuple!(1_u64) => 1,
+                tuple!(3_u64) => 1,
+            }
+        );
         Ok(())
     }
 }
