@@ -978,15 +978,19 @@ pub enum Aggregate {
     /// The result is a `u64`. A group exists only if it has a row, so the
     /// count is always at least one.
     Count,
-    /// The sum of the argument over the group's rows, each weighted by its
-    /// multiplicity. Evaluated per row in the context of the aggregated
-    /// relation.
+    /// The sum of `argument` over the group's rows, each weighted by its
+    /// multiplicity. `argument` is evaluated per row in the context of the
+    /// aggregated relation and has to be an integer.
     ///
-    /// The result has the argument's type. Backends accumulate in a wider
-    /// signed type, because retractions make intermediate sums negative even
-    /// for an unsigned argument, and fail at runtime if the final sum does not
-    /// fit the argument's type.
-    Sum(Expr),
+    /// `result` is the sum's type: `u64` for an unsigned argument and `i64`
+    /// for a signed one. The plan carries no other types, so whoever builds it
+    /// sets this. Backends should accumulate in a _wider, signed_ type, because
+    /// retractions make intermediate sums negative even for an unsigned
+    /// argument, and fail at runtime if the final sum does not fit `result`.
+    Sum {
+        argument: Expr,
+        result: ScalarType,
+    },
     Extremum(ExtremumAggregate),
 }
 
@@ -995,8 +999,8 @@ impl Aggregate {
         Self::Count
     }
 
-    pub fn sum(expr: Expr) -> Self {
-        Self::Sum(expr)
+    pub fn sum(argument: Expr, result: ScalarType) -> Self {
+        Self::Sum { argument, result }
     }
 
     pub fn min(by: Expr) -> Self {
@@ -1031,7 +1035,7 @@ impl Aggregate {
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         let (first, second) = match self {
             Aggregate::Count => (None, None),
-            Aggregate::Sum(argument) => (Some(argument), None),
+            Aggregate::Sum { argument, .. } => (Some(argument), None),
             Aggregate::Extremum(extremum) => (Some(&extremum.by), extremum.witness.as_ref()),
         };
         first.into_iter().chain(second)
@@ -1041,7 +1045,7 @@ impl Aggregate {
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
         let (first, second) = match self {
             Aggregate::Count => (None, None),
-            Aggregate::Sum(argument) => (Some(argument), None),
+            Aggregate::Sum { argument, .. } => (Some(argument), None),
             Aggregate::Extremum(extremum) => (Some(&mut extremum.by), extremum.witness.as_mut()),
         };
         first.into_iter().chain(second)
@@ -1546,7 +1550,7 @@ mod tests {
             vec![],
             vec![
                 ("x".to_string(), Aggregate::Count),
-                ("x".to_string(), Aggregate::Sum(var("v"))),
+                ("x".to_string(), Aggregate::sum(var("v"), ScalarType::I64)),
             ],
         );
         let across = AggregateExpr::new(
@@ -1575,7 +1579,7 @@ mod tests {
             vec![("k".to_string(), var("k"))],
             vec![
                 ("n".to_string(), Aggregate::Count),
-                ("s".to_string(), Aggregate::Sum(var("a"))),
+                ("s".to_string(), Aggregate::sum(var("a"), ScalarType::U64)),
                 ("m".to_string(), Aggregate::arg_max(var("b"), var("c"))),
                 ("l".to_string(), Aggregate::min(var("d"))),
             ],

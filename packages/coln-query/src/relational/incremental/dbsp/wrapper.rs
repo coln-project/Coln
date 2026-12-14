@@ -11,7 +11,10 @@ use crate::utils::cli_table::{
 };
 use dbsp::{
     Circuit, IndexedZSetHandle, IndexedZSetReader, OrdIndexedZSet, OutputHandle, Stream,
-    operator::ConstantGenerator, typed_batch::SpineSnapshot, utils::Tup2,
+    circuit::WithClock,
+    operator::{Aggregator, ConstantGenerator},
+    typed_batch::SpineSnapshot,
+    utils::Tup2,
 };
 pub use dbsp::{
     DBSPHandle as DbspHandle, Error as DbspError, NestedCircuit, RootCircuit, Runtime, ZWeight,
@@ -177,6 +180,19 @@ impl StreamWrapper {
         match self {
             Self::Root(stream) => Self::Root(stream.join_index(other.expect_root(), join)),
             Self::Nested(stream) => Self::Nested(stream.join_index(other.expect_nested(), join)),
+        }
+    }
+
+    /// Applies `aggregator` to the values of each key. A key with no values
+    /// has no output row.
+    pub fn aggregate<A>(&self, aggregator: A) -> Self
+    where
+        A: Aggregator<TupleValue, <RootCircuit as WithClock>::Time, ZWeight, Output = TupleValue>
+            + Aggregator<TupleValue, <NestedCircuit as WithClock>::Time, ZWeight, Output = TupleValue>,
+    {
+        match self {
+            Self::Root(stream) => Self::Root(stream.aggregate(aggregator)),
+            Self::Nested(stream) => Self::Nested(stream.aggregate(aggregator)),
         }
     }
 

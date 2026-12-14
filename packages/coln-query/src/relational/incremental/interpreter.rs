@@ -4,6 +4,7 @@
 
 use super::super::relation::{Relation, RelationRef, TupleValue};
 use super::operators::{
+    aggregate::aggregate_helper,
     coalesce::coalesce_helper,
     projection::{ProjectionStrategy, projection_helper},
     reindex::reindex_helper,
@@ -697,9 +698,16 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
     }
 
     fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: VisitorCtx) -> ExprVisitorResult {
-        Err(BuildError::new(
-            "aggregation is not yet supported by the DBSP backend.",
-        ))
+        let relation = self
+            .visit_expr(&expr.relation, ctx)
+            .and_then(|value| assert_type!(value, Value::Relation))?;
+        let (schema, aggregated) = aggregate_helper(
+            relation.borrow().as_dbsp(),
+            expr,
+            ctx.environment,
+            self.engine.clone(),
+        )?;
+        Ok(Value::Relation(new_relation(schema, aggregated)))
     }
 
     fn visit_fixed_point_iter_expr(

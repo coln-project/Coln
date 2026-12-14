@@ -169,8 +169,8 @@ impl TreePrinter<'_> {
     fn aggregate(&mut self, aggregate: &Aggregate) {
         let (aggregate_function, branches) = match aggregate {
             Aggregate::Count => ("Count".to_string(), vec![]),
-            Aggregate::Sum(argument) => (
-                "Sum".to_string(),
+            Aggregate::Sum { argument, result } => (
+                format!("Sum ({result})"),
                 vec![("argument".to_string(), Node::from(argument))],
             ),
             Aggregate::Extremum(extremum) => {
@@ -727,7 +727,7 @@ ExprStmt
                 vec![("k".to_string(), var("k"))],
                 vec![
                     ("n".to_string(), Aggregate::Count),
-                    ("s".to_string(), Aggregate::Sum(var("a"))),
+                    ("s".to_string(), Aggregate::sum(var("a"), ScalarType::U64)),
                     ("l".to_string(), Aggregate::min(var("d"))),
                     ("m".to_string(), Aggregate::arg_min(var("b"), var("c"))),
                 ],
@@ -742,7 +742,7 @@ ExprStmt
    ├─ relation: Var r (unresolved)
    ├─ group(k): Var k (unresolved)
    ├─ aggregate(n): Count
-   ├─ aggregate(s): Sum
+   ├─ aggregate(s): Sum (u64)
    │  └─ argument: Var a (unresolved)
    ├─ aggregate(l): Min
    │  └─ by: Var d (unresolved)
