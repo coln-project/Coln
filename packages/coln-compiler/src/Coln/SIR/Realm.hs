@@ -6,8 +6,8 @@ module Coln.SIR.Realm where
 
 import Coln.Common
 import Coln.Core.Params
-import Coln.SIR.Syntax
 import Coln.FLIR.Law (LawVariant)
+import Coln.SIR.Syntax
 
 import Control.Monad.RWS.Strict
 import Data.Map.Ordered qualified as OMap
@@ -66,7 +66,7 @@ data Realm = Realm
 --------------------------------------------------------------------------------
 
 newtype GeneratorWriter a = GeneratorWriter
-  { underlying :: RWS Path () Generators a }
+  {underlying :: RWS Path () Generators a}
   deriving (Functor, Applicative, Monad, MonadReader Path, MonadState Generators)
 
 runGeneratorWriter :: GeneratorWriter a -> (a, Generators)
@@ -99,7 +99,7 @@ emitVariantOf s = do
     let t = elemAt gs s
     let t' = case t of
           GenTable t -> case t.tableVariant of
-            Union variants -> GenTable (t { tableVariant = Union (variants :> x) })
+            Union variants -> GenTable (t{tableVariant = Union (variants :> x)})
             _ -> panic "attempted to add a case to a non-union table"
           _ -> panic "attempted to add a case to a non-table"
     gs OMap.|> (s, t')

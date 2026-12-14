@@ -4,12 +4,11 @@
 
 module Coln.SIR.Top where
 
-
-import Data.Key (forWithKey_, forWithKeyM)
+import Data.Key (forWithKeyM, forWithKey_)
 import Data.Map.Ordered qualified as OMap
 
 import Control.Monad (forM)
-import Control.Monad.Reader (local, ask)
+import Control.Monad.Reader (ask, local)
 
 import Coln.Common
 import Coln.Core.Params
@@ -29,12 +28,11 @@ mirToSIR r = do
         root <- cache "root" emptyScope r.root
         locals r.generators separateGenerator
         let rootTy = theoryShapeOf (CtxShape 0 BwdNil) r.rootType r.root
-        fmap (OMap.fromList . (("root", (root, rootTy)):)) $ local (:> "view") $ forM (OMap.assocs r.realmDefinitions) $ \(x, d) -> local (:> x) $ do
+        fmap (OMap.fromList . (("root", (root, rootTy)) :)) $ local (:> "view") $ forM (OMap.assocs r.realmDefinitions) $ \(x, d) -> local (:> x) $ do
           el <- cacheTop x d
           let ty = theoryShapeOf (CtxShape 0 BwdNil) d.ty d.body.val
           pure (x, (el, ty))
   SIR.Realm generators auxillaries
-        
 
 -- mirToSIR :: MIR.Realm -> SIR.Realm
 -- mirToSIR r = do

@@ -17,8 +17,8 @@ import Coln.Backend.TypeScript.Generate (genRealmModule)
 import Coln.Common
 import Coln.Core.Globals
 import Coln.Diagnostics (ColnCode)
-import Coln.FLIR.Top (sirToFLIR)
 import Coln.FLIR qualified as FLIR
+import Coln.FLIR.Top (sirToFLIR)
 import Coln.Frontend.Parser (topFromText)
 import Coln.MIR.Top (coreToMIR, interpGlobals)
 import Coln.SIR.Realm qualified as SIR
@@ -27,8 +27,8 @@ import Coln.SIR.Top (mirToSIR)
 import SExp.Datum (serMany)
 import SExp.Printer ()
 
-import Prettyprinter.Render.Text (renderStrict)
 import Prettyprinter (vsep)
+import Prettyprinter.Render.Text (renderStrict)
 
 loadRealmsFromFile :: Reporter ColnCode -> File -> IO (OMap Name SIR.Realm)
 loadRealmsFromFile r f = do

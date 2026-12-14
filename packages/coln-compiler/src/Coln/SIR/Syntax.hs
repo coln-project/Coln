@@ -6,8 +6,8 @@ module Coln.SIR.Syntax where
 
 import Coln.Common
 import Coln.Core.Params
-import Coln.MIR.Params
 import Coln.FLIR (ValType)
+import Coln.MIR.Params
 
 data El :: MLevel -> Type where
   LiftEl :: El Set -> El Theory

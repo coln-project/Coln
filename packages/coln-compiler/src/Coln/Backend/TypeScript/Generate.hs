@@ -17,7 +17,7 @@ import Coln.MIR.Params
 import Coln.SIR.Realm qualified as SIR
 import Coln.SIR.Syntax qualified as SIR
 
-import Coln.FLIR (ValType (..), PrimType (..), PrimLiteral (..))
+import Coln.FLIR (PrimLiteral (..), PrimType (..), ValType (..))
 
 mangle :: Name -> TS.Id
 mangle = TS.Id . mangleToDoc
@@ -295,11 +295,7 @@ genRealmConstructor r = do
   let args = [TS.Binding "mbouncer" (runtimeTy "ManagedBouncer" [])]
   let env = emptyTSEnv r (TS.Var "mbouncer")
   let auxillaryAssignments = [TS.Assign (TS.QId ["this"] (mangle x)) (genEl env (View, v)) | (x, (v, _)) <- OMap.assocs $ r.auxillaries]
-  let body =
-        TS.Block
-          ( auxillaryAssignments
-          )
-          Nothing
+  let body = TS.Block auxillaryAssignments Nothing
   TS.Constructor args body
 
 genRealmClass :: Name -> SIR.Realm -> TS.Class

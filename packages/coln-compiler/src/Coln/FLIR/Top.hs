@@ -4,8 +4,8 @@
 
 module Coln.FLIR.Top where
 
-import Coln.FLIR.Flatten
 import Coln.FLIR qualified as FLIR
+import Coln.FLIR.Flatten
 import Coln.SIR.Realm qualified as SIR
 
 import Data.Map.Ordered qualified as OMap

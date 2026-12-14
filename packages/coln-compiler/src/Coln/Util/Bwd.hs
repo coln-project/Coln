@@ -22,7 +22,7 @@ reverseId :: Int -> FId -> BId
 reverseId n (FId i) = BId (n - i - 1)
 
 fIdsUpTo :: Int -> [FId]
-fIdsUpTo n = FId <$> [0..n-1]
+fIdsUpTo n = FId <$> [0 .. n - 1]
 
 instance ElemAt (Bwd a) BId a where
   elemAt BwdNil _ =

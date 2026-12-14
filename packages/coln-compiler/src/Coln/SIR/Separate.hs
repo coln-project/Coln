@@ -19,8 +19,8 @@ import Coln.MIR.Value qualified as V
 import Coln.SIR.Realm
 import Coln.SIR.Syntax qualified as S
 
-import Coln.FLIR.ValType
 import Coln.FLIR.Law (LawVariant (..))
+import Coln.FLIR.ValType
 
 type CtxLen = Int
 
@@ -156,10 +156,11 @@ separateGenerator gen = do
           SSetU -> emitTable (Table (Union BwdNil) ctx)
         Profane -> do
           emitTable (Table (Ground (makePrimaryKey u pkey)) ctx)
-          local (:> "foreignKey") $ emitLaw
-            (Law Enforced ctx [atomOfArgs x n] props)
+          local (:> "foreignKey") $
+            emitLaw
+              (Law Enforced ctx [atomOfArgs x n] props)
     V.GenLift a -> case hlevelOf a of
-      HUnit -> pure () 
+      HUnit -> pure ()
       HProp -> do
         let codProp = propAt n a V.Erased
         case gen.providence of
@@ -173,8 +174,9 @@ separateGenerator gen = do
         case gen.providence of
           Holy -> do
             emitTable $ Table Cons ctx
-            local (:> "foreignKey") $ emitLaw
-               (Law Enforced ctx [atomOfArgs x n] props)
+            local (:> "foreignKey") $
+              emitLaw
+                (Law Enforced ctx [atomOfArgs x n] props)
             addToVariants (shapeOf a)
             let last = V.local (FId n)
             local (:> "params") $
@@ -183,9 +185,11 @@ separateGenerator gen = do
             let types' = types ++ [a]
             let props' =
                   [propAt n' a (V.local i) | (i, a) <- fIdsUpTo n' `zip` types']
-            emitTable $ Table (Ground (Just pkey)) ctx' 
-            local (:> "foreignKey") $ emitLaw
-              (Law Enforced ctx' [atomOfArgs x n'] props')
-            local (:> "total") $ emitLaw
-              (Law Monitored ctx props [atomOfArgs x n])
+            emitTable $ Table (Ground (Just pkey)) ctx'
+            local (:> "foreignKey") $
+              emitLaw
+                (Law Enforced ctx' [atomOfArgs x n'] props')
+            local (:> "total") $
+              emitLaw
+                (Law Monitored ctx props [atomOfArgs x n])
       _ -> panic "bad h-level of cod"

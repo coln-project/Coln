@@ -7,15 +7,15 @@ module Coln.FLIR.Flatten where
 import Coln.Common
 import Coln.Core.Params
 import Coln.FLIR qualified as V
-import SExp.Datum qualified as V
 import Coln.SIR.Realm qualified as S
 import Coln.SIR.Syntax qualified as S
+import SExp.Datum qualified as V
 
 import Control.Monad (forM)
 import Control.Monad.State
-import Data.Set qualified as Set
 import Data.DList (DList)
 import Data.DList qualified as DList
+import Data.Set qualified as Set
 
 data Terms
   = Scalar V.Term
@@ -169,7 +169,7 @@ flattenTableVariant shapes = \case
   S.Union variants -> V.Union (toList variants)
 
 flattenTable :: S.Table -> V.Table
-flattenTable t = 
+flattenTable t =
   V.Table
     { V.variant = flattenTableVariant (snd <$> t.columns) t.tableVariant
     , V.columns = flattenColumns t.columns

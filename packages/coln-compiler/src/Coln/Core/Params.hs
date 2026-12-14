@@ -6,9 +6,9 @@
 module Coln.Core.Params where
 
 import Coln.Common
+import Coln.FLIR (PrimLiteral)
 import GHC.Generics (Generic)
 import Prettyprinter
-import Coln.FLIR (PrimLiteral)
 
 -- Level stuff (levels, universes, function variants)
 --------------------------------------------------------------------------------

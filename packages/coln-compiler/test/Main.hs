@@ -15,10 +15,10 @@ import Control.Exception (evaluate, finally, onException)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy qualified as LBS
 import Data.ByteString.Lazy.Char8 qualified as LBS8
-import Data.Functor.Contravariant (contramap)
-import Data.List (partition, sort, intersperse)
-import Data.Map.Ordered qualified as OMap
 import Data.Functor (void)
+import Data.Functor.Contravariant (contramap)
+import Data.List (intersperse, partition, sort)
+import Data.Map.Ordered qualified as OMap
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as T
 import Data.Text.IO.Utf8 qualified as T
@@ -86,9 +86,10 @@ prettyRealm ge (x, r) = do
 
 prettyDecls :: Globals -> DDoc
 prettyDecls ge =
-  vsep $ intersperse "" $
-    (prettyEntry <$> OMap.assocs ge.definitions)
-      ++ (prettyRealm ge <$> OMap.assocs ge.realms)
+  vsep $
+    intersperse "" $
+      (prettyEntry <$> OMap.assocs ge.definitions)
+        ++ (prettyRealm ge <$> OMap.assocs ge.realms)
 
 loadGlobals :: FilePath -> IO (Globals, Text)
 loadGlobals fp = do

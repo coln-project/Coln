@@ -15,10 +15,10 @@ import Coln.SIR.Separate
 import Coln.SIR.Syntax qualified as S
 
 import Control.Monad (forM)
-import Control.Monad.Reader.Class (local, ask)
-import Data.Set qualified as Set
+import Control.Monad.Reader.Class (ask, local)
 import Data.DList (DList)
 import Data.DList qualified as DList
+import Data.Set qualified as Set
 
 data Scope = Scope
   { len :: Int
@@ -77,8 +77,9 @@ cache x sc v = do
         let ctx = zip (DList.toList sc'.names) (DList.toList sc'.shapes)
         let n' = sc'.len
         emitTable $ Table (View Materialized) ctx
-        local (:> "definition") $ emitRule $
-          Rule ctx (DList.toList $ sc'.preds n') (S.Atom tn S.Erased boundStx)
+        local (:> "definition") $
+          emitRule $
+            Rule ctx (DList.toList $ sc'.preds n') (S.Atom tn S.Erased boundStx)
         pure $ S.SelectLast u tn (separate sc.len <$> toList sc.bound) (shapeOf a)
   case v of
     V.LiftEl LSetTheory v -> pure $ S.LiftEl (separate sc.len v)
