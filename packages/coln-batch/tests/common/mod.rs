@@ -381,9 +381,11 @@ pub fn program_definition(program: &Program, stored: &BTreeMap<String, Rows>) ->
 // ---------------------------------------------------------------------------
 // Random inputs
 
-const TYPES: [ScalarType; 5] = [
+const TYPES: [ScalarType; 7] = [
     ScalarType::Uint,
     ScalarType::Iint,
+    ScalarType::Uint32,
+    ScalarType::Iint32,
     ScalarType::String,
     ScalarType::Bool,
     ScalarType::Char,
@@ -407,6 +409,15 @@ fn value(rng: &mut SplitMix64, ty: ScalarType) -> Value {
             0 => Value::Iint(i64::MIN),
             1 => Value::Iint(i64::MAX),
             _ => Value::Iint(rng.below(4) as i64 - 2),
+        },
+        ScalarType::Uint32 => match rare {
+            0 => Value::Uint32(u32::MAX),
+            _ => Value::Uint32(rng.below(4) as u32),
+        },
+        ScalarType::Iint32 => match rare {
+            0 => Value::Iint32(i32::MIN),
+            1 => Value::Iint32(i32::MAX),
+            _ => Value::Iint32(rng.below(4) as i32 - 2),
         },
         ScalarType::Bool => Value::Bool(rng.below(2) == 1),
         ScalarType::Char => match rare {

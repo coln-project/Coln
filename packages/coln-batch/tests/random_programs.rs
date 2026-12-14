@@ -33,9 +33,11 @@ const CASES: u64 = 400;
 /// and every closure stays finite and small.
 const DOMAIN: u64 = 6;
 const WORDS: [&str; 4] = ["ant", "bee", "cat", "dog"];
-const TYPES: [ScalarType; 5] = [
+const TYPES: [ScalarType; 7] = [
     ScalarType::Uint,
     ScalarType::Iint,
+    ScalarType::Uint32,
+    ScalarType::Iint32,
     ScalarType::String,
     ScalarType::Bool,
     ScalarType::Char,
@@ -45,6 +47,8 @@ fn random_value(rng: &mut SplitMix64, ty: ScalarType) -> Value {
     match ty {
         ScalarType::Uint => Value::Uint(rng.below(DOMAIN)),
         ScalarType::Iint => Value::Iint(rng.below(DOMAIN) as i64 - 3),
+        ScalarType::Uint32 => Value::Uint32(rng.below(DOMAIN) as u32),
+        ScalarType::Iint32 => Value::Iint32(rng.below(DOMAIN) as i32 - 3),
         ScalarType::String => Value::from(WORDS[rng.below(WORDS.len() as u64) as usize]),
         ScalarType::Bool => Value::Bool(rng.below(2) == 1),
         ScalarType::Char => Value::Char(char::from(b'a' + rng.below(3) as u8)),

@@ -20,6 +20,8 @@
 //! |----------|---------------------------------------|-----------------------|
 //! | `Uint`   | the value                             | yes                   |
 //! | `Iint`   | the value with its sign bit flipped   | yes                   |
+//! | `Uint32` | the value                             | yes                   |
+//! | `Iint32` | as `Iint`, after widening to `i64`    | yes                   |
 //! | `Bool`   | 0 or 1                                | yes                   |
 //! | `Char`   | the Unicode scalar value              | yes                   |
 //! | `String` | dictionary code, assigned on first use | no (insertion order) |
@@ -64,6 +66,10 @@ pub enum ScalarType {
     Uint,
     /// Signed 64-bit integer.
     Iint,
+    /// Unsigned 32-bit integer.
+    Uint32,
+    /// Signed 32-bit integer.
+    Iint32,
     Bool,
     /// One Unicode scalar value.
     Char,
@@ -75,6 +81,8 @@ impl fmt::Display for ScalarType {
         f.write_str(match self {
             ScalarType::Uint => "uint",
             ScalarType::Iint => "iint",
+            ScalarType::Uint32 => "uint32",
+            ScalarType::Iint32 => "iint32",
             ScalarType::Bool => "bool",
             ScalarType::Char => "char",
             ScalarType::String => "string",
@@ -87,6 +95,8 @@ impl fmt::Display for ScalarType {
 pub enum Value {
     Uint(u64),
     Iint(i64),
+    Uint32(u32),
+    Iint32(i32),
     Bool(bool),
     Char(char),
     String(String),
@@ -99,6 +109,8 @@ impl Value {
         match self {
             Value::Uint(_) => ScalarType::Uint,
             Value::Iint(_) => ScalarType::Iint,
+            Value::Uint32(_) => ScalarType::Uint32,
+            Value::Iint32(_) => ScalarType::Iint32,
             Value::Bool(_) => ScalarType::Bool,
             Value::Char(_) => ScalarType::Char,
             Value::String(_) => ScalarType::String,
@@ -121,6 +133,8 @@ impl Value {
         Some(match self {
             Value::Uint(u) => *u,
             Value::Iint(i) => (*i as u64) ^ SIGN_BIT,
+            Value::Uint32(u) => u64::from(*u),
+            Value::Iint32(i) => (i64::from(*i) as u64) ^ SIGN_BIT,
             Value::Bool(b) => u64::from(*b),
             Value::Char(c) => u64::from(*c),
             Value::String(s) => return dict.code(s),
@@ -133,6 +147,14 @@ impl Value {
         Ok(match ty {
             ScalarType::Uint => Value::Uint(key),
             ScalarType::Iint => Value::Iint((key ^ SIGN_BIT) as i64),
+            ScalarType::Uint32 => match u32::try_from(key) {
+                Ok(u) => Value::Uint32(u),
+                Err(_) => bail!("key {key} is not a uint32"),
+            },
+            ScalarType::Iint32 => match i32::try_from((key ^ SIGN_BIT) as i64) {
+                Ok(i) => Value::Iint32(i),
+                Err(_) => bail!("key {key} is not an iint32"),
+            },
             ScalarType::Bool => match key {
                 0 => Value::Bool(false),
                 1 => Value::Bool(true),
@@ -155,6 +177,8 @@ impl fmt::Display for Value {
         match self {
             Value::Uint(u) => write!(f, "{u}"),
             Value::Iint(i) => write!(f, "{i}"),
+            Value::Uint32(u) => write!(f, "{u}"),
+            Value::Iint32(i) => write!(f, "{i}"),
             Value::Bool(b) => write!(f, "{b}"),
             Value::Char(c) => write!(f, "{c:?}"),
             Value::String(s) => write!(f, "{s:?}"),
@@ -171,6 +195,18 @@ impl From<u64> for Value {
 impl From<i64> for Value {
     fn from(v: i64) -> Self {
         Value::Iint(v)
+    }
+}
+
+impl From<u32> for Value {
+    fn from(v: u32) -> Self {
+        Value::Uint32(v)
+    }
+}
+
+impl From<i32> for Value {
+    fn from(v: i32) -> Self {
+        Value::Iint32(v)
     }
 }
 
@@ -337,6 +373,12 @@ mod tests {
             Value::Iint(-1),
             Value::Iint(0),
             Value::Iint(i64::MAX),
+            Value::Uint32(0),
+            Value::Uint32(u32::MAX),
+            Value::Iint32(i32::MIN),
+            Value::Iint32(-1),
+            Value::Iint32(0),
+            Value::Iint32(i32::MAX),
             Value::Bool(false),
             Value::Bool(true),
             Value::Char('a'),
@@ -360,6 +402,13 @@ mod tests {
             .map(|&i| Value::Iint(i).key_if_known(&dict).unwrap())
             .collect();
         assert!(keys.windows(2).all(|w| w[0] < w[1]), "{keys:?}");
+        let ints32 = [i32::MIN, -1_000, -1, 0, 1, 1_000, i32::MAX];
+        let keys: Vec<Key> = ints32
+            .iter()
+            .map(|&i| Value::Iint32(i).key_if_known(&dict).unwrap())
+            .collect();
+        assert!(keys.windows(2).all(|w| w[0] < w[1]), "{keys:?}");
+        assert!(Value::Uint32(7).key_if_known(&dict) < Value::Uint32(u32::MAX).key_if_known(&dict));
         assert!(Value::Bool(false).key_if_known(&dict) < Value::Bool(true).key_if_known(&dict));
         assert!(Value::Char('a').key_if_known(&dict) < Value::Char('b').key_if_known(&dict));
     }
@@ -385,6 +434,14 @@ mod tests {
         assert!(Value::from_key(ScalarType::Bool, 2, &dict).is_err());
         assert!(Value::from_key(ScalarType::Char, 0xD800, &dict).is_err());
         assert!(Value::from_key(ScalarType::String, 0, &dict).is_err());
+        let wide = Value::Uint(u64::from(u32::MAX) + 1)
+            .key_if_known(&dict)
+            .unwrap();
+        assert!(Value::from_key(ScalarType::Uint32, wide, &dict).is_err());
+        let wide = Value::Iint(i64::from(i32::MIN) - 1)
+            .key_if_known(&dict)
+            .unwrap();
+        assert!(Value::from_key(ScalarType::Iint32, wide, &dict).is_err());
     }
 
     #[test]
