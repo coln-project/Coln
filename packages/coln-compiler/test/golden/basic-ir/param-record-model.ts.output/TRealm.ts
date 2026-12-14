@@ -12,12 +12,14 @@ export function createRealm(runtime: typeof Runtime) {
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        model: { X: (new runtime.BaseSet(mbouncer, "root.model.X", [])) },
+        model: {
+          X: (new runtime.InductiveViewSet(mbouncer, "root.model.X", []))
+        },
         boxed: (a: {
           modelValue: Runtime.RowId<"root.model.X">,
           value: string
         }) => {
-          return (new runtime.BaseSet(
+          return (new runtime.InductiveViewSet(
             mbouncer,
             "root.boxed",
             [a.modelValue, a.value]

@@ -6,9 +6,9 @@ export function createRealm(runtime: typeof Runtime) {
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        V: (new runtime.BaseProp(mbouncer, "root.V", [])),
+        V: (new runtime.ViewProp(mbouncer, "root.V", [])),
         E: (a: null) => {
-          return (new runtime.BaseProp(mbouncer, "root.E", []));
+          return (new runtime.ViewProp(mbouncer, "root.E", []));
         }
       };
     }

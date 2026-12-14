@@ -6,17 +6,17 @@ export function createRealm(runtime: typeof Runtime) {
       A: Runtime.MutableSet<Runtime.RowId<"root.A">>,
       B: Runtime.MutableProp,
       E: (a: null) => Runtime.MutableSet<Runtime.RowId<"root.E">>,
-      x: Runtime.MutableRef<Runtime.RowId<"root.A">>,
-      next: (a: Runtime.RowId<"root.A">) => Runtime.MutableRef<null>,
-      edge: Runtime.MutableRef<Runtime.RowId<"root.E">>
+      x: Runtime.Ref<Runtime.RowId<"root.A">>,
+      next: (a: Runtime.RowId<"root.A">) => Runtime.Ref<null>,
+      edge: Runtime.Ref<Runtime.RowId<"root.E">>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.BaseSet(mbouncer, "root.A", [])),
-        B: (new runtime.BaseProp(mbouncer, "root.B", [])),
+        A: (new runtime.InductiveViewSet(mbouncer, "root.A", [])),
+        B: (new runtime.ViewProp(mbouncer, "root.B", [])),
         E: (a: null) => {
-          return (new runtime.BaseSet(mbouncer, "root.E", []));
+          return (new runtime.InductiveViewSet(mbouncer, "root.E", []));
         },
         x: (new runtime.BaseTableRef(
           mbouncer,

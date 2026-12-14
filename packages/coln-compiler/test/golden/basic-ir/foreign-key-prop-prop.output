@@ -6,18 +6,14 @@ value: sig
   V : Prop
   E : V -> Prop
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.V := [] primarykey []
-    table root.E := [] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.V.foreignKey := root.V [] ⊢ ⊤
-    enforced root.E.foreignKey := root.E [] ⊢ root.V []
-  end
-end
+
+```flir
+(table 'root.V (ground (primarykey 0)) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.E (ground (primarykey 0)) ())
+(law 'root.E.foreignKey enforced () (and ('root.E)) (and ('root.V)))
+```
 
 -- messages

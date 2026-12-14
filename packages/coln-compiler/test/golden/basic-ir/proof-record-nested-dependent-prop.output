@@ -5,6 +5,7 @@ type: (P : Prop) -> Set
 value: P => sig
   proof : P
 end
+
 global entry named Package
 in mode: Conjunctive
 type: (P : Int -> Prop) -> Set
@@ -12,6 +13,7 @@ value: P => sig
   value : Int
   evidence : Evidence (P value)
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -19,21 +21,20 @@ value: sig
   P : Int -> Prop
   package : Package P
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.P := [a : Int] primarykey [a]
-    table root.package := [a.value : Int] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.P.foreignKey a := root.P [a ↦ a] ⊢ ⊤
-    enforced root.package.foreignKey a.value := root.package [
-      a.value ↦ a.value
-    ] ⊢ root.P [a ↦ a.value]
-    monitored root.package.total := ⊤ ⊢ root.package []
-  end
-end
+
+```flir
+(table 'root.P (ground (primarykey 1)) ((%a int)))
+(law 'root.P.foreignKey enforced ((%a int)) (and ('root.P %a)) (and))
+(table 'root.package (ground (primarykey 0)) ((%a.value int)))
+(law
+ 'root.package.foreignKey
+ enforced
+ ((%a.value int))
+ (and ('root.package %a.value))
+ (and ('root.P %a.value)))
+(law 'root.package.total monitored () (and) (and ('root.package)))
+```
 
 -- messages

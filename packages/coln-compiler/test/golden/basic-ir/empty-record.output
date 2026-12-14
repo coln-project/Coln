@@ -4,23 +4,20 @@ in mode: Conjunctive
 type: Set
 value: sig
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
 value: sig
   unit : Unit
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root := [] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.foreignKey := root [] ⊢ ⊤
-    monitored root.total := ⊤ ⊢ root []
-  end
-end
+
+```flir
+(table 'root (ground (primarykey 0)) ())
+(law 'root.foreignKey enforced () (and ('root)) (and))
+(law 'root.total monitored () (and) (and ('root)))
+```
 
 -- messages

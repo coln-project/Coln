@@ -6,10 +6,12 @@ value: sig
   name : String
   rank : Int
 end
+
 global entry named fixed
 in mode: Conjunctive
 type: Payload
 value: [name := "fixed", rank := 1]
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -17,25 +19,25 @@ value: sig
   E : Payload -> Set
   selected : E fixed
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.E := [a.name : String, a.rank : Int]
-    table root.selected := [a : root.E] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.E.foreignKey a.name a.rank := root.E [
-      a.name ↦ a.name,
-      a.rank ↦ a.rank
-    ] ⊢ ⊤
-    enforced root.selected.foreignKey a := root.selected [a ↦ a] ⊢ a ∈ root.E [
-      a.name ↦ "fixed",
-      a.rank ↦ 1
-    ]
-    monitored root.selected.total := ⊤ ⊢ root.selected []
-  end
-end
+
+```flir
+(table 'root.E (ground) ((%a.name string) (%a.rank int)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a.name string) (%a.rank int))
+ (and ('root.E %a.name %a.rank))
+ (and))
+(table 'root.selected (ground (primarykey 0)) ((%a 'root.E)))
+(law
+ 'root.selected.foreignKey
+ enforced
+ ((%a 'root.E))
+ (and ('root.selected %a))
+ (and ('root.E (id %a) "fixed" 1)))
+(law 'root.selected.total monitored () (and) (and ('root.selected)))
+```
 
 -- messages

@@ -4,12 +4,12 @@ export function createRealm(runtime: typeof Runtime) {
   return class TRealm {
     root: {
       P: Runtime.MutableProp,
-      witness: Runtime.MutableRef<{ first: null, second: null, same: null }>
+      witness: Runtime.Ref<{ first: null, second: null, same: null }>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        P: (new runtime.BaseProp(mbouncer, "root.P", [])),
+        P: (new runtime.ViewProp(mbouncer, "root.P", [])),
         witness: (new runtime.BaseTableRef(
           mbouncer,
           "root.witness",

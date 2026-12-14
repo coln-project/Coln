@@ -5,17 +5,21 @@ export function createRealm(runtime: typeof Runtime) {
     root: {
       IntEdge: (a: number) => Runtime.MutableSet<Runtime.RowId<"root.IntEdge">>,
       StringEdge: (a: string) => Runtime.MutableSet<Runtime.RowId<"root.StringEdge">>,
-      intEdge: Runtime.MutableRef<Runtime.RowId<"root.IntEdge">>,
-      stringEdge: Runtime.MutableRef<Runtime.RowId<"root.StringEdge">>
+      intEdge: Runtime.Ref<Runtime.RowId<"root.IntEdge">>,
+      stringEdge: Runtime.Ref<Runtime.RowId<"root.StringEdge">>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
         IntEdge: (a: number) => {
-          return (new runtime.BaseSet(mbouncer, "root.IntEdge", [a]));
+          return (new runtime.InductiveViewSet(mbouncer, "root.IntEdge", [a]));
         },
         StringEdge: (a: string) => {
-          return (new runtime.BaseSet(mbouncer, "root.StringEdge", [a]));
+          return (new runtime.InductiveViewSet(
+            mbouncer,
+            "root.StringEdge",
+            [a]
+          ));
         },
         intEdge: (new runtime.BaseTableRef(
           mbouncer,

@@ -8,27 +8,32 @@ value: sig
   C : (a : A) -> B a -> Prop
   f : (a : A) -> (b : B a) -> C a b
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := []
-    table root.B := [a : root.A]
-    table root.C := [a : root.A, b : root.B] primarykey [a, b]
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey a := root.B [a ↦ a] ⊢ a ∈ root.A []
-    enforced root.C.foreignKey a b := root.C [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.A [] ∧ b ∈ root.B [a ↦ a]
-    monitored root.f a b := a ∈ root.A [] ∧ b ∈ root.B [a ↦ a] ⊢ root.C [
-      a ↦ a,
-      b ↦ b
-    ]
-  end
-end
+
+```flir
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ((%a 'root.A)))
+(law
+ 'root.B.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.B %a))
+ (and ('root.A (id %a))))
+(table 'root.C (ground (primarykey 2)) ((%a 'root.A) (%b 'root.B)))
+(law
+ 'root.C.foreignKey
+ enforced
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.C %a %b))
+ (and ('root.A (id %a)) ('root.B (id %b) %a)))
+(law
+ 'root.f
+ monitored
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.A (id %a)) ('root.B (id %b) %a))
+ (and ('root.C %a %b)))
+```
 
 -- messages

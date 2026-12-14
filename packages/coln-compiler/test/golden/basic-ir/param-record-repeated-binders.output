@@ -5,6 +5,7 @@ type: (X : Set) -> (X : Set) -> Set
 value: X => X => sig
   value : X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -13,22 +14,21 @@ value: sig
   B : Set
   shadowed : Shadowed A B -> Set
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := []
-    table root.B := []
-    table root.shadowed := [a.value : root.B]
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey := root.B [] ⊢ ⊤
-    enforced root.shadowed.foreignKey a.value := root.shadowed [
-      a.value ↦ a.value
-    ] ⊢ a.value ∈ root.B []
-  end
-end
+
+```flir
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and))
+(table 'root.shadowed (ground) ((%a.value 'root.B)))
+(law
+ 'root.shadowed.foreignKey
+ enforced
+ ((%a.value 'root.B))
+ (and ('root.shadowed %a.value))
+ (and ('root.B (id %a.value))))
+```
 
 -- messages

@@ -4,14 +4,14 @@ export function createRealm(runtime: typeof Runtime) {
   return class TRealm {
     root: {
       P: Runtime.MutableProp,
-      x: Runtime.MutableRef<null>,
-      y: Runtime.MutableRef<null>,
-      eq: Runtime.MutableRef<null>
+      x: Runtime.Ref<null>,
+      y: Runtime.Ref<null>,
+      eq: Runtime.Ref<null>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        P: (new runtime.BaseProp(mbouncer, "root.P", [])),
+        P: (new runtime.ViewProp(mbouncer, "root.P", [])),
         x: (new runtime.ConstRef(null)),
         y: (new runtime.ConstRef(null)),
         eq: (new runtime.ConstRef(null))

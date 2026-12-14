@@ -13,6 +13,7 @@ import Coln.Core.Memoed (Memoed (..))
 import Coln.Core.Params
 import Coln.Core.Readback
 import Coln.Core.Syntax
+import Coln.FLIR (PrimLiteral (..))
 import Coln.Frontend.Notation
 import Data.Maybe (mapMaybe)
 import Data.String (fromString)
@@ -40,8 +41,8 @@ instance ToNotation BId where
     go (xs' :> x) n prev = go xs' (n - 1) (x : prev)
     go BwdNil _ _ = error $ "name " ++ show i ++ " not bound. ?names = " ++ (show $ toList xs)
 
-instance ToNotation TableName where
-  toNotation _ x = N.Raw x.name ()
+instance ToNotation Symbol where
+  toNotation _ x = N.Raw x.content ()
 
 instance ToNotation (El e) where
   toNotation xs = \case
@@ -54,7 +55,7 @@ instance ToNotation (El e) where
     Lam _ _ (Abs Anonymous t) ->
       N.Infix (N.Ident "_" ()) (N.Keyword "=>" ()) (toNotation xs t)
     Proj _ t f -> N.Juxt (toNotation xs t) (N.Field f ())
-    Cons _ d ->
+    Bundle _ d ->
       N.Tuple [field y t | (y, t) <- toList d] ()
      where
       field y t = N.Infix (N.Ident y ()) (N.Keyword ":=" ()) (toNotation xs t)

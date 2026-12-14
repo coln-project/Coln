@@ -97,7 +97,7 @@ mode e sp ms = do
   failWith e sp UnknownModifiers msg
 
 attr :: ParserEnv -> Span -> Ntn -> IO Attr
-attr e sp (N.Juxt (N.Ident (Name [] "expected-error") _) (N.String s _)) = pure $ AttrExpectedError s
+attr _e _sp (N.Juxt (N.Ident (Name [] "expected-error") _) (N.String s _)) = pure $ AttrExpectedError s
 attr e sp ntn = do
   let msg = "invalid attr" <+> dpretty ntn
   failWith e sp UnexpectedNotation msg
@@ -116,7 +116,7 @@ decl e g (N.MDecl ms "def" n sp) = do
 decl e g (N.Block "realm" (Just head) body _) = do
   (x, r) <- realm e g head body
   pure $ addRealm x r g
-decl e g (N.MDecl ms "attr" n sp) = do
+decl e g (N.MDecl _ms "attr" n sp) = do
   x <- attr (contramap ParserCode e) sp n
   pure $ pushAttr x g
 decl e _ n = unexpectedNotation (contramap ParserCode e) n "top-level declaration"

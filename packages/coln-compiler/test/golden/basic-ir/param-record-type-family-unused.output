@@ -5,6 +5,7 @@ type: (X : Set) -> (E : X -> Set) -> Set
 value: X => E => sig
   value : X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -12,18 +13,19 @@ value: sig
   E : Int -> Set
   boxed : Box Int E -> Set
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.E := [a : Int]
-    table root.boxed := [a.value : Int]
-  end
-  definitions
-  end
-  rules
-    enforced root.E.foreignKey a := root.E [a ↦ a] ⊢ ⊤
-    enforced root.boxed.foreignKey a.value := root.boxed [a.value ↦ a.value] ⊢ ⊤
-  end
-end
+
+```flir
+(table 'root.E (ground) ((%a int)))
+(law 'root.E.foreignKey enforced ((%a int)) (and ('root.E %a)) (and))
+(table 'root.boxed (ground) ((%a.value int)))
+(law
+ 'root.boxed.foreignKey
+ enforced
+ ((%a.value int))
+ (and ('root.boxed %a.value))
+ (and))
+```
 
 -- messages

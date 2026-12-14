@@ -8,23 +8,34 @@ value: sig
   y : V
   eq : x = y
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.V := []
-    table root.x := [a : root.V] primarykey []
-    table root.y := [a : root.V] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.V.foreignKey := root.V [] ⊢ ⊤
-    enforced root.x.foreignKey a := root.x [a ↦ a] ⊢ a ∈ root.V []
-    monitored root.x.total := ⊤ ⊢ root.x []
-    enforced root.y.foreignKey a := root.y [a ↦ a] ⊢ a ∈ root.V []
-    monitored root.y.total := ⊤ ⊢ root.y []
-    monitored root.eq a b := root.x [a ↦ a] ∧ root.y [a ↦ b] ⊢ a = b
-  end
-end
+
+```flir
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.x (ground (primarykey 0)) ((%a 'root.V)))
+(law
+ 'root.x.foreignKey
+ enforced
+ ((%a 'root.V))
+ (and ('root.x %a))
+ (and ('root.V (id %a))))
+(law 'root.x.total monitored () (and) (and ('root.x)))
+(table 'root.y (ground (primarykey 0)) ((%a 'root.V)))
+(law
+ 'root.y.foreignKey
+ enforced
+ ((%a 'root.V))
+ (and ('root.y %a))
+ (and ('root.V (id %a))))
+(law 'root.y.total monitored () (and) (and ('root.y)))
+(law
+ 'root.eq
+ monitored
+ ((%a 'root.V) (%b 'root.V))
+ (and ('root.x %a) ('root.y %b))
+ (and (`=` 'root.V %a %b)))
+```
 
 -- messages

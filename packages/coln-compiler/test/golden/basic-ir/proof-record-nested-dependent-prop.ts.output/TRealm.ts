@@ -4,13 +4,13 @@ export function createRealm(runtime: typeof Runtime) {
   return class TRealm {
     root: {
       P: (a: number) => Runtime.MutableProp,
-      package: Runtime.MutableRef<{ value: number, evidence: { proof: null } }>
+      package: Runtime.Ref<{ value: number, evidence: { proof: null } }>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
         P: (a: number) => {
-          return (new runtime.BaseProp(mbouncer, "root.P", [a]));
+          return (new runtime.ViewProp(mbouncer, "root.P", [a]));
         },
         package: (new runtime.BaseTableRef(
           mbouncer,

@@ -1115,6 +1115,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "coln-flir-rs-next"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "coln-node-runtime"
 version = "0.0.1"
 dependencies = [

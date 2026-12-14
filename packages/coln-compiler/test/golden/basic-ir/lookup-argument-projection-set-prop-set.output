@@ -9,29 +9,45 @@ value: sig
   next : (x : A) -> B x
   nextedge : (x : A) -> E x (next x)
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := []
-    table root.B := [a : root.A] primarykey [a]
-    table root.E := [x : root.A]
-    table root.nextedge := [x : root.A, a : root.E] primarykey [x]
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey a := root.B [a ↦ a] ⊢ a ∈ root.A []
-    enforced root.E.foreignKey x := root.E [x ↦ x] ⊢ x ∈ root.A [] ∧ root.B [
-      a ↦ x
-    ]
-    monitored root.next x := x ∈ root.A [] ⊢ root.B [a ↦ x]
-    enforced root.nextedge.foreignKey x a := root.nextedge [
-      x ↦ x,
-      a ↦ a
-    ] ⊢ x ∈ root.A [] ∧ a ∈ root.E [x ↦ x]
-    monitored root.nextedge.total x := x ∈ root.A [] ⊢ root.nextedge [x ↦ x]
-  end
-end
+
+```flir
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground (primarykey 1)) ((%a 'root.A)))
+(law
+ 'root.B.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.B %a))
+ (and ('root.A (id %a))))
+(table 'root.E (ground) ((%x 'root.A)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%x 'root.A))
+ (and ('root.E %x))
+ (and ('root.A (id %x)) ('root.B %x)))
+(law
+ 'root.next
+ monitored
+ ((%x 'root.A))
+ (and ('root.A (id %x)))
+ (and ('root.B %x)))
+(table 'root.nextedge (ground (primarykey 1)) ((%x 'root.A) (%a 'root.E)))
+(law
+ 'root.nextedge.foreignKey
+ enforced
+ ((%x 'root.A) (%a 'root.E))
+ (and ('root.nextedge %x %a))
+ (and ('root.A (id %x)) ('root.E (id %a) %x)))
+(law
+ 'root.nextedge.total
+ monitored
+ ((%x 'root.A))
+ (and ('root.A (id %x)))
+ (and ('root.nextedge %x)))
+```
 
 -- messages

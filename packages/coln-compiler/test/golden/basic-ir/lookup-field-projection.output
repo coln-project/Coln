@@ -10,34 +10,50 @@ value: sig
   next : A -> B
   edge : E (next x)
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := []
-    table root.B := []
-    table root.E := [a : root.B]
-    table root.x := [a : root.A] primarykey []
-    table root.next := [a : root.A, b : root.B] primarykey [a]
-    table root.edge := [a : root.E] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey := root.B [] ⊢ ⊤
-    enforced root.E.foreignKey a := root.E [a ↦ a] ⊢ a ∈ root.B []
-    enforced root.x.foreignKey a := root.x [a ↦ a] ⊢ a ∈ root.A []
-    monitored root.x.total := ⊤ ⊢ root.x []
-    enforced root.next.foreignKey a b := root.next [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.A [] ∧ b ∈ root.B []
-    monitored root.next.total a := a ∈ root.A [] ⊢ root.next [a ↦ a]
-    enforced root.edge.foreignKey a b c := root.edge [a ↦ a] ⊢ root.x [
-      a ↦ c
-    ] ∧ root.next [a ↦ c, b ↦ b] ∧ a ∈ root.E [a ↦ b]
-    monitored root.edge.total := ⊤ ⊢ root.edge []
-  end
-end
+
+```flir
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and))
+(table 'root.E (ground) ((%a 'root.B)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.B))
+ (and ('root.E %a))
+ (and ('root.B (id %a))))
+(table 'root.x (ground (primarykey 0)) ((%a 'root.A)))
+(law
+ 'root.x.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.x %a))
+ (and ('root.A (id %a))))
+(law 'root.x.total monitored () (and) (and ('root.x)))
+(table 'root.next (ground (primarykey 1)) ((%a 'root.A) (%b 'root.B)))
+(law
+ 'root.next.foreignKey
+ enforced
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.next %a %b))
+ (and ('root.A (id %a)) ('root.B (id %b))))
+(law
+ 'root.next.total
+ monitored
+ ((%a 'root.A))
+ (and ('root.A (id %a)))
+ (and ('root.next %a)))
+(table 'root.edge (ground (primarykey 0)) ((%a 'root.E)))
+(law
+ 'root.edge.foreignKey
+ enforced
+ ((%a 'root.E) (%b 'root.B) (%c 'root.A))
+ (and ('root.x %c) ('root.next %c %b) ('root.edge %a))
+ (and ('root.E (id %a) %b)))
+(law 'root.edge.total monitored () (and) (and ('root.edge)))
+```
 
 -- messages

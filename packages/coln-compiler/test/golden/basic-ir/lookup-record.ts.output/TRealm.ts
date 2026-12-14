@@ -7,13 +7,17 @@ export function createRealm(runtime: typeof Runtime) {
         name: string,
         rank: number
       }) => Runtime.MutableSet<Runtime.RowId<"root.E">>,
-      selected: Runtime.MutableRef<Runtime.RowId<"root.E">>
+      selected: Runtime.Ref<Runtime.RowId<"root.E">>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
         E: (a: { name: string, rank: number }) => {
-          return (new runtime.BaseSet(mbouncer, "root.E", [a.name, a.rank]));
+          return (new runtime.InductiveViewSet(
+            mbouncer,
+            "root.E",
+            [a.name, a.rank]
+          ));
         },
         selected: (new runtime.BaseTableRef(
           mbouncer,

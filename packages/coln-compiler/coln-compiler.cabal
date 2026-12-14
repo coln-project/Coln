@@ -45,7 +45,6 @@ library
     Coln.Elaborator.Rules.Variable
     Coln.FLIR.Flatten
     Coln.FLIR.Top
-    Coln.FLIR.Value
     Coln.Frontend.Diagnostics
     Coln.Frontend.Notation
     Coln.Frontend.Parser
@@ -117,10 +116,13 @@ library
     barbies,
     base,
     bytestring,
+    coln-flir,
     containers,
     diagnostician,
     directory,
+    dlist,
     filepath,
+    flatparse,
     fnotation,
     hashable,
     keys,
@@ -170,6 +172,7 @@ test-suite coln-compiler-test
     base,
     bytestring,
     coln-compiler,
+    coln-flir,
     containers,
     diagnostician,
     directory,

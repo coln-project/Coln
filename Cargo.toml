@@ -4,6 +4,7 @@ members = [
   "packages/coln-batch",
   "packages/coln-bouncer",
   "packages/coln-flir-rs",
+  "packages/coln-flir-rs-next",
   "packages/coln-query",
   "packages/coln-store",
   "packages/coln-runtime-node",

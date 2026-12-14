@@ -6,6 +6,7 @@ value: sig
   name : String
   rank : Int
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -13,27 +14,28 @@ value: sig
   point : Set
   payload : point -> Payload
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.point := []
-    table root.payload := [
-      a : root.point,
-      b.name : String,
-      b.rank : Int
-    ] primarykey [a]
-  end
-  definitions
-  end
-  rules
-    enforced root.point.foreignKey := root.point [] ⊢ ⊤
-    enforced root.payload.foreignKey a b.name b.rank := root.payload [
-      a ↦ a,
-      b.name ↦ b.name,
-      b.rank ↦ b.rank
-    ] ⊢ a ∈ root.point []
-    monitored root.payload.total a := a ∈ root.point [] ⊢ root.payload [a ↦ a]
-  end
-end
+
+```flir
+(table 'root.point (ground) ())
+(law 'root.point.foreignKey enforced () (and ('root.point)) (and))
+(table
+ 'root.payload
+ (ground (primarykey 1))
+ ((%a 'root.point) (%b.name string) (%b.rank int)))
+(law
+ 'root.payload.foreignKey
+ enforced
+ ((%a 'root.point) (%b.name string) (%b.rank int))
+ (and ('root.payload %a %b.name %b.rank))
+ (and ('root.point (id %a))))
+(law
+ 'root.payload.total
+ monitored
+ ((%a 'root.point))
+ (and ('root.point (id %a)))
+ (and ('root.payload %a)))
+```
 
 -- messages

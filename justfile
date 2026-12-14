@@ -16,7 +16,7 @@ fix package:
 
 check-haskell: (check "coln-compiler") (check "coln-cli") (check "coln-repl") (check "coln-ls") (check "fnotation") (check "diagnostician")
 
-check-rust: (check "coln-store") (check "coln-query") (check "coln-batch") (check "coln-flir-rs") (check "coln-bouncer")
+check-rust: (check "coln-store") (check "coln-query") (check "coln-batch") (check "coln-flir-rs") (check "coln-flir-rs-next") (check "coln-bouncer")
 
 check-typescript: (check "coln-js-runtime")
 

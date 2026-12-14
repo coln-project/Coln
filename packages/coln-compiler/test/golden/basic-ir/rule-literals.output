@@ -9,36 +9,50 @@ value: sig
   countIs19 : (x : X) -> count x = 19
   labelIsZombocom : (x : X) -> label x = "zombocom"
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.count := [a : root.X, b : Int] primarykey [a]
-    table root.label := [a : root.X, b : String] primarykey [a]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.count.foreignKey a b := root.count [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.X []
-    monitored root.count.total a := a ∈ root.X [] ⊢ root.count [a ↦ a]
-    enforced root.label.foreignKey a b := root.label [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.X []
-    monitored root.label.total a := a ∈ root.X [] ⊢ root.label [a ↦ a]
-    monitored root.countIs19 x a := x ∈ root.X [] ∧ root.count [
-      a ↦ x,
-      b ↦ a
-    ] ⊢ a = 19
-    monitored root.labelIsZombocom x a := x ∈ root.X [] ∧ root.label [
-      a ↦ x,
-      b ↦ a
-    ] ⊢ a = "zombocom"
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.count (ground (primarykey 1)) ((%a 'root.X) (%b int)))
+(law
+ 'root.count.foreignKey
+ enforced
+ ((%a 'root.X) (%b int))
+ (and ('root.count %a %b))
+ (and ('root.X (id %a))))
+(law
+ 'root.count.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.count %a)))
+(table 'root.label (ground (primarykey 1)) ((%a 'root.X) (%b string)))
+(law
+ 'root.label.foreignKey
+ enforced
+ ((%a 'root.X) (%b string))
+ (and ('root.label %a %b))
+ (and ('root.X (id %a))))
+(law
+ 'root.label.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.label %a)))
+(law
+ 'root.countIs19
+ monitored
+ ((%x 'root.X) (%a int))
+ (and ('root.count %x %a) ('root.X (id %x)))
+ (and (`=` int %a 19)))
+(law
+ 'root.labelIsZombocom
+ monitored
+ ((%x 'root.X) (%a string))
+ (and ('root.label %x %a) ('root.X (id %x)))
+ (and (`=` string %a "zombocom")))
+```
 
 -- messages

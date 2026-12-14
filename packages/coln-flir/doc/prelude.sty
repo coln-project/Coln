@@ -1,0 +1,14 @@
+\ProvidesPackage{prelude}
+
+\RequirePackage{amsmath, amsthm}
+\RequirePackage{listings}
+
+\lstset{
+  basicstyle=\ttfamily,
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{example}[theorem]{Example}
+
+\NewDocumentCommand\ignore{m}{}
+\NewDocumentCommand\defcase{m}{\textbf{#1}}
