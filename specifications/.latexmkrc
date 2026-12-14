@@ -1,1 +1,0 @@
-$aux_dir = 'build';
