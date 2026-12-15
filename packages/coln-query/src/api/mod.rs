@@ -26,7 +26,7 @@ use crate::{
 #[cfg(feature = "incremental")]
 use coln_flir_rs::engine::query::QueryTuple;
 use coln_flir_rs::{
-    engine::schema_store::SchemaStore,
+    engine::{schema_store::SchemaStore, table::STReadTxn},
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
@@ -190,6 +190,22 @@ impl Engine {
         match self {
             #[cfg(feature = "incremental")]
             Self::Incremental(engine) => Ok(engine.apply(flir_program, delta)?),
+            Self::Batch => Err(ColnQueryError::BatchUnavailable),
+        }
+    }
+    /// Like [`apply`](Self::apply), but the engine may read the store through
+    /// `read` while it applies `delta`.
+    fn apply_with_read(
+        &mut self,
+        flir_program: &FlirProgram,
+        delta: StoreDelta,
+        read: &impl STReadTxn,
+    ) -> Result<TxOutcome, ColnQueryError> {
+        match self {
+            // Maintains the views from `delta` alone.
+            #[cfg(feature = "incremental")]
+            Self::Incremental(engine) => Ok(engine.apply(flir_program, delta)?),
+            // Is to recompute the views from `read`, which it cannot yet.
             Self::Batch => Err(ColnQueryError::BatchUnavailable),
         }
     }
