@@ -18,11 +18,12 @@
 //! it.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use arrow::array::{
-    Array, ArrayRef, BooleanArray, Int64Array, StringArray, UInt32Array, UInt64Array,
+    Array, ArrayRef, BooleanArray, Int32Array, Int64Array, StringArray, UInt32Array, UInt64Array,
 };
 use arrow::datatypes::{DataType, Field, Schema as ArrowSchema};
 use arrow::record_batch::RecordBatch;
@@ -34,6 +35,13 @@ use crate::types::{
 /// The name of the Arrow column that carries the row weights, after the
 /// value columns (see [`Relation::to_record_batch`]).
 pub const WEIGHT_COLUMN: &str = "__weight";
+
+/// Arrow field metadata key naming the engine type of a column whose Arrow
+/// type alone is ambiguous: `Char` and `Uint32` both travel as `UInt32`.
+pub const TYPE_METADATA_KEY: &str = "coln.type";
+
+/// The [`TYPE_METADATA_KEY`] value of a `Char` column.
+const CHAR_TYPE: &str = "char";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Relation {
@@ -315,9 +323,10 @@ impl Relation {
     }
 
     /// Decode into an Arrow batch: `Uint` becomes `UInt64`, `Iint`
-    /// `Int64`, `Bool` `Boolean`, `Char` `UInt32` (the scalar value) and
-    /// `String` `Utf8`. The weights follow as a last `Int64` column named
-    /// [`WEIGHT_COLUMN`].
+    /// `Int64`, `Uint32` `UInt32`, `Iint32` `Int32`, `Bool` `Boolean`,
+    /// `Char` `UInt32` (the scalar value, its field marked as a character
+    /// by [`TYPE_METADATA_KEY`]) and `String` `Utf8`. The weights follow
+    /// as a last `Int64` column named [`WEIGHT_COLUMN`].
     pub fn to_record_batch(&self, dict: &Dictionary) -> Result<RecordBatch> {
         let mut fields = Vec::with_capacity(self.arity() + 1);
         let mut arrays: Vec<ArrayRef> = Vec::with_capacity(self.arity() + 1);
@@ -334,6 +343,28 @@ impl Relation {
                                 _ => unreachable!("every key decodes as iint"),
                             })
                             .collect::<Vec<i64>>(),
+                    )),
+                ),
+                ScalarType::Uint32 => (
+                    DataType::UInt32,
+                    Arc::new(UInt32Array::from(
+                        keys.iter()
+                            .map(|&k| match Value::from_key(ScalarType::Uint32, k, dict)? {
+                                Value::Uint32(u) => Ok(u),
+                                _ => unreachable!(),
+                            })
+                            .collect::<Result<Vec<u32>>>()?,
+                    )),
+                ),
+                ScalarType::Iint32 => (
+                    DataType::Int32,
+                    Arc::new(Int32Array::from(
+                        keys.iter()
+                            .map(|&k| match Value::from_key(ScalarType::Iint32, k, dict)? {
+                                Value::Iint32(i) => Ok(i),
+                                _ => unreachable!(),
+                            })
+                            .collect::<Result<Vec<i32>>>()?,
                     )),
                 ),
                 ScalarType::Bool => (
@@ -374,7 +405,14 @@ impl Relation {
                     )),
                 ),
             };
-            fields.push(Field::new(&col.name, data_type, false));
+            let field = Field::new(&col.name, data_type, false);
+            fields.push(match col.ty {
+                ScalarType::Char => field.with_metadata(HashMap::from([(
+                    TYPE_METADATA_KEY.to_owned(),
+                    CHAR_TYPE.to_owned(),
+                )])),
+                _ => field,
+            });
             arrays.push(array);
         }
         fields.push(Field::new(WEIGHT_COLUMN, DataType::Int64, false));
@@ -437,6 +475,27 @@ impl Relation {
                     downcast::<BooleanArray>(array, &name, field.name())?
                         .iter()
                         .map(|b| u64::from(b.expect("no nulls")))
+                        .collect(),
+                ),
+                DataType::UInt32
+                    if field.metadata().get(TYPE_METADATA_KEY).map(String::as_str)
+                        != Some(CHAR_TYPE) =>
+                {
+                    (
+                        ScalarType::Uint32,
+                        downcast::<UInt32Array>(array, &name, field.name())?
+                            .values()
+                            .iter()
+                            .map(|&u| Value::Uint32(u).to_key(dict))
+                            .collect(),
+                    )
+                }
+                DataType::Int32 => (
+                    ScalarType::Iint32,
+                    downcast::<Int32Array>(array, &name, field.name())?
+                        .values()
+                        .iter()
+                        .map(|&i| Value::Iint32(i).to_key(dict))
                         .collect(),
                 ),
                 DataType::UInt32 => {
