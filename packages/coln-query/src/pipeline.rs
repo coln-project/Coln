@@ -53,6 +53,8 @@
 //!    [`Snapshot`](crate::relational::batch::Snapshot)s.
 use std::num::NonZeroUsize;
 
+#[cfg(feature = "incremental")]
+use crate::relational::incremental::DbspBackend;
 use crate::{
     error::QueryEngineError,
     host::{
@@ -62,9 +64,7 @@ use crate::{
     },
     optimizer::{NoOptimizer, Optimizer},
     program::QueryProgram,
-    relational::{
-        Backend, batch::BatchBackend, catalog::resolve_sources, incremental::DbspBackend,
-    },
+    relational::{Backend, batch::BatchBackend, catalog::resolve_sources},
 };
 
 pub struct Pipeline<O, B> {
@@ -73,6 +73,7 @@ pub struct Pipeline<O, B> {
     backend: B,
 }
 
+#[cfg(feature = "incremental")]
 impl Pipeline<NoOptimizer, DbspBackend> {
     /// The default incremental pipeline uses the [`DbspBackend`] and does not
     /// optimize logically ([`NoOptimizer`]) at the moment.

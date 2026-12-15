@@ -152,6 +152,7 @@ macro_rules! assert_type {
 }
 // Re-exported so the relational backends (which also assert `Value` variants)
 // can share the exact same macro.
+#[cfg(feature = "incremental")]
 pub(crate) use assert_type;
 
 /// Only `null` and `false` are falsy, everything else is truthy.
