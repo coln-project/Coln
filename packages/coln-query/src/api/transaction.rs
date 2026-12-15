@@ -440,7 +440,9 @@ impl TryCommitOk {
 pub enum TryCommitErr {
     /// Applying the transaction failed. Either another transaction is still
     /// open ([`ColnQueryError::TxAlreadyOpen`]), which is the caller's to fix,
-    /// or the engine failed, which indicates a bug.
+    /// or this build's batch engine cannot apply transactions yet
+    /// ([`ColnQueryError::BatchUnavailable`]), or the engine failed, which
+    /// indicates a bug.
     TxApplyError(ColnQueryError),
     /// Rolling back a rejected transaction failed, which indicates a bug.
     RollbackError(ColnQueryError),
@@ -483,7 +485,7 @@ impl Tx<Prepare> {
         let mut engine = query.lock().map_err(TryCommitErr::TxApplyError)?;
         match engine
             .apply(&query.flir_program, self.state.delta)
-            .map_err(|error| TryCommitErr::TxApplyError(error.into()))?
+            .map_err(TryCommitErr::TxApplyError)?
         {
             TxOutcome::DerivedDataDelta(delta) => Ok(TryCommitOk::Pending(Tx {
                 state: Pending {

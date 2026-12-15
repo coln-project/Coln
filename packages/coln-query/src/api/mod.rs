@@ -9,15 +9,24 @@ use crate::{
     api::{
         error::ColnQueryError,
         query::FlirProgram,
-        transaction::{DataDelta, DerivedDataDelta, StoreDelta, TableDelta, TxOutcome},
+        transaction::{DataDelta, StoreDelta, TxOutcome},
+    },
+    error::QueryEngineError,
+};
+#[cfg(feature = "incremental")]
+use crate::{
+    api::{
+        transaction::{DerivedDataDelta, TableDelta},
         violations::{ViolationsDelta, ViolationsSet},
     },
-    error::{QueryEngineError, RuntimeError},
+    error::RuntimeError,
     pipeline::Pipeline,
     relational::{Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime},
 };
+#[cfg(feature = "incremental")]
+use coln_flir_rs::engine::query::QueryTuple;
 use coln_flir_rs::{
-    engine::{query::QueryTuple, schema_store::SchemaStore},
+    engine::schema_store::SchemaStore,
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
@@ -51,19 +60,19 @@ pub struct ColnQuery {
 impl ColnQuery {
     /// Lowers the rules of `realm` into the incremental engine, reading every
     /// entity's schema from `schemas`, which must stem from the same `realm`.
+    /// A build without the `incremental` feature runs on the batch engine,
+    /// which cannot apply transactions yet and refuses them with
+    /// [`ColnQueryError::BatchUnavailable`].
     pub fn init(realm: &FlatRealm, schemas: &SchemaStore) -> Result<Self, ColnQueryError> {
         Ok(FlirProgram::from_flat_realm(realm, schemas)
             .map_err(QueryEngineError::from)
             .and_then(Self::with_flir_program)?)
     }
     fn with_flir_program(mut flir_program: FlirProgram) -> Result<Self, QueryEngineError> {
-        let incremental_runtime = Pipeline::incremental().runtime(&mut flir_program)?;
+        let engine = Engine::new(&mut flir_program)?;
         Ok(Self {
             flir_program: Arc::new(flir_program),
-            engine: Arc::new(Mutex::new(Engine {
-                incremental_runtime,
-                ongoing_tx: None,
-            })),
+            engine: Arc::new(Mutex::new(engine)),
         })
     }
     /// Take the engine for one transaction, failing instead of blocking if
@@ -124,12 +133,22 @@ impl ColnQuery {
     /// violated without notice. If this returns an `Err`, the engine is in
     /// an unrecoverable state and it indicates a genuine bug. [`ColnQuery`]
     /// has to be recreated to recover from this.
+    ///
+    /// A build without the `incremental` feature returns
+    /// [`ColnQueryError::BatchUnavailable`] instead. That is no bug and
+    /// changes nothing.
     pub fn unsafe_apply(&self, delta: StoreDelta) -> Result<DataDelta, ColnQueryError> {
         let mut engine = self.lock()?;
-        engine.internal_apply(delta)?;
-        Ok(DataDelta::try_from(
-            engine.interpret_outputs(&self.flir_program)?,
-        )?)
+        match &mut *engine {
+            #[cfg(feature = "incremental")]
+            Engine::Incremental(incremental) => {
+                incremental.internal_apply(delta)?;
+                Ok(DataDelta::try_from(
+                    incremental.interpret_outputs(&self.flir_program)?,
+                )?)
+            }
+            Engine::Batch => Err(ColnQueryError::BatchUnavailable),
+        }
     }
 }
 
@@ -137,16 +156,82 @@ impl ColnQuery {
 /// handle it came from.
 type EngineGuard = ArcMutexGuard<RawMutex, Engine>;
 
-/// The state a [transaction](transaction::Tx) mutates.
+/// The state a [transaction](transaction::Tx) mutates: the engine that derives
+/// the views and checks the laws.
 #[derive(Debug)]
-struct Engine {
+enum Engine {
+    /// Maintains the views from each transaction's delta.
+    #[cfg(feature = "incremental")]
+    Incremental(Box<IncrementalEngine>),
+    /// Is to recompute the views from the store on every commit. It cannot
+    /// apply a transaction yet and refuses with
+    /// [`ColnQueryError::BatchUnavailable`]. A build without the `incremental`
+    /// feature, e.g., for WebAssembly, runs on it.
+    Batch,
+}
+
+impl Engine {
+    /// The incremental engine over the rules of `flir_program` if this build
+    /// has one, the batch engine otherwise.
+    fn new(flir_program: &mut FlirProgram) -> Result<Self, QueryEngineError> {
+        #[cfg(feature = "incremental")]
+        let engine = Self::Incremental(Box::new(IncrementalEngine::new(flir_program)?));
+        #[cfg(not(feature = "incremental"))]
+        let engine = Self::Batch;
+        Ok(engine)
+    }
+    /// Executes and applies the transaction given by the updates in `delta`,
+    /// remembering it to [`rollback`](Self::rollback) if need be.
+    fn apply(
+        &mut self,
+        flir_program: &FlirProgram,
+        delta: StoreDelta,
+    ) -> Result<TxOutcome, ColnQueryError> {
+        match self {
+            #[cfg(feature = "incremental")]
+            Self::Incremental(engine) => Ok(engine.apply(flir_program, delta)?),
+            Self::Batch => Err(ColnQueryError::BatchUnavailable),
+        }
+    }
+    /// Undoes the last transaction. Should only fail in exceptional
+    /// circumstances.
+    fn rollback(&mut self) -> Result<(), QueryEngineError> {
+        match self {
+            #[cfg(feature = "incremental")]
+            Self::Incremental(engine) => engine.rollback(),
+            // The batch engine applies no transaction, so there is none to undo.
+            Self::Batch => Ok(()),
+        }
+    }
+    /// Commits the last transaction.
+    fn commit(&mut self) -> Result<(), QueryEngineError> {
+        match self {
+            #[cfg(feature = "incremental")]
+            Self::Incremental(engine) => engine.commit(),
+            Self::Batch => Ok(()),
+        }
+    }
+}
+
+/// The incremental engine, a standing DBSP computation.
+#[cfg(feature = "incremental")]
+#[derive(Debug)]
+struct IncrementalEngine {
     /// The standing incremental computation over every rule declared at init.
     incremental_runtime: DbspRuntime,
     /// If a transaction is currently being applied, this is `Some(StoreDelta)`.
     ongoing_tx: Option<StoreDelta>,
 }
 
-impl Engine {
+#[cfg(feature = "incremental")]
+impl IncrementalEngine {
+    /// Lowers the rules of `flir_program` into a DBSP circuit.
+    fn new(flir_program: &mut FlirProgram) -> Result<Self, QueryEngineError> {
+        Ok(Self {
+            incremental_runtime: Pipeline::incremental().runtime(flir_program)?,
+            ongoing_tx: None,
+        })
+    }
     /// Executes and applies the transaction given by the updates in `delta`,
     /// remembering it to [`rollback`](Self::rollback) if need be.
     fn apply(
