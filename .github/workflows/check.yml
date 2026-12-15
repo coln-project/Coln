@@ -60,6 +60,8 @@ jobs:
 
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: wasm32-unknown-unknown
 
       - name: Install nextest
         uses: taiki-e/install-action@nextest
@@ -69,6 +71,9 @@ jobs:
 
       - name: Run tests
         run: just check-rust
+
+      - name: Run tests and the WebAssembly build without Incremental
+        run: just batch-mode
 
   haskell-tests:
     runs-on: ubuntu-latest
