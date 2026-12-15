@@ -18,6 +18,11 @@ check-haskell: (check "coln-compiler") (check "coln-cli") (check "coln-repl") (c
 
 check-rust: (check "coln-store") (check "coln-query") (check "coln-batch") (check "coln-flir-rs") (check "coln-bouncer")
 
+# coln-bouncer without Incremental (so without DBSP): tests, then the WebAssembly build
+batch-mode:
+    cargo test -p coln-bouncer --no-default-features --lib without_incremental
+    cargo build -p coln-bouncer --target wasm32-unknown-unknown --no-default-features
+
 check-typescript: (check "coln-js-runtime")
 
 check-licenses:
