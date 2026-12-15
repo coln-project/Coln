@@ -4,7 +4,7 @@
 
 use coln_flir_rs::{
     engine::public::{PublicRowId, PublicTuple},
-    engine::{packed::StoreTuple, schema_store::SchemaStore, tx::TxRowId},
+    engine::{packed::StoreTuple, schema_store::SchemaStore, schema_table::ColnDef, tx::TxRowId},
     fragment::Fragment,
     hash::CommitHash,
     ir,
@@ -70,6 +70,17 @@ pub trait ReadTxnable: sealed::StoreView {
     /// [insertable](SchemaStore::insertable) table expects.
     fn schemas(&self) -> &SchemaStore {
         self.store_view().schemas()
+    }
+
+    /// The coln source the realm was compiled from, as recorded in the root
+    /// commit.
+    fn coln_def(&self) -> &ColnDef {
+        self.store_view().coln_def()
+    }
+
+    /// The realm's IR, serialized as JSON.
+    fn json_ir(&self) -> String {
+        self.store_view().json_ir()
     }
 
     /// Promote ids after the transaction that produced them has committed.

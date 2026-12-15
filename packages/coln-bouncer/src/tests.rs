@@ -338,8 +338,8 @@ fn discarded_write_does_not_apply_or_validate_queued_rows(only_ones: Bouncer, #[
     assert_eq!(row[1], PublicScalarValue::I32(1));
     assert_eq!(read.promote([id], result.cmt_hash()), vec![public]);
     assert_eq!(read.canonical_row_id(&public), Some(public));
-    assert_eq!(only_ones.coln_def().realm, "OnlyOnes");
-    assert!(serde_json::from_str::<ir::FlatRealm>(&only_ones.json_ir()).is_ok());
+    assert_eq!(read.coln_def().realm, "OnlyOnes");
+    assert!(serde_json::from_str::<ir::FlatRealm>(&read.json_ir()).is_ok());
     assert!(
         read.row_by_id(&ir::Path::from("missing"), &public)
             .is_none()

@@ -31,7 +31,7 @@ test:
     mkdir -p dist
     pnpm exec tsc
     nix run ../..#coln-cli -- generate-ir test/definitions.coln -o dist/test
-    node dist/test/main.js
+    node --test dist/test/main.js
 
 build-and-test: gen-types build-interface build-runtime generate-bindings test
 
