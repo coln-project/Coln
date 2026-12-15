@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 mod sql;
+mod tables;
 
 use std::{
     collections::HashMap,
@@ -18,7 +19,7 @@ use coln_flir_rs::engine::{
     tx::{PendingRowId, TxRowId, TxScalarValue, TxTuple},
 };
 
-use crate::ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant, FlatRealm};
+use crate::ir::{BuiltinTy, ColType, ColumnIdx, EntityVariant, FlatRealm, Schema};
 use crate::repl::{
     Session, ShellMode, Step,
     parse::{
@@ -38,7 +39,6 @@ fn help_text(mode: ShellMode) -> String {
         "  .open <store-path>",
         "  .save <store-path>",
         "  .tables",
-        "  .schema [table]",
         "  .ir",
         "  .dump <table>",
     ];
@@ -51,7 +51,7 @@ fn help_text(mode: ShellMode) -> String {
             "Examples:",
             "  .help",
             "  .load tests/data/Path.json tests/data/path.coln Path",
-            "  .schema",
+            "  .tables",
             "  .dump T",
             "  add T values (7 \"alice\"), (8 \"bob\");",
             "  begin transact; g = add Graphs values (); e = add G0 values (g); commit;",
@@ -64,7 +64,7 @@ fn help_text(mode: ShellMode) -> String {
             "",
             "Examples:",
             "  .help",
-            "  .schema",
+            "  .tables",
             "  .dump Person",
             "  create table Person (name text, age integer);",
             "  copy Person from 'tests/data/people.csv' with (format csv, header true);",
@@ -125,14 +125,6 @@ pub(super) fn execute_meta(session: &mut Session, command: MetaCommand) -> Resul
             session.loaded = Some(loaded);
             Ok(Step::Continue(message))
         }
-        MetaCommand::Schema { table } => {
-            let schema = session.loaded.as_ref().map(|loaded| &loaded.schema);
-            let message = match table {
-                Some(table) => render_table_schema(schema, &table)?,
-                None => render_schema_summary(schema),
-            };
-            Ok(Step::Continue(message))
-        }
         MetaCommand::Ir => {
             let store = session.loaded.as_ref().map(|loaded| &loaded.store);
             Ok(Step::Continue(render_ir(store)?))
@@ -151,9 +143,22 @@ pub(super) fn execute_meta(session: &mut Session, command: MetaCommand) -> Resul
         MetaCommand::Tables => {
             let loaded = session
                 .loaded
-                .as_mut()
+                .as_ref()
                 .ok_or_else(|| anyhow!("no schema loaded"))?;
-            Ok(Step::Continue(loaded.store.dump()))
+            let read = loaded.store.begin_read();
+            let row_count = |path: &str| {
+                read.table_at(&crate::ir::Path::from(path))
+                    .map(|table| table.row_count())
+            };
+            // Only a terminal has a width, and only a terminal should get
+            // escape codes.
+            let styled = session.display_width.is_some();
+            Ok(Step::Continue(tables::render_tables(
+                &loaded.schema,
+                row_count,
+                session.display_width,
+                styled,
+            )))
         }
         MetaCommand::Save { path } => {
             let loaded = session
@@ -213,16 +218,16 @@ pub struct SchemaSummary {
 pub struct TableSummary {
     pub(crate) path: String,
     pub(crate) entity_variant: EntityVariant,
-    pub(crate) column_count: usize,
-    pub(crate) primary_key: PrimaryKeySummary,
-    pub(crate) columns: Vec<String>,
+    pub(crate) columns: Vec<ColumnSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PrimaryKeySummary {
-    None,
-    Singleton,
-    Columns(Vec<u64>),
+pub struct ColumnSummary {
+    pub(crate) name: String,
+    /// The column's type as shown to users, such as `int` or `entity(T)`.
+    pub(crate) ty: String,
+    /// Whether the column is part of the table's primary key.
+    pub(crate) primary_key: bool,
 }
 
 pub struct LoadedState {
@@ -236,14 +241,6 @@ impl LoadedState {
     }
 }
 
-fn format_primary_key(primary_key: &PrimaryKeySummary) -> String {
-    match primary_key {
-        PrimaryKeySummary::None => "none".to_string(),
-        PrimaryKeySummary::Singleton => "singleton".to_string(),
-        PrimaryKeySummary::Columns(columns) => format!("{columns:?}"),
-    }
-}
-
 fn format_col_type(col_type: &ColType) -> String {
     match col_type {
         ColType::RowId { path } => format!("entity({path})"),
@@ -254,8 +251,18 @@ fn format_col_type(col_type: &ColType) -> String {
     }
 }
 
-fn format_column(column: &ColumnEntry) -> String {
-    format!("{}: {}", column.path, format_col_type(&column.col_type))
+fn summarize_columns(table: &Schema) -> Vec<ColumnSummary> {
+    let key = table.primary_key.as_deref().unwrap_or_default();
+    table
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| ColumnSummary {
+            name: column.path.to_string(),
+            ty: format_col_type(&column.col_type),
+            primary_key: key.contains(&(index as ColumnIdx)),
+        })
+        .collect()
 }
 
 impl SchemaSummary {
@@ -275,13 +282,7 @@ impl SchemaSummary {
             .map(|entry| TableSummary {
                 path: entry.path.to_string(),
                 entity_variant: entry.table.entity_variant.clone(),
-                column_count: entry.table.columns.len(),
-                primary_key: match &entry.table.primary_key {
-                    None => PrimaryKeySummary::None,
-                    Some(columns) if columns.is_empty() => PrimaryKeySummary::Singleton,
-                    Some(columns) => PrimaryKeySummary::Columns(columns.clone()),
-                },
-                columns: entry.table.columns.iter().map(format_column).collect(),
+                columns: summarize_columns(&entry.table),
             })
             .collect();
 
@@ -323,47 +324,6 @@ pub fn load_schema(ir_path: &Path, coln_path: &Path, realm: &str) -> Result<Load
     )?;
     let schema = SchemaSummary::in_declaration_order(ir_path.to_path_buf(), &store);
     Ok(LoadedState { store, schema })
-}
-
-pub fn render_schema_summary(schema: Option<&SchemaSummary>) -> String {
-    let Some(schema) = schema else {
-        return "no schema loaded".to_string();
-    };
-
-    let mut lines = vec![
-        format!("source: {}", schema.source.display()),
-        format!("tables: {}", schema.table_count),
-        format!("laws: {}", schema.law_count),
-    ];
-
-    for table in &schema.tables {
-        lines.push(String::new());
-        lines.push(render_table_schema_summary(table));
-    }
-
-    lines.join("\n")
-}
-
-fn render_table_schema_summary(table: &TableSummary) -> String {
-    let mut lines = vec![
-        format!("{}: {}", table.entity_variant, table.path),
-        format!("columns: {}", table.column_count),
-        format!("primary key: {}", format_primary_key(&table.primary_key)),
-    ];
-    lines.extend(table.columns.iter().map(|column| format!("- {column}")));
-
-    lines.join("\n")
-}
-
-pub fn render_table_schema(schema: Option<&SchemaSummary>, table_name: &str) -> Result<String> {
-    let schema = schema.ok_or_else(|| anyhow!("no schema loaded"))?;
-    let table = schema
-        .tables
-        .iter()
-        .find(|table| table.path == table_name)
-        .ok_or_else(|| anyhow!("unknown table: {table_name}"))?;
-
-    Ok(render_table_schema_summary(table))
 }
 
 fn render_ir(store: Option<&Store>) -> Result<String> {
@@ -517,11 +477,6 @@ mod tests {
     }
 
     #[test]
-    fn lists_no_schema_message() {
-        assert_eq!(render_schema_summary(None), "no schema loaded");
-    }
-
-    #[test]
     fn coln_help_lists_only_coln_statements() {
         let help = help_text(ShellMode::Coln);
         assert!(help.contains(".load <ir-json-path> [<coln-path> [<realm>]]"));
@@ -543,14 +498,28 @@ mod tests {
     }
 
     #[test]
-    fn renders_all_table_schemas() {
-        let loaded = load_graph_schema();
-        let rendered = render_schema_summary(Some(&loaded.schema));
-        assert!(rendered.contains("GraphRealm.json"));
-        assert!(rendered.contains("table: root.V"));
-        assert!(rendered.contains("table: root.E"));
-        assert!(rendered.contains("- a: entity(root.V)"));
-        assert!(rendered.contains("- b: entity(root.V)"));
+    fn tables_draws_a_box_per_table() {
+        let mut session = Session {
+            loaded: Some(load_graph_schema()),
+            ..Session::default()
+        };
+        let Step::Continue(rendered) =
+            execute_meta(&mut session, MetaCommand::Tables).expect("render tables")
+        else {
+            panic!("unexpected exit");
+        };
+        assert!(rendered.contains("GraphRealm.json ──"), "\n{rendered}");
+        assert!(rendered.contains("(view)"), "\n{rendered}");
+        assert!(rendered.contains("root.V"), "\n{rendered}");
+        assert!(rendered.contains("│ a  entity(root.V) │"), "\n{rendered}");
+        assert!(rendered.contains("│ b  entity(root.V) │"), "\n{rendered}");
+        assert!(rendered.contains("0 rows"), "\n{rendered}");
+    }
+
+    #[test]
+    fn tables_requires_loaded_schema() {
+        let err = execute_meta(&mut Session::default(), MetaCommand::Tables).unwrap_err();
+        assert_eq!(err.to_string(), "no schema loaded");
     }
 
     #[test]
@@ -567,23 +536,24 @@ mod tests {
     }
 
     #[test]
+    fn summary_marks_primary_key_columns() {
+        let loaded = load_graph_schema();
+        let keyed = |path: &str| -> Vec<bool> {
+            let table = loaded.schema.tables.iter().find(|t| t.path == path);
+            let columns = &table.expect("table in fixture").columns;
+            columns.iter().map(|column| column.primary_key).collect()
+        };
+        assert_eq!(keyed("root.E"), [false, false]);
+        assert_eq!(keyed("view.outgoing-edges"), [true, true, true]);
+    }
+
+    #[test]
     fn loads_schema_without_coln_metadata() {
         let loaded = load_schema(&graph_ir_path(), Path::new(""), "").expect("load schema");
         let coln_def = loaded.store.coln_def();
 
         assert!(coln_def.theory.is_empty());
         assert!(coln_def.realm.is_empty());
-    }
-
-    #[test]
-    fn renders_single_table_schema() {
-        let loaded = load_graph_schema();
-        let rendered =
-            render_table_schema(Some(&loaded.schema), "root.E").expect("render table schema");
-        assert!(rendered.contains("table: root.E"));
-        assert!(rendered.contains("primary key:"));
-        assert!(rendered.contains("- a: entity(root.V)"));
-        assert!(rendered.contains("- b: entity(root.V)"));
     }
 
     #[test]

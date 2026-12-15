@@ -146,12 +146,6 @@ mod tests {
             Command::Meta(MetaCommand::Tables)
         );
         assert_eq!(
-            parse_command(ShellMode::Coln, ".schema Path.G.V").unwrap(),
-            Command::Meta(MetaCommand::Schema {
-                table: Some("Path.G.V".to_string())
-            })
-        );
-        assert_eq!(
             parse_command(ShellMode::Coln, ".dump Path.G.V").unwrap(),
             Command::Meta(MetaCommand::Dump {
                 table: "Path.G.V".to_string()

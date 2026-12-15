@@ -18,8 +18,7 @@ use crate::repl::ShellMode;
 use crate::repl::highlight::{self, Palette};
 
 const COMMANDS: &[&str] = &[
-    ".help", ".exit", ".quit", ".load", ".open", ".save", ".tables", ".schema", ".dump", "add",
-    "begin", "ir",
+    ".help", ".exit", ".quit", ".load", ".open", ".save", ".tables", ".dump", "add", "begin", "ir",
 ];
 
 const PATH_COMMANDS: &[&str] = &[".load", ".open", ".save"];

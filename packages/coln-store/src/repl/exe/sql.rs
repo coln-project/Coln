@@ -272,6 +272,7 @@ mod tests {
         let mut session = Session {
             loaded: None,
             shell_mode: ShellMode::Sql,
+            ..Session::default()
         };
         create_sql_table(
             &mut session,
@@ -372,6 +373,7 @@ mod tests {
         let mut session = Session {
             loaded: None,
             shell_mode: ShellMode::Sql,
+            ..Session::default()
         };
         create_sql_table(
             &mut session,

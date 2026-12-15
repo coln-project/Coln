@@ -11,8 +11,8 @@ This repo lets you give the store a compiled Coln theory, load it, and then add
 data to its tables.
 
 Example of loading a schema and inserting several related rows. Type `.help`
-for the full command list (for example `.load`, `.schema`, `.rules`,
-`.dump`, `.tables`, `.open`, `.save`, `add`, and the batch form below).
+for the full command list (for example `.load`, `.rules`, `.dump`, `.tables`,
+`.open`, `.save`, `add`, and the batch form below).
 
 ## Transaction
 
@@ -47,8 +47,9 @@ records `g1` as the designated graph for the `Path.G0` and `Path.G1` indices,
 adds two vertices on `g0`, and adds one edge between them on `g0`.
 
 After `commit`, inspect what landed with `.dump <table>`. For example,
-`.dump Path.Graphs`, `.dump Path.G.V`, or `.dump Path.G.E`, print every
-table with `.tables`, or print all compiled rules with `.rules`.
+`.dump Path.Graphs`, `.dump Path.G.V`, or `.dump Path.G.E`, list every
+table with its columns and row count with `.tables`, or print all compiled
+rules with `.rules`.
 
 ```text
 coln-store> .load tests/data/Path.json tests/data/path.coln Path
