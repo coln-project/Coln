@@ -5,27 +5,27 @@
 mod col;
 pub mod handle;
 pub(crate) mod index;
+mod rebuild;
+mod segment;
 pub mod sorted;
-mod undo;
 
 use coln_flir_rs::engine::{
     delta::ZRow,
-    packed::{PackedRowId, StoreScalarType, StoreScalarValue, StoreTuple, WithRowId},
+    packed::{PackedRowId, StoreScalarType, StoreScalarValue, StoreTuple},
     public::{PublicScalarType, PublicScalarValue},
     schema_store::RefEntitySchema,
 };
 pub use handle::TableHandle;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt::Write;
 
-use crate::ir;
 use crate::pack::IdPacker;
 use crate::rollback::Rollback;
 use crate::rowing::Rowing;
 use crate::table::col::{Column, IdColumn};
 use crate::table::index::{IndexMeta, TableIndex};
-use crate::table::undo::UndoOp;
+use crate::{ir, op::OpSegment};
 
 pub type TableOid = usize;
 
@@ -109,7 +109,7 @@ pub struct Table {
 
     // buffering rollback
     pending_updates: Vec<ZRow<StoreTuple>>,
-    undo_log: Option<Vec<UndoOp>>,
+    undo_log: Option<Vec<OpSegment<StoreTuple>>>,
 
     // A constructor table
     cons: bool,
@@ -319,6 +319,60 @@ impl Table {
     }
 }
 
+impl Table {
+    pub(crate) fn stage_update(&mut self, op: ZRow<StoreTuple>) {
+        self.pending_updates.push(op);
+    }
+
+    pub(crate) fn stage_updates(&mut self, ops: impl IntoIterator<Item = ZRow<StoreTuple>>) {
+        self.pending_updates.extend(ops);
+    }
+
+    /// Insert a new row now, as a one-row segment: see
+    /// [`Self::apply_segment`].
+    pub(super) fn insert_row(
+        &mut self,
+        values: impl IntoIterator<Item = StoreScalarValue>,
+        row_id: PackedRowId,
+        rowing: &mut Rowing,
+    ) -> Result<(), ValidationError> {
+        let row = StoreTuple::from_id_values(row_id, values);
+        self.apply_segment(OpSegment::Add(vec![row]), rowing)
+    }
+}
+
+impl Table {
+    // For debugging for testing
+
+    /// Dump table contents row by row for debugging.
+    pub(crate) fn dump(&self, schema: RefEntitySchema<'_>, dict: &IdPacker) -> String {
+        let mut out = String::new();
+        let _ = writeln!(
+            out,
+            "{} {} (rows: {}, cols: {})",
+            schema,
+            self.path,
+            self.row_count(),
+            self.cols.len()
+        );
+
+        for row_idx in 0..self.row_count() {
+            // should be fine here as
+            let row_id = dict.unpack_row_id(self.row_ids.at(row_idx));
+            let _ = write!(out, "[{row_idx}] row_id={row_id}");
+            for col_idx in 0..self.cols.len() {
+                let value = self.cols[col_idx]
+                    .get(row_idx, dict)
+                    .expect("columns have one cell per row");
+                let _ = write!(out, " | c{col_idx}={value}");
+            }
+            let _ = writeln!(out);
+        }
+
+        out
+    }
+}
+
 #[must_use]
 pub(crate) struct TableSnapshot;
 
@@ -357,355 +411,6 @@ impl Rollback for Table {
         for undo_op in undo_ops.into_iter().rev() {
             self.apply_undo(undo_op);
         }
-    }
-}
-
-impl Table {
-    pub(crate) fn stage_updates(&mut self, ops: Vec<ZRow<StoreTuple>>) {
-        self.pending_updates.extend(ops);
-    }
-
-    /// Stage an already packed operation without changing the materialised table.
-    pub(crate) fn stage_update(&mut self, op: ZRow<StoreTuple>) {
-        self.pending_updates.push(op);
-    }
-
-    // Apply the staged updates to the table. Rollback support will record
-    // inverse operations separately before these operations are consumed.
-    pub(crate) fn apply_staged_ops(&mut self, rowing: &mut Rowing) -> Result<(), ValidationError> {
-        let ops = std::mem::take(&mut self.pending_updates);
-        self.apply_ops(ops, rowing)
-    }
-
-    fn apply_ops(
-        &mut self,
-        ops: impl IntoIterator<Item = ZRow<StoreTuple>>,
-        rowing: &mut Rowing,
-    ) -> Result<(), ValidationError> {
-        for op in ops {
-            let undo_op = self.apply_op(op, rowing)?;
-            if let Some(undo_log) = &mut self.undo_log {
-                undo_log.push(undo_op);
-            }
-        }
-        Ok(())
-    }
-
-    fn apply_op(
-        &mut self,
-        op: ZRow<StoreTuple>,
-        rowing: &mut Rowing,
-    ) -> Result<UndoOp, ValidationError> {
-        match op.zweight() {
-            1 => {
-                let values = op.into_tuple();
-                let row_id = values.row_id();
-                self.insert_row(values.into_column_values(), row_id, rowing)?;
-                Ok(UndoOp::UndoAdd { row_id })
-            }
-            -1 => {
-                let values = op.into_tuple();
-                let row_id = values.row_id();
-                let values = self.remove_packed(row_id);
-                Ok(UndoOp::UndoDelete { row_id, values })
-            }
-            _ => unreachable!("got zweight other than 1 or -1"),
-        }
-    }
-
-    fn apply_undo(&mut self, undo_op: UndoOp) {
-        match undo_op {
-            UndoOp::UndoAdd { row_id } => {
-                self.remove_packed(row_id);
-            }
-            // inserting when undo cannot fail, and does not need rowing, primary key check, etc.
-            UndoOp::UndoDelete { row_id, values } => self.insert_packed(values, row_id),
-        }
-    }
-}
-
-impl Table {
-    // Rebuilding
-
-    #[expect(dead_code)]
-    // Rebuild using rebuild_index
-    fn rebuild_incremental(&mut self, rowing: &Rowing, id_packer: &IdPacker) {
-        for old in rowing.displaced() {
-            // A row whose own id was displaced is rebuilt here, including any
-            // stale ids in its cells. Referring-row handling below skips it.
-            if let Some(old_cells) = self.row_by_id(old) {
-                let new_rid = rowing.canonical_id(&old, id_packer);
-                let new_cells = Self::canonicalise_cells(&old_cells, rowing, id_packer);
-
-                // Displacement onto an id that the table already has. Do not stage
-                // an addition in this case.
-                let collapses = self.row_ids.position(new_rid).is_ok();
-                debug_assert!(
-                    !collapses
-                        || self.row_by_id(new_rid).is_some_and(|stored| {
-                            Self::canonicalise_cells(&stored, rowing, id_packer) == new_cells
-                        }),
-                    "collapsing {old:?} onto {new_rid:?} would discard differing cells"
-                );
-
-                self.stage_update(ZRow::new_unchecked(
-                    -1,
-                    StoreTuple::from_id_values(old, old_cells),
-                ));
-                if !collapses {
-                    self.stage_update(ZRow::new_unchecked(
-                        1,
-                        StoreTuple::from_id_values(new_rid, new_cells),
-                    ));
-                }
-            }
-
-            // Clone the small referring-row list so staging can mutably borrow
-            // the table. Rows with stale identities are owned by the branch
-            // above and must not be staged a second time here.
-            let referring = self.rebuild_index.get(&old).cloned().unwrap_or_default();
-            for row_id in referring {
-                if rowing.canonical_id(&row_id, id_packer) != row_id {
-                    continue;
-                }
-                let old_cells = self
-                    .row_by_id(row_id)
-                    .expect("a referring row is present in the table");
-                let new_cells = Self::canonicalise_cells(&old_cells, rowing, id_packer);
-                if new_cells == old_cells {
-                    continue;
-                }
-
-                self.stage_update(ZRow::new_unchecked(
-                    -1,
-                    StoreTuple::from_id_values(old, old_cells),
-                ));
-                self.stage_update(ZRow::new_unchecked(
-                    1,
-                    StoreTuple::from_id_values(row_id, new_cells),
-                ));
-            }
-        }
-    }
-
-    fn rebuild_full(&mut self, rowing: &Rowing, id_packer: &IdPacker) {
-        let stale: HashSet<PackedRowId> = rowing.displaced().collect();
-
-        for row_idx in 0..self.row_count() {
-            let old_row_id = self.row_ids.at(row_idx);
-            let row_stale = stale.contains(&old_row_id);
-            let cells_stale = self.cols.iter().any(|column| match column {
-                Column::Id(ids) => stale.contains(&ids.at(row_idx)),
-                Column::U64(_)
-                | Column::I64(_)
-                | Column::I32(_)
-                | Column::U32(_)
-                | Column::Str(_) => false,
-            });
-            if !row_stale && !cells_stale {
-                continue;
-            }
-
-            let new_row_id = rowing.canonical_id(&old_row_id, id_packer);
-            let old_cells: StoreTuple = self
-                .cols
-                .iter()
-                .map(|column| {
-                    column
-                        .get_packed(row_idx)
-                        .expect("all table columns have the same row count")
-                })
-                .collect();
-            let new_cells = Self::canonicalise_cells(&old_cells, rowing, id_packer);
-            let collapses = row_stale && self.row_ids.position(new_row_id).is_ok();
-
-            debug_assert!(
-                !collapses
-                    || self.row_by_id(new_row_id).is_some_and(|stored| {
-                        Self::canonicalise_cells(&stored, rowing, id_packer) == new_cells
-                    }),
-                "collapsing {old_row_id:?} onto {new_row_id:?} would discard differing cells"
-            );
-
-            self.stage_update(ZRow::new_unchecked(
-                -1,
-                StoreTuple::from_id_values(old_row_id, old_cells),
-            ));
-            if !collapses {
-                self.stage_update(ZRow::new_unchecked(
-                    1,
-                    StoreTuple::from_id_values(new_row_id, new_cells),
-                ));
-            }
-        }
-    }
-
-    pub(crate) fn rebuild(&mut self, rowing: &Rowing, id_packer: &IdPacker) {
-        self.rebuild_full(rowing, id_packer)
-    }
-
-    /// Rewrite every id cell to its canonical id, leaving other cells alone.
-    fn canonicalise_cells(
-        values: &StoreTuple,
-        rowing: &Rowing,
-        id_packer: &IdPacker,
-    ) -> StoreTuple {
-        values
-            .iter()
-            .map(|cell| match cell {
-                StoreScalarValue::RowId(id) => {
-                    StoreScalarValue::RowId(rowing.canonical_id(id, id_packer))
-                }
-                other => other.clone(),
-            })
-            .collect()
-    }
-}
-
-impl Table {
-    // Actually modifying the table content
-
-    /// Insert a row into columnar storage at its sorted position.
-    ///
-    /// Only does primary key check, but no other validation.
-    pub(super) fn insert_row(
-        &mut self,
-        values: impl IntoIterator<
-            Item = StoreScalarValue,
-            IntoIter = std::vec::IntoIter<StoreScalarValue>,
-        >,
-        row_id: PackedRowId,
-        rowing: &mut Rowing,
-    ) -> Result<(), ValidationError> {
-        let values = values.into_iter();
-        debug_assert_eq!(values.len(), self.cols.len());
-
-        // Checks for existing row ids
-        if let Ok(_pos) = self.row_ids.position(row_id) {
-            panic!("should never insert a rowid that already exists");
-        }
-
-        // One index pass both rejects a taken primary key (before anything is
-        // written, so a rejected row leaves no index entry and no staged union)
-        // and finds any structurally identical row.
-        let existing = self.index.insert_checked_unique(
-            values.clone().collect::<StoreTuple>(),
-            row_id,
-            self.pk,
-        )?;
-
-        // A structurally identical row is stored anyway: rowing unions the two
-        // ids and a later rebuild pass collapses them.
-        if self.cons
-            && let Some(old) = existing
-        {
-            rowing.stage_union(self.oid, old, row_id);
-        }
-
-        self.insert_columns(values, row_id);
-        Ok(())
-    }
-
-    /// Place a row in columnar storage and every index, with no validation
-    fn insert_packed(
-        &mut self,
-        values: impl IntoIterator<
-            Item = StoreScalarValue,
-            IntoIter = std::vec::IntoIter<StoreScalarValue>,
-        >,
-        row_id: PackedRowId,
-    ) {
-        let values = values.into_iter();
-        debug_assert_eq!(values.len(), self.cols.len());
-
-        self.index
-            .insert(values.clone().collect::<StoreTuple>(), row_id);
-        self.insert_columns(values, row_id);
-    }
-
-    /// Place a row in columnar storage only; the caller keeps the index in step.
-    fn insert_columns(
-        &mut self,
-        values: impl IntoIterator<Item = StoreScalarValue>,
-        row_id: PackedRowId,
-    ) {
-        // TODO this should only be maintained when a table needs rebuild, i.e. a structural table.
-        // for child in Self::referenced_ids(&values) {
-        //     self.rebuild_index.entry(child).or_default().push(row_id);
-        // }
-
-        let pos: usize = match self.row_ids.position(row_id) {
-            Ok(pos) | Err(pos) => pos,
-        };
-        self.row_ids.insert(pos, row_id);
-        for (i, v) in values.into_iter().enumerate() {
-            self.cols[i].insert(pos, v);
-        }
-    }
-
-    /// Take a row out of columnar storage and every index, returning its cells
-    fn remove_packed(&mut self, row_id: PackedRowId) -> StoreTuple {
-        let row_idx = self
-            .row_ids
-            .position(row_id)
-            .expect("removal target should be present");
-        let values = self
-            .row_by_id(row_id)
-            .expect("removal target should have a complete row");
-
-        self.index.remove(&values, row_id);
-
-        // for child in Self::referenced_ids(&values) {
-        //     let referring = self
-        //         .rebuild_index
-        //         .get_mut(&child)
-        //         .expect("a stored row is recorded against every id it refers to");
-        //     let pos = referring
-        //         .iter()
-        //         .position(|rid| *rid == row_id)
-        //         .expect("a stored row is recorded against every id it refers to");
-        //     referring.swap_remove(pos);
-        //     if referring.is_empty() {
-        //         self.rebuild_index.remove(&child);
-        //     }
-        // }
-        self.row_ids.remove(row_idx);
-        for column in &mut self.cols {
-            column.remove(row_idx);
-        }
-        values
-    }
-}
-
-impl Table {
-    // For debugging for testing
-
-    /// Dump table contents row by row for debugging.
-    pub(crate) fn dump(&self, schema: RefEntitySchema<'_>, dict: &IdPacker) -> String {
-        let mut out = String::new();
-        let _ = writeln!(
-            out,
-            "{} {} (rows: {}, cols: {})",
-            schema,
-            self.path,
-            self.row_count(),
-            self.cols.len()
-        );
-
-        for row_idx in 0..self.row_count() {
-            // should be fine here as
-            let row_id = dict.unpack_row_id(self.row_ids.at(row_idx));
-            let _ = write!(out, "[{row_idx}] row_id={row_id}");
-            for col_idx in 0..self.cols.len() {
-                let value = self.cols[col_idx]
-                    .get(row_idx, dict)
-                    .expect("columns have one cell per row");
-                let _ = write!(out, " | c{col_idx}={value}");
-            }
-            let _ = writeln!(out);
-        }
-
-        out
     }
 }
 

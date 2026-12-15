@@ -15,9 +15,12 @@ use core::panic;
 use std::ops::Range;
 
 use coln_flir_rs::engine::{
-    packed::{PackedRowId, StoreScalarValue, StoreTuple},
+    packed::{PackedRowId, StoreScalarValue},
     schema_store::RefEntitySchema,
 };
+
+#[cfg(test)]
+use coln_flir_rs::engine::packed::StoreTuple;
 
 use super::{Column, IdColumn, ValidationError};
 
@@ -62,43 +65,19 @@ impl TableIndex {
         }
     }
 
-    /// insert assumes that the key as the same number of columns as the
-    pub(super) fn insert(&mut self, key: impl Into<StoreTuple>, value: PackedRowId) {
-        let key = key.into();
-        if key.len() != self.key_cols.len() {
-            panic!("insertion key length must be the same as the index length");
-        }
-
-        let key_range = self.scope_key(&key);
-        let value_range = self.values.scope_to_value(value, key_range);
-        let position = value_range.end;
-
-        for (column, cell) in self.keys.iter_mut().zip(key) {
-            column.insert(position, cell);
-        }
-        self.values.insert(position, value);
-    }
-
-    /// Insert `value` under `key`, answering the uniqueness questions an
-    /// insert needs from the same binary-search pass that finds the slot.
+    /// Narrows to the entries whose key equals `key` (a full key), returning
+    /// that range; when there is none it is empty at the insertion point.
     ///
-    /// The range of matching entries is narrowed one key column at a time, so
-    /// once the first `unique_prefix` columns are matched the primary-key
-    /// check is read off that range, and once every column is matched the
-    /// range holds exactly the entries with an identical key.
-    ///
-    /// Returns the first row id already stored under the identical full key,
-    /// if any. A taken `unique_prefix` is rejected before anything is
-    /// written, leaving the index unchanged.
-    pub(super) fn insert_checked_unique(
-        &mut self,
-        key: impl Into<StoreTuple>,
-        value: PackedRowId,
+    /// With `unique_prefix`, an entry sharing the first `unique_prefix` cells
+    /// of `key` is a primary-key clash: the range is narrowed one key column
+    /// at a time, so the check is read off the same pass.
+    pub(super) fn locate(
+        &self,
+        key: &[StoreScalarValue],
         unique_prefix: Option<usize>,
-    ) -> Result<Option<PackedRowId>, ValidationError> {
-        let key = key.into();
+    ) -> Result<Range<usize>, ValidationError> {
         if key.len() != self.key_cols.len() {
-            panic!("insertion key length must be the same as the index length");
+            panic!("located key length must be the same as the index length");
         }
 
         let mut range = 0..self.values.len();
@@ -106,35 +85,61 @@ impl TableIndex {
         if unique_prefix == Some(0) && !range.is_empty() {
             return Err(ValidationError::DuplicatePrimaryKey);
         }
-        for (matched, (column, cell)) in self.keys.iter().zip(key.iter()).enumerate() {
+        for (matched, (column, cell)) in self.keys.iter().zip(key).enumerate() {
             range = column.scope_to_value(cell, range);
             if unique_prefix == Some(matched + 1) && !range.is_empty() {
                 return Err(ValidationError::DuplicatePrimaryKey);
             }
         }
-        let existing = (!range.is_empty()).then(|| self.values.at(range.start));
-
-        let position = self.values.scope_to_value(value, range).end;
-        for (column, cell) in self.keys.iter_mut().zip(key) {
-            column.insert(position, cell);
-        }
-        self.values.insert(position, value);
-        Ok(existing)
+        Ok(range)
     }
 
-    pub(super) fn remove(&mut self, key: &[StoreScalarValue], value: PackedRowId) {
-        if key.len() != self.key_cols.len() {
-            panic!("removing key length must be the same as the index length");
-        }
+    /// The lowest row id in an equal-key `range` from [`Self::locate`].
+    pub(super) fn first_value_in(&self, range: &Range<usize>) -> Option<PackedRowId> {
+        (!range.is_empty()).then(|| self.values.at(range.start))
+    }
 
-        let key_range = self.scope_key(key);
-        let value_range = self.values.scope_to_value(value, key_range);
-        for position in value_range.rev() {
-            for column in &mut self.keys {
-                column.remove(position);
-            }
-            self.values.remove(position);
+    /// The entries for `value` within an equal-key `range`; when there is
+    /// none it is empty at the position `value` belongs.
+    pub(super) fn scope_to_value(&self, range: Range<usize>, value: PackedRowId) -> Range<usize> {
+        if range.is_empty() {
+            return range;
         }
+        self.values.scope_to_value(value, range)
+    }
+
+    /// Replaces the `del` entries starting at `position` with `entries`, given
+    /// as `(key, row id)` in index order, in one splice per column. Nothing is
+    /// validated: the caller keeps the index sorted.
+    pub(super) fn splice<'v, I>(&mut self, position: usize, del: usize, entries: I)
+    where
+        I: Iterator<Item = (&'v [StoreScalarValue], PackedRowId)> + Clone,
+    {
+        for (c, column) in self.keys.iter_mut().enumerate() {
+            column.splice(position, del, entries.clone().map(|(key, _)| &key[c]));
+        }
+        self.values
+            .splice(position, del, entries.map(|(_, value)| value));
+    }
+
+    /// Removes `n` entries starting at `position`.
+    pub(super) fn remove_n(&mut self, position: usize, n: usize) {
+        self.splice(position, n, std::iter::empty());
+    }
+
+    /// Every entry as `(key, row id)`, in index order.
+    #[cfg(test)]
+    pub(super) fn entries(&self) -> Vec<(StoreTuple, PackedRowId)> {
+        (0..self.values.len())
+            .map(|row| {
+                let key = self
+                    .keys
+                    .iter()
+                    .map(|column| column.get_packed(row).expect("one cell per entry"))
+                    .collect();
+                (key, self.values.at(row))
+            })
+            .collect()
     }
 
     /// Get does not require the key to be the same length as declared by the index
@@ -198,186 +203,160 @@ mod tests {
         }
     }
 
+    fn i32_key(cells: &[i32]) -> StoreTuple {
+        cells.iter().copied().map(StoreScalarValue::I32).collect()
+    }
+
+    /// Places one entry the way `Table::add_rows` places each batch row:
+    /// narrow to its key, then to its row id, and splice it in there.
+    fn place(index: &mut TableIndex, key: &[i32], row_id: PackedRowId) {
+        let key = i32_key(key);
+        let range = index.locate(&key, None).unwrap();
+        let position = index.scope_to_value(range, row_id).end;
+        index.splice(position, 0, std::iter::once((&key[..], row_id)));
+    }
+
+    /// Removes one entry the way `Table::delete_rows` finds each one.
+    fn take(index: &mut TableIndex, key: &[i32], row_id: PackedRowId) {
+        let range = index.locate(&i32_key(key), None).unwrap();
+        let found = index.scope_to_value(range, row_id);
+        assert_eq!(found.len(), 1, "the entry is present");
+        index.remove_n(found.start, 1);
+    }
+
+    fn get(index: &TableIndex, key: &[i32]) -> Vec<PackedRowId> {
+        index.get(&i32_key(key)).collect()
+    }
+
     /// Create an index on just one column and check look up works fine.
     #[rstest]
     fn basic_lookup(#[from(i32_index)] mut index: TableIndex) {
         let rows = [(5, packed(1)), (1, packed(2)), (9, packed(3))];
         for (key, row_id) in rows {
-            index.insert(vec![StoreScalarValue::I32(key)], row_id);
+            place(&mut index, &[key], row_id);
         }
 
         for (key, row_id) in rows {
-            assert_eq!(
-                index.get(&[StoreScalarValue::I32(key)]).collect::<Vec<_>>(),
-                vec![row_id]
-            );
+            assert_eq!(get(&index, &[key]), vec![row_id]);
         }
-        assert!(!index.contains_key(&[StoreScalarValue::I32(3)]));
+        assert!(!index.contains_key(&i32_key(&[3])));
     }
 
-    /// If there are multiple keys of the same value, then `get` returns an iterator
-    /// to all of them
+    /// If there are multiple keys of the same value, then `get` returns all
+    /// of them in row id order, whatever order they were placed in.
     #[rstest]
     fn duplicate_keys_return_all_values(#[from(i32_index)] mut index: TableIndex) {
-        let first = packed(1);
-        let second = packed(2);
-        let third = packed(3);
-        index.insert(vec![StoreScalarValue::I32(5)], third);
-        index.insert(vec![StoreScalarValue::I32(7)], packed(4));
-        index.insert(vec![StoreScalarValue::I32(5)], first);
-        index.insert(vec![StoreScalarValue::I32(5)], second);
+        place(&mut index, &[5], packed(3));
+        place(&mut index, &[7], packed(4));
+        place(&mut index, &[5], packed(1));
+        place(&mut index, &[5], packed(2));
 
-        assert_eq!(
-            index.get(&[StoreScalarValue::I32(5)]).collect::<Vec<_>>(),
-            vec![first, second, third]
-        );
+        assert_eq!(get(&index, &[5]), vec![packed(1), packed(2), packed(3)]);
     }
 
     /// Removing each duplicate-key entry by row id clears that key and leaves
     /// other keys untouched.
     #[rstest]
     fn duplicate_key_removal(#[from(i32_index)] mut index: TableIndex) {
-        let first = packed(1);
-        let second = packed(2);
-        let other = packed(3);
-        index.insert(vec![StoreScalarValue::I32(5)], second);
-        index.insert(vec![StoreScalarValue::I32(7)], other);
-        index.insert(vec![StoreScalarValue::I32(5)], first);
+        place(&mut index, &[5], packed(2));
+        place(&mut index, &[7], packed(3));
+        place(&mut index, &[5], packed(1));
 
-        index.remove(&[StoreScalarValue::I32(5)], first);
-        index.remove(&[StoreScalarValue::I32(5)], second);
+        take(&mut index, &[5], packed(1));
+        take(&mut index, &[5], packed(2));
 
-        assert_eq!(index.get(&[StoreScalarValue::I32(5)]).next(), None);
-        assert_eq!(
-            index.get(&[StoreScalarValue::I32(7)]).collect::<Vec<_>>(),
-            vec![other]
-        );
+        assert_eq!(get(&index, &[5]), vec![]);
+        assert_eq!(get(&index, &[7]), vec![packed(3)]);
     }
 
-    /// Missing key, missing row id, or mismatched key/row id pairs are no-ops.
+    /// A missing key, or a row id missing under a present key, gives an empty
+    /// range at the position the entry would take.
     #[rstest]
-    fn remove_non_existing_key_does_nothing(#[from(i32_index)] mut index: TableIndex) {
-        let first = packed(1);
-        let second = packed(2);
-        let other = packed(3);
-        index.insert(vec![StoreScalarValue::I32(5)], second);
-        index.insert(vec![StoreScalarValue::I32(7)], other);
-        index.insert(vec![StoreScalarValue::I32(5)], first);
+    fn value_range_is_empty_for_missing_entries(#[from(i32_index)] mut index: TableIndex) {
+        place(&mut index, &[5], packed(2));
+        place(&mut index, &[7], packed(3));
+        place(&mut index, &[5], packed(1));
 
-        index.remove(&[StoreScalarValue::I32(4)], first);
-        index.remove(&[StoreScalarValue::I32(5)], packed(9));
-        index.remove(&[StoreScalarValue::I32(4)], first);
+        let missing_key = index.locate(&i32_key(&[4]), None).unwrap();
+        assert_eq!(missing_key, 0..0);
+        assert_eq!(index.scope_to_value(missing_key, packed(1)), 0..0);
 
-        assert_eq!(
-            index.get(&[StoreScalarValue::I32(5)]).collect::<Vec<_>>(),
-            vec![first, second]
-        );
-        assert_eq!(
-            index.get(&[StoreScalarValue::I32(7)]).collect::<Vec<_>>(),
-            vec![other]
-        );
-        assert_eq!(index.values.len(), 3);
+        let key_5 = index.locate(&i32_key(&[5]), None).unwrap();
+        assert_eq!(key_5, 0..2);
+        assert_eq!(index.scope_to_value(key_5, packed(9)), 2..2);
     }
 
-    fn i32_key(cells: &[i32]) -> StoreTuple {
-        cells.iter().copied().map(StoreScalarValue::I32).collect()
-    }
-
-    /// `insert_checked` reports a row stored under the identical full key,
-    /// ignores rows that only share a prefix, and keeps every entry it adds
-    /// findable exactly as `insert` would.
+    /// `locate` and `first_in` report the lowest row id stored under the
+    /// identical full key, and ignore rows that only share a prefix.
     #[rstest]
-    fn insert_checked_reports_identical_key(
+    fn locate_reports_identical_key(
         #[from(i32_index)]
         #[with(&[0, 1])]
         mut index: TableIndex,
     ) {
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[1, 2]), packed(5), None),
-            Ok(None)
-        );
+        let identical = |index: &TableIndex, key: &[i32]| {
+            let range = index.locate(&i32_key(key), None).unwrap();
+            index.first_value_in(&range)
+        };
+
+        assert_eq!(identical(&index, &[1, 2]), None);
+        place(&mut index, &[1, 2], packed(5));
         // Shares only the first column: not identical.
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[1, 3]), packed(6), None),
-            Ok(None)
-        );
-        // Identical key; the earlier row is reported even though the new row
-        // id sorts before it.
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[1, 2]), packed(1), None),
-            Ok(Some(packed(5)))
-        );
-        // With two rows under the key, the lowest row id is reported.
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[1, 2]), packed(9), None),
-            Ok(Some(packed(1)))
-        );
+        assert_eq!(identical(&index, &[1, 3]), None);
+        place(&mut index, &[1, 3], packed(6));
+        assert_eq!(identical(&index, &[1, 2]), Some(packed(5)));
+        // A lower row id under the key becomes the one reported.
+        place(&mut index, &[1, 2], packed(1));
+        assert_eq!(identical(&index, &[1, 2]), Some(packed(1)));
 
-        assert_eq!(
-            index.get(&i32_key(&[1, 2])).collect::<Vec<_>>(),
-            vec![packed(1), packed(5), packed(9)]
-        );
-        assert_eq!(
-            index.get(&i32_key(&[1, 3])).collect::<Vec<_>>(),
-            vec![packed(6)]
-        );
-        assert_eq!(index.values.len(), 4);
+        assert_eq!(get(&index, &[1, 2]), vec![packed(1), packed(5)]);
+        assert_eq!(get(&index, &[1, 3]), vec![packed(6)]);
     }
 
-    /// A taken unique prefix is rejected without touching the index, while a
-    /// row differing within the prefix is accepted.
+    /// A taken unique prefix is a clash, while a key differing within the
+    /// prefix is not.
     #[rstest]
-    fn insert_checked_rejects_taken_unique_prefix(
+    fn locate_rejects_taken_unique_prefix(
         #[from(i32_index)]
         #[with(&[0, 1])]
         mut index: TableIndex,
     ) {
+        place(&mut index, &[1, 2], packed(1));
+
         assert_eq!(
-            index.insert_checked_unique(i32_key(&[1, 2]), packed(1), Some(1)),
-            Ok(None)
-        );
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[1, 7]), packed(2), Some(1)),
+            index.locate(&i32_key(&[1, 7]), Some(1)),
             Err(ValidationError::DuplicatePrimaryKey)
         );
         assert_eq!(
-            index.insert_checked_unique(i32_key(&[2, 2]), packed(3), Some(1)),
-            Ok(None)
+            index.locate(&i32_key(&[1, 2]), Some(2)),
+            Err(ValidationError::DuplicatePrimaryKey)
         );
-
-        assert_eq!(index.values.len(), 2);
-        assert_eq!(
-            index.get(&i32_key(&[1])).collect::<Vec<_>>(),
-            vec![packed(1)]
-        );
+        assert_eq!(index.locate(&i32_key(&[2, 2]), Some(1)), Ok(1..1));
+        assert_eq!(index.locate(&i32_key(&[1, 7]), Some(2)), Ok(1..1));
     }
 
-    /// An empty unique prefix admits a single row, and a zero-column index
-    /// without one reports every earlier row as identical.
+    /// An empty unique prefix admits a single row, and in a zero-column
+    /// index every row is identical to every other.
     #[rstest]
-    fn insert_checked_empty_prefix_and_zero_columns(
+    fn locate_empty_prefix_and_zero_columns(
         #[from(i32_index)]
         #[with(&[])]
         mut index: TableIndex,
     ) {
+        assert_eq!(index.locate(&i32_key(&[]), Some(0)), Ok(0..0));
+        place(&mut index, &[], packed(1));
         assert_eq!(
-            index.insert_checked_unique(i32_key(&[]), packed(1), Some(0)),
-            Ok(None)
-        );
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[]), packed(2), Some(0)),
+            index.locate(&i32_key(&[]), Some(0)),
             Err(ValidationError::DuplicatePrimaryKey)
         );
-        assert_eq!(index.values.len(), 1);
 
-        assert_eq!(
-            index.insert_checked_unique(i32_key(&[]), packed(2), None),
-            Ok(Some(packed(1)))
-        );
-        assert_eq!(index.values.len(), 2);
+        place(&mut index, &[], packed(2));
+        let range = index.locate(&i32_key(&[]), None).unwrap();
+        assert_eq!(range, 0..2);
+        assert_eq!(index.first_value_in(&range), Some(packed(1)));
     }
 
-    /// Entries stay sorted by (c1, c0, row id) under adversarial insert
+    /// Entries stay sorted by (c1, c0, row id) under adversarial placement
     /// order, with the second key column deciding ties.
     #[rstest]
     fn entries_stay_sorted_with_multi_column_keys(
@@ -386,57 +365,24 @@ mod tests {
         mut index: TableIndex,
     ) {
         let entries = [
-            ((2, 0), packed(3)),
-            ((1, 2), packed(4)),
-            ((1, 1), packed(2)),
-            ((0, 9), packed(5)),
-            ((1, 1), packed(1)),
+            ([2, 0], packed(3)),
+            ([1, 2], packed(4)),
+            ([1, 1], packed(2)),
+            ([0, 9], packed(5)),
+            ([1, 1], packed(1)),
         ];
-
-        for ((c1, c0), row_id) in entries {
-            index.insert(
-                vec![StoreScalarValue::I32(c1), StoreScalarValue::I32(c0)],
-                row_id,
-            );
+        for (key, row_id) in entries {
+            place(&mut index, &key, row_id);
         }
 
-        let stored = (0..index.values.len())
-            .map(|position| {
-                (
-                    index.keys[0].get_packed(position).unwrap(),
-                    index.keys[1].get_packed(position).unwrap(),
-                    index.values.at(position),
-                )
-            })
-            .collect::<Vec<_>>();
         assert_eq!(
-            stored,
+            index.entries(),
             vec![
-                (
-                    StoreScalarValue::I32(0),
-                    StoreScalarValue::I32(9),
-                    packed(5)
-                ),
-                (
-                    StoreScalarValue::I32(1),
-                    StoreScalarValue::I32(1),
-                    packed(1)
-                ),
-                (
-                    StoreScalarValue::I32(1),
-                    StoreScalarValue::I32(1),
-                    packed(2)
-                ),
-                (
-                    StoreScalarValue::I32(1),
-                    StoreScalarValue::I32(2),
-                    packed(4)
-                ),
-                (
-                    StoreScalarValue::I32(2),
-                    StoreScalarValue::I32(0),
-                    packed(3)
-                ),
+                (i32_key(&[0, 9]), packed(5)),
+                (i32_key(&[1, 1]), packed(1)),
+                (i32_key(&[1, 1]), packed(2)),
+                (i32_key(&[1, 2]), packed(4)),
+                (i32_key(&[2, 0]), packed(3)),
             ]
         );
     }
