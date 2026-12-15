@@ -938,6 +938,9 @@ pub enum Extremum {
 ///
 /// **Multiplicity** is irrelevant: a row held twice attains the extremum no
 /// more than a row held once.
+///
+/// **Null.** Neither `by` nor `witness` may evaluate to null, as how
+/// aggregates treat null is not decided yet.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExtremumAggregate {
     pub direction: Extremum,
