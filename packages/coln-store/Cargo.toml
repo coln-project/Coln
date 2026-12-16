@@ -69,8 +69,12 @@ tokio = { version = "1.52.3", features = [
 
 [features]
 default = ["native"]
-native = ["dep:rustyline", "dep:tracing-subscriber", "dep:clap", "dep:terminal-colorsaurus"]
-wasm = []
+native = [
+    "dep:rustyline",
+    "dep:tracing-subscriber",
+    "dep:clap",
+    "dep:terminal-colorsaurus",
+]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = { version = "0.3.83" }

@@ -60,6 +60,7 @@ impl Store {
         Self::try_from_chunks(chunks)
     }
 
+    #[cfg(feature = "native")]
     /// Restore a store without deriving data or checking rules.
     /// Rejects snapshots whose commits cannot all be applied.
     pub(crate) fn decode_plain(data: &[u8]) -> Result<Self, StoreError> {

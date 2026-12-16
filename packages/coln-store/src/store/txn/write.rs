@@ -135,7 +135,7 @@ impl WriteTxn<Prepare> {
     }
 
     // Could just commit, if don't care about intermeidate states
-    pub(crate) fn commit(self) -> Result<WriteTxn<Committed>, StoreError> {
+    pub fn commit(self) -> Result<WriteTxn<Committed>, StoreError> {
         let t = self.try_commit()?;
         Ok(t.commit())
     }
