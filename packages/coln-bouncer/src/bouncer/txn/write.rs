@@ -320,9 +320,10 @@ impl ImportTxn<'_> {
 /// [pending state](query_tx::Pending) on success next to the number of applied
 /// base operations. The latter is used to number derived rows.
 ///
-/// `read` has to see the commit `delta` stems from. coln-query may read the
-/// store through it, and hard violations may reference the commit's own rows,
-/// whose row ids only it can unpack.
+/// `read` has to see the commit `delta` stems from. Hard violations may
+/// reference the commit's own rows, whose row ids only `read` can unpack. The
+/// batch engine (a build without `incremental`) will also read the store
+/// through it to recompute the views.
 fn validate_and_derive(
     coln_query: &ColnQuery,
     read: &impl ReadTxnable,
@@ -344,8 +345,8 @@ fn validate_and_derive(
             read,
             rejected.take_hard_violations(),
         ))),
-        // Not a bug of the engine: another transaction still holds it, or the
-        // batch engine of a build without `incremental` cannot apply it yet.
+        // Not an engine bug, so no panic: another transaction still holds the
+        // engine, or the batch engine cannot apply transactions yet.
         Err(TryCommitErr::TxApplyError(
             error @ (ColnQueryError::TxAlreadyOpen | ColnQueryError::BatchUnavailable),
         )) => Err(error.into()),
