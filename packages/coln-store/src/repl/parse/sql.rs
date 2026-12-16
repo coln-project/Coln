@@ -7,7 +7,8 @@ use coln_flir_rs::ir::BuiltinTy::{BuiltinInt, BuiltinStr};
 use sqlparser::{
     ast::{
         ColumnDef, CopyLegacyOption, CopyOption, CopySource, CopyTarget, DataType, Expr, Insert,
-        ObjectName, SetExpr, Statement, TableObject, Value,
+        LimitClause, ObjectName, Query, SelectItem, SetExpr, Statement, TableFactor, TableObject,
+        Value,
     },
     dialect::GenericDialect,
     parser::Parser,
@@ -37,6 +38,11 @@ pub(crate) enum Command {
         path: String,
         delimiter: u8,
     },
+    /// `SELECT * FROM <table> [LIMIT n]`.
+    Select {
+        table_name: String,
+        limit: Option<usize>,
+    },
 }
 
 pub(crate) fn parse_sql_statement(input: &str) -> Result<Command> {
@@ -48,22 +54,23 @@ pub(crate) fn parse_sql_statement(input: &str) -> Result<Command> {
         bail!("expected exactly one SQL statement");
     };
 
-    if let Statement::CreateTable(sqlparser::ast::CreateTable { name, columns, .. }) = statement {
-        parse_create_table(name, columns)
-    } else if let Statement::Insert(insert) = statement {
-        parse_insert(insert)
-    } else if let Statement::Copy {
-        source,
-        to,
-        target,
-        options,
-        legacy_options,
-        values,
-    } = statement
-    {
-        parse_copy_from_csv(source, *to, target, options, legacy_options, values)
-    } else {
-        bail!("Unsupported statements {}", input);
+    match statement {
+        Statement::CreateTable(sqlparser::ast::CreateTable { name, columns, .. }) => {
+            parse_create_table(name, columns)
+        }
+        Statement::Insert(insert) => parse_insert(insert),
+        Statement::Copy {
+            source,
+            to,
+            target,
+            options,
+            legacy_options,
+            values,
+        } => parse_copy_from_csv(source, *to, target, options, legacy_options, values),
+        Statement::Query(query) => parse_select(statement, query),
+        _ => {
+            bail!("Unsupported statements {}", input);
+        }
     }
 }
 
@@ -197,6 +204,56 @@ fn parse_copy_from_csv(
         table_name: table_name.to_string(),
         path: filename.clone(),
         delimiter,
+    })
+}
+
+const SELECT_USAGE: &str = "only `SELECT * FROM <table> [LIMIT n]` is supported";
+
+fn parse_select(statement: &Statement, query: &Query) -> Result<Command> {
+    let SetExpr::Select(select) = query.body.as_ref() else {
+        bail!(SELECT_USAGE);
+    };
+    let [SelectItem::Wildcard(_)] = select.projection.as_slice() else {
+        bail!(SELECT_USAGE);
+    };
+    let [from] = select.from.as_slice() else {
+        bail!(SELECT_USAGE);
+    };
+    let TableFactor::Table { name, .. } = &from.relation else {
+        bail!(SELECT_USAGE);
+    };
+    let limit = match &query.limit_clause {
+        None => None,
+        Some(LimitClause::LimitOffset {
+            limit: Some(Expr::Value(value)),
+            offset: None,
+            limit_by,
+        }) if limit_by.is_empty() => {
+            let Value::Number(n, _) = &value.value else {
+                bail!("LIMIT must be a non-negative integer");
+            };
+            Some(
+                n.parse::<usize>()
+                    .with_context(|| format!("LIMIT must be a non-negative integer, got {n}"))?,
+            )
+        }
+        Some(_) => bail!(SELECT_USAGE),
+    };
+
+    // `Select` and `Query` carry many optional clauses (WHERE, GROUP BY,
+    // ORDER BY, joins, ...). Rather than check each, require the statement to
+    // print back exactly as the canonical form we accept.
+    let mut canonical = format!("SELECT * FROM {name}");
+    if let Some(limit_clause) = &query.limit_clause {
+        canonical.push_str(&limit_clause.to_string());
+    }
+    if statement.to_string() != canonical {
+        bail!(SELECT_USAGE);
+    }
+
+    Ok(Command::Select {
+        table_name: name.to_string(),
+        limit,
     })
 }
 

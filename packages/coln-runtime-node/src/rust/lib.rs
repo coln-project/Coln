@@ -7,7 +7,7 @@
 //! The bouncer's write transaction is a typestate machine that consumes itself
 //! on each transition, which JS cannot express. Instead, writes are scoped to a
 //! callback:
-//! [`Bouncer::begin_write`] opens a transaction, hands JS a [`WriteTxn`] handle
+//! [`Bouncer::write`] opens a transaction, hands JS a [`WriteTxn`] handle
 //! for the duration of the callback, and commits when the callback returns. To
 //! roll back, the callback throws. Reads outside a write open an implicit read
 //! transaction per call.
@@ -22,9 +22,9 @@ use coln_bouncer::bouncer::{
 };
 use coln_bouncer::error::BouncerError;
 use coln_flir_rs::{
-    engine::public::{PublicRowId, PublicTuple},
+    engine::public::{PublicRowId, PublicTuple, PublicViolations},
     engine::{schema_table::ColnDef, tx::TxRowId},
-    ffi::js::{JsPublicTuple, JsTxTuple},
+    ffi::js::{JsPublicTuple, JsPublicViolations, JsTxTuple},
     hash::CommitHash,
     ir,
     query::WhereClause,
@@ -52,6 +52,15 @@ fn to_json<T: Serialize>(value: &T) -> Result<String> {
 /// The output path to JS: tuples are serialized in their JS representation.
 fn to_js(tuple: PublicTuple) -> Result<JsPublicTuple> {
     JsPublicTuple::try_from(tuple).map_err(napi_error)
+}
+
+/// The soft violations of each applied commit, in application order, as JSON.
+fn violations_to_json(reports: Vec<PublicViolations>) -> Result<String> {
+    let reports = reports
+        .into_iter()
+        .map(|v| JsPublicViolations::try_from(v).map_err(napi_error))
+        .collect::<Result<Vec<_>>>()?;
+    to_json(&reports)
 }
 
 fn rows_to_json(rows: Vec<PublicTuple>) -> Result<String> {
@@ -94,35 +103,67 @@ pub struct Bouncer {
     inner: RefCell<bouncer::Bouncer>,
 }
 
-#[napi]
-pub fn bouncer_from_ir(
-    ir_json: String,
-    coln_source: String,
-    realm_name: String,
-) -> Result<Bouncer> {
+/// A fresh bouncer for the realm whose IR is `ir_json`, compiled from the
+/// coln source described by `coln_def`.
+// napi names parameter types after the Rust struct, not its `js_name`.
+#[napi(ts_args_type = "irJson: string, colnDef: ColnDef")]
+pub fn bouncer_from_ir(ir_json: String, coln_def: JsColnDef) -> Result<Bouncer> {
     let ir = from_json("flir", &ir_json)?;
-    let coln_def = ColnDef::new(coln_source, realm_name);
-    let bouncer = bouncer::Bouncer::try_new(ir, coln_def).map_err(bouncer_error)?;
+    let bouncer = bouncer::Bouncer::try_new(ir, coln_def.into()).map_err(bouncer_error)?;
     Ok(Bouncer {
         inner: RefCell::new(bouncer),
     })
+}
+
+/// Returned by [`bouncer_from_commit_bytes`].
+#[napi(object, object_from_js = false)]
+pub struct BouncerFromCommits {
+    pub bouncer: Bouncer,
+    /// JSON: the soft violations of each applied commit, in application
+    /// order, as a `PublicViolations[]`.
+    pub violations: String,
 }
 
 /// Build a bouncer from commit chunks received from another replica. The
 /// chunks must contain exactly one root commit, which carries the IR. If any
 /// commit is rejected, no bouncer is returned.
 #[napi]
-pub fn bouncer_from_commit_bytes(chunks: Vec<Uint8Array>) -> Result<Bouncer> {
-    // TODO surface the soft violations of each applied commit once
-    // `ViolationsDelta` is serializable.
-    let (bouncer, _violations) =
+pub fn bouncer_from_commit_bytes(chunks: Vec<Uint8Array>) -> Result<BouncerFromCommits> {
+    let (bouncer, violations) =
         bouncer::Bouncer::try_from_commit_bytes(&chunks).map_err(bouncer_error)?;
-    Ok(Bouncer {
-        inner: RefCell::new(bouncer),
+    Ok(BouncerFromCommits {
+        bouncer: Bouncer {
+            inner: RefCell::new(bouncer),
+        },
+        violations: violations_to_json(violations)?,
     })
 }
 
-/// Returned by [`Bouncer::begin_write`] as JSON.
+/// The coln source a realm was compiled from; see [`ColnDef`].
+#[napi(object, js_name = "ColnDef")]
+pub struct JsColnDef {
+    /// The theory source file, verbatim.
+    pub theory: String,
+    /// The name of the realm the IR was compiled for.
+    pub realm: String,
+}
+
+impl From<&ColnDef> for JsColnDef {
+    fn from(def: &ColnDef) -> Self {
+        JsColnDef {
+            theory: def.theory.clone(),
+            realm: def.realm.clone(),
+        }
+    }
+}
+
+impl From<JsColnDef> for ColnDef {
+    fn from(def: JsColnDef) -> Self {
+        ColnDef::new(def.theory, def.realm)
+    }
+}
+
+/// Returned by [`Bouncer::write`] as JSON.
 #[derive(Serialize)]
 struct CommitResult {
     hash: CommitHash,
@@ -148,7 +189,7 @@ impl Bouncer {
     /// transaction is discarded and the error is rethrown. If committing fails
     /// (e.g. a hard rule violation), nothing is applied and an error is thrown.
     #[napi(ts_args_type = "callback: (txn: WriteTxn) => void")]
-    pub fn begin_write(
+    pub fn write(
         &self,
         env: Env,
         callback: Function<ClassInstance<WriteTxn>, Unknown>,
@@ -181,7 +222,7 @@ impl Bouncer {
         let (txn, added) = match (outcome, state) {
             // Dropping a `Prepare` txn discards its queued operations.
             (Err(e), _) => return Err(e),
-            (Ok(_), Slot::Closed) => unreachable!("only begin_write closes the slot"),
+            (Ok(_), Slot::Closed) => unreachable!("only write closes the slot"),
             (Ok(_), Slot::Open { txn, added }) => (txn, added),
         };
         let committed = txn.commit().map_err(bouncer_error)?;
@@ -194,6 +235,19 @@ impl Bouncer {
     // not outlive a call: the store's locks are blocking, and JS is single
     // threaded, so a read guard held across calls would deadlock the next
     // commit.
+
+    /// The coln source the realm was compiled from, as stored in the root
+    /// commit.
+    #[napi]
+    pub fn coln_def(&self) -> Result<JsColnDef> {
+        Ok(self.read()?.coln_def().into())
+    }
+
+    /// The realm's IR as a JSON string, as stored in the root commit.
+    #[napi]
+    pub fn json_ir(&self) -> Result<String> {
+        Ok(self.read()?.json_ir())
+    }
 
     #[napi(catch_unwind)]
     pub fn all_proj(&self, query: String, select: String) -> Result<String> {
@@ -244,19 +298,20 @@ impl Bouncer {
     /// Each ready commit is validated and applied on its own: if one is
     /// rejected, the commits applied before it stay applied and an error is
     /// thrown. Commits whose parents are missing are kept pending.
+    ///
+    /// Returns the soft violations of each applied commit, in application
+    /// order, as a JSON `PublicViolations[]`.
     #[napi]
-    pub fn apply_chunk_bytes(&self, chunks: Vec<Uint8Array>) -> Result<()> {
+    pub fn apply_chunk_bytes(&self, chunks: Vec<Uint8Array>) -> Result<String> {
         let bouncer = self
             .inner
             .try_borrow_mut()
             .map_err(|_| napi_error("cannot apply commits inside a write transaction"))?;
-        // TODO surface the soft violations of each applied commit once
-        // `ViolationsDelta` is serializable.
-        bouncer
+        let violations = bouncer
             .begin_import()
             .apply_chunk_bytes(chunks.iter().map(|c| c.to_vec()))
             .map_err(bouncer_error)?;
-        Ok(())
+        violations_to_json(violations)
     }
 }
 
@@ -275,14 +330,14 @@ struct CloseOnDrop(Rc<RefCell<Slot>>);
 impl Drop for CloseOnDrop {
     fn drop(&mut self) {
         // Only fails if a `WriteTxn` method is mid-call, which cannot happen
-        // while `begin_write` is unwinding on the same thread.
+        // while `write` is unwinding on the same thread.
         if let Ok(mut slot) = self.0.try_borrow_mut() {
             *slot = Slot::Closed;
         }
     }
 }
 
-/// A write transaction, valid only inside the `Bouncer.beginWrite` callback.
+/// A write transaction, valid only inside the `Bouncer.write` callback.
 ///
 /// Reads see committed data only, not rows added in this transaction.
 #[napi]
@@ -298,7 +353,7 @@ impl WriteTxn {
         match &mut *self.slot.borrow_mut() {
             Slot::Open { txn, added } => f(txn, added),
             Slot::Closed => Err(napi_error(
-                "this transaction has ended; it can only be used inside its beginWrite callback",
+                "this transaction has ended; it can only be used inside its write callback",
             )),
         }
     }
@@ -348,5 +403,17 @@ impl WriteTxn {
     #[napi]
     pub fn scan_table(&self, table: String) -> Result<Option<String>> {
         self.with_open(|txn, _| read_scan_table(txn, table))
+    }
+
+    /// See [`Bouncer::coln_def`].
+    #[napi]
+    pub fn coln_def(&self) -> Result<JsColnDef> {
+        self.with_open(|txn, _| Ok(txn.coln_def().into()))
+    }
+
+    /// See [`Bouncer::json_ir`].
+    #[napi]
+    pub fn json_ir(&self) -> Result<String> {
+        self.with_open(|txn, _| Ok(txn.json_ir()))
     }
 }

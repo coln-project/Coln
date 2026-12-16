@@ -8,8 +8,8 @@
 //! [`Bouncer::begin_write`] to stage local operations. Committing consumes the
 //! write transaction and validates rules before accepting base and derived data.
 //! Dropping or aborting it discards its operations.
-//! Immutable catalog metadata is available directly through [`Bouncer::coln_def`]
-//! and [`Bouncer::json_ir`], without opening a transaction.
+//! Immutable catalog metadata ([`ReadTxnable::coln_def`] and
+//! [`ReadTxnable::json_ir`]) is available through any transaction.
 //!
 //! [`Bouncer::begin_import`] creates a separate write transaction for incoming
 //! commits. Imports accept ready commits individually, so an error does not undo
@@ -48,14 +48,6 @@ impl Bouncer {
 
     fn new_from_store_query(store: Store, query: ColnQuery) -> Self {
         Bouncer { store, query }
-    }
-
-    pub fn coln_def(&self) -> &ColnDef {
-        self.store.coln_def()
-    }
-
-    pub fn json_ir(&self) -> String {
-        self.store.json_ir()
     }
 
     /// Attempt to build a bouncer from commit chunks from scratch, assuming that

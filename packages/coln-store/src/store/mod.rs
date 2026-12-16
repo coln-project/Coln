@@ -177,9 +177,10 @@ impl Store {
     }
 }
 
+#[cfg(feature = "native")]
 impl Store {
     // To apply bytes to store, but without deriving new data
-    // mostly for testing purposes
+    // mostly for testing and repl
 
     /// Restores a store from commit bytes without running the query engine.
     /// Derived data and rule checks are skipped. Commits with missing dependencies
