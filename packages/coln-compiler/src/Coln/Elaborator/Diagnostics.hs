@@ -31,6 +31,7 @@ data ElaboratorCode
   | DebugMisc
   | InductiveInConjunctive
   | InitInConjunctive
+  | ConversionAssertionFailed
   deriving (Eq, Ord)
 
 elaboratorCodeTable :: Map ElaboratorCode CodeMeta
@@ -54,4 +55,5 @@ elaboratorCodeTable =
     , (DebugMisc, CodeMeta 15 SDebug Nothing)
     , (InductiveInConjunctive, CodeMeta 16 SError Nothing)
     , (InitInConjunctive, CodeMeta 17 SError Nothing)
+    , (ConversionAssertionFailed, CodeMeta 18 SError Nothing)
     ]

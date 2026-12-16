@@ -21,6 +21,7 @@ import Coln.Core
 import Coln.Core.Memoed qualified as M
 import Coln.Core.Value qualified as V
 import Coln.Diagnostics
+import Coln.Elaborator.Debug (runDebug)
 import Coln.Elaborator.Environment as Environment
 import Coln.Elaborator.Judgment
 import Coln.Frontend.Diagnostics
@@ -69,6 +70,11 @@ decl e (N.MDecl ms "def" n sp) = do
   (x, t, c) <- def (contramap ParserCode e) n
   ge <- elabDefinition (contramap ElaboratorCode e) m (x, t, c)
   modify' (addDefinition x ge)
+decl e (N.MDecl ms "assert_eq" n sp) = do
+  let parserEnv = contramap ParserCode e
+  m <- mode parserEnv sp ms
+  command <- debugCommand parserEnv sp "assert_eq" n
+  runDebug (emptyElabEnv (contramap ElaboratorCode e) m BwdNil) command
 decl e (N.Block "realm" (Just head) body _) = do
   (x, r) <- realm e head body
   modify' (addRealm x r)

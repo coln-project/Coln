@@ -87,6 +87,9 @@ debugCommand e _ "showlevel" n = do
 debugCommand e _ "expand" n = do
   s <- syn e "argument to expand" n
   pure $ Expand (N.span n) s
+debugCommand e sp "assert_eq" (N.Infix lhs (N.Keyword "=" _) rhs) =
+  AssertEq sp <$> syn e "left side of assert_eq" lhs <*> syn e "right side of assert_eq" rhs
+debugCommand e _ "assert_eq" n = unexpectedNotation e n "conversion assertion `<expression> = <expression>`"
 debugCommand e sp x _ = unknownCommand e sp x
 
 binderIdent :: ParserEnv -> Ntn -> Elab AbsEntry

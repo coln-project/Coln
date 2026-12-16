@@ -23,6 +23,7 @@ lexConfig =
     , ("showtype", K.Decl)
     , ("showlevel", K.Decl)
     , ("expand", K.Decl)
+    , ("assert_eq", K.Decl)
     , ("ind", K.Modifier)
     , ("end", K.End)
     , ("Set", K.AKeyword)
