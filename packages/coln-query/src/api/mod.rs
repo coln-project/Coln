@@ -60,9 +60,6 @@ pub struct ColnQuery {
 impl ColnQuery {
     /// Lowers the rules of `realm` into the incremental engine, reading every
     /// entity's schema from `schemas`, which must stem from the same `realm`.
-    /// A build without the `incremental` feature runs on the batch engine,
-    /// which cannot apply transactions yet and refuses them with
-    /// [`ColnQueryError::BatchUnavailable`].
     pub fn init(realm: &FlatRealm, schemas: &SchemaStore) -> Result<Self, ColnQueryError> {
         Ok(FlirProgram::from_flat_realm(realm, schemas)
             .map_err(QueryEngineError::from)
@@ -133,10 +130,6 @@ impl ColnQuery {
     /// violated without notice. If this returns an `Err`, the engine is in
     /// an unrecoverable state and it indicates a genuine bug. [`ColnQuery`]
     /// has to be recreated to recover from this.
-    ///
-    /// A build without the `incremental` feature returns
-    /// [`ColnQueryError::BatchUnavailable`] instead. That is no bug and
-    /// changes nothing.
     pub fn unsafe_apply(&self, delta: StoreDelta) -> Result<DataDelta, ColnQueryError> {
         let mut engine = self.lock()?;
         match &mut *engine {
@@ -163,10 +156,6 @@ enum Engine {
     /// Maintains the views from each transaction's delta.
     #[cfg(feature = "incremental")]
     Incremental(Box<IncrementalEngine>),
-    /// Is to recompute the views from the store on every commit. It cannot
-    /// apply a transaction yet and refuses with
-    /// [`ColnQueryError::BatchUnavailable`]. A build without the `incremental`
-    /// feature, e.g., for WebAssembly, runs on it.
     Batch,
 }
 
@@ -202,10 +191,8 @@ impl Engine {
         read: &impl STReadTxn,
     ) -> Result<TxOutcome, ColnQueryError> {
         match self {
-            // Maintains the views from `delta` alone.
             #[cfg(feature = "incremental")]
             Self::Incremental(engine) => Ok(engine.apply(flir_program, delta)?),
-            // Is to recompute the views from `read`, which it cannot yet.
             Self::Batch => Err(ColnQueryError::BatchUnavailable),
         }
     }
@@ -215,7 +202,6 @@ impl Engine {
         match self {
             #[cfg(feature = "incremental")]
             Self::Incremental(engine) => engine.rollback(),
-            // The batch engine applies no transaction, so there is none to undo.
             Self::Batch => Ok(()),
         }
     }
