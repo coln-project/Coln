@@ -296,7 +296,8 @@ mod tests {
         let original = Commit::from_root_data(&non_empty_root_commit_data).expect("build root");
 
         let bytes = Frame::from(&original).encoded();
-        let chunk = Frame::decode(&bytes).expect("decode root chunk");
+        let [chunk] = <[Frame; 1]>::try_from(Frame::decode_all(&bytes).expect("decode root chunk"))
+            .expect("one frame");
         let decoded = Chunk::from_frame(chunk, |_| None).expect("decode root");
 
         let Chunk::Root(decoded) = decoded else {
@@ -336,7 +337,9 @@ mod tests {
         .expect("build commit");
 
         let bytes = Frame::from(&original).encoded();
-        let chunk = Frame::decode(&bytes).expect("decode commit chunk");
+        let [chunk] =
+            <[Frame; 1]>::try_from(Frame::decode_all(&bytes).expect("decode commit chunk"))
+                .expect("one frame");
         let decoded = Chunk::from_frame(chunk, |path| table_metadata.payload_for_path(path))
             .expect("decode commit");
 

@@ -126,6 +126,10 @@ impl Store {
     /// To prepare the bytes for application. Returns a [`CommitBatch`] which can be
     /// used to iterate over commits and apply/reject them.
     /// This is a low level API, not intended to be used directly by the user.
+    ///
+    /// Each buffer holds one or more framed commits back to back, as for
+    /// [`Store::try_from_commits_bytes`]. A root commit among them is accepted
+    /// only if it is this store's own root.
     pub fn prepare_commit_bytes(
         &self,
         chunk_bytes: impl IntoIterator<Item = Vec<u8>>,
@@ -133,13 +137,14 @@ impl Store {
         let mut new_commits = Vec::new();
         let mut roots = Vec::new();
         for bytes in chunk_bytes {
-            let frame = Frame::decode(&bytes)?;
-            match Chunk::from_frame(frame, |path| {
-                self.resolve_table(path)
-                    .and_then(|oid| self.table_meta(oid))
-            })? {
-                Chunk::Data(commit) => new_commits.push(commit),
-                Chunk::Root(root) => roots.push(root.hash()),
+            for frame in Frame::decode_all(&bytes)? {
+                match Chunk::from_frame(frame, |path| {
+                    self.resolve_table(path)
+                        .and_then(|oid| self.table_meta(oid))
+                })? {
+                    Chunk::Data(commit) => new_commits.push(commit),
+                    Chunk::Root(root) => roots.push(root.hash()),
+                }
             }
         }
 
@@ -148,6 +153,7 @@ impl Store {
             return Err(CommitApplyError::RootCommit(root).into());
         }
         data.check_commit_deps(new_commits.iter())?;
+        // Should not call `self.prepare_commits` because that would take a write lock again
         Ok(CommitBatch::new(
             self.catalog.clone(),
             data,
@@ -156,7 +162,9 @@ impl Store {
         ))
     }
 
-    /// Here we assume that the commits have been checked
+    /// Similar to `Self::prepare_commit_bytes` but we assume that the commits 
+    /// have been checked. Useeful when caller already holds a parsed copy of commits
+    /// like when handed back from `Store::try_from_commit_bytes`
     pub fn prepare_commits(
         &self,
         new_commits: impl IntoIterator<Item = DataCommit>,

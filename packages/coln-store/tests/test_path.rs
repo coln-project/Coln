@@ -19,25 +19,8 @@ use coln_store::{
     store::{Store, error::StoreError},
 };
 use rstest::{fixture, rstest};
-use tracing_subscriber::EnvFilter;
 
 static GRAPH_IR: &str = include_str!("../../coln-flir-rs/tests/data/GraphRealm.json");
-
-// For testing only
-#[allow(dead_code)]
-static INIT: Once = Once::new();
-#[allow(dead_code)]
-fn init_test_logging() {
-    INIT.call_once(|| {
-        tracing_subscriber::fmt()
-            .with_env_filter(
-                EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| EnvFilter::new("coln_store=debug")),
-            )
-            .with_test_writer()
-            .init();
-    });
-}
 
 #[fixture]
 #[once]

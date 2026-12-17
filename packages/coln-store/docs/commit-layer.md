@@ -21,12 +21,15 @@ the transaction before their temporary row ids are resolved into final row ids.
 
 Root commits and normal commits use different payload formats:
 
-1. The root commit payload, in `commit/wire/metadata.rs`, serializes table entries
-   and laws.
+1. The root commit payload, in `commit/wire/root.rs`, is the commit format
+   version as LEB128 followed by the theory's IR and definition as JSON. The
+   version is stored only here: every commit descends from the root, so the
+   root's version says how the whole graph is read. Decoding rejects any other
+   version before reading the JSON.
 2. A normal commit payload, in `commit/wire/data.rs`, serializes commit metadata
    first, then serializes the commit body.
 
-Across commit payloads and the store envelope, scalar integer fields use strict
+Across commit payloads and chunk headers, scalar integer fields use strict
 LEB128 encoding through `commit/leb128.rs`. Decoders reject overlong encodings so
 each integer has a canonical byte representation. Tags remain single raw bytes,
 commit hashes remain fixed 32-byte values, and embedded `hexane` columns keep
@@ -100,18 +103,25 @@ started with.
 ## Store Serialization
 
 When the whole store is serialized, `Store::encode` in `store/persist.rs` writes
-a store envelope with the magic bytes, format version, and commit count. It then writes
-every commit chunk in commit graph topological order. That means parents are
-written before children, with the root commit first.
-
-The store envelope layout is:
+every commit chunk back to back in commit graph topological order. That means
+parents are written before children, with the root commit first. Each chunk is
+framed by its own header:
 
 ```text
-[magic:4 bytes]
-[format_version]
-[chunk_count]
-[chunk_type:u8][payload_len][payload] x chunk_count
+[magic:4 bytes][checksum:4 bytes][chunk_type:u8][payload_len][payload] x commit count
 ```
+
+There is no store envelope around the chunks. Each chunk has its own magic,
+checksum and length, so a reader takes chunks until the bytes run out, and the
+format version lives in the root payload. An encoded store is therefore the
+same bytes as its commits sent one by one. `Store::try_from_commits_bytes` and
+`Store::prepare_commit_bytes` take buffers that each hold one or more chunks,
+so they read a whole store, a single synced commit, or any mix of the two.
+
+Nothing records how many chunks there are, so a store cut off exactly between
+two chunks still parses. A reader notices only when a remaining commit depends
+on a missing one: `Store::decode_plain` rejects a snapshot with commits left
+pending.
 
 Loading reverses the process: decode the root, rebuild an empty store from its
 schemas and laws, decode the normal commits using those schemas, and apply the
@@ -126,7 +136,8 @@ next plain apply call. The internal `Store::decode_plain` method uses the same
 plain replay path, but rejects snapshots whose dependencies cannot all be
 satisfied.
 
-`Store::decode` returns a store initialized from the root and checked data
+`Store::decode`, the same as `Store::try_from_commits_bytes` with one buffer,
+returns a store initialized from the root and checked data
 commits that still need to be applied. Callers that need derived data and rule
 checks can prepare those commits as a `CommitBatch`, then process each prepared
 commit through bouncer before accepting it.

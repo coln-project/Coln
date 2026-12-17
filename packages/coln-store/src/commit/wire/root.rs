@@ -6,6 +6,12 @@ use coln_flir_rs::{engine::schema_table::ColnDef, ir::FlatRealm};
 use serde::{Deserialize, Serialize};
 
 use crate::commit::error::CodecError;
+use crate::commit::leb128 as commit_leb128;
+
+/// Version of the commit format. Stored once, at the front of the root
+/// payload: every data commit descends from the root, so the root's version
+/// governs how the whole graph is read.
+pub(crate) const FORMAT_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize, Debug)]
 pub(crate) struct RootCommitData {
@@ -19,13 +25,26 @@ impl RootCommitData {
     }
 }
 
-/// Encode root store metadata as compact JSON of a [`FlatRealm`].
+/// Encode the root payload as `[format_version][json]`: the
+/// [`FORMAT_VERSION`] in LEB128, then the root data as compact JSON.
 pub(crate) fn serialize_root(root: &RootCommitData) -> Result<Vec<u8>, CodecError> {
-    Ok(serde_json::to_vec(root)?)
+    let mut buf = Vec::new();
+    commit_leb128::write_u32(&mut buf, FORMAT_VERSION);
+    serde_json::to_writer(&mut buf, root)?;
+    Ok(buf)
 }
 
+/// Decode a root payload, rejecting any format version but
+/// [`FORMAT_VERSION`] before its JSON is read.
 pub(crate) fn deserialize_root(data: &[u8]) -> Result<RootCommitData, CodecError> {
-    Ok(serde_json::from_slice(data)?)
+    let mut pos = 0;
+    let version = commit_leb128::read_u32(data, &mut pos, "format version")?;
+    if version != FORMAT_VERSION {
+        return Err(CodecError::DataFormatError(format!(
+            "unsupported format version: {version}"
+        )));
+    }
+    Ok(serde_json::from_slice(&data[pos..])?)
 }
 
 #[cfg(test)]
@@ -93,5 +112,29 @@ mod tests {
         bytes.push(0);
 
         assert!(deserialize_root(&bytes).is_err());
+    }
+
+    #[rstest]
+    fn root_payload_starts_with_format_version(root_commit_data: RootCommitData) {
+        let bytes = serialize_root(&root_commit_data).expect("encode root");
+        let mut pos = 0;
+
+        assert_eq!(
+            commit_leb128::read_u32(&bytes, &mut pos, "format version").expect("version"),
+            FORMAT_VERSION
+        );
+    }
+
+    #[rstest]
+    fn root_payload_rejects_other_format_version(root_commit_data: RootCommitData) {
+        let mut bytes = Vec::new();
+        commit_leb128::write_u32(&mut bytes, FORMAT_VERSION + 1);
+        serde_json::to_writer(&mut bytes, &root_commit_data).expect("encode json");
+
+        assert!(matches!(
+            deserialize_root(&bytes),
+            Err(CodecError::DataFormatError(message))
+                if message == format!("unsupported format version: {}", FORMAT_VERSION + 1)
+        ));
     }
 }
