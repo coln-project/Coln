@@ -33,17 +33,17 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 shlex = "2.0.1"
 sqlparser = "0.62.0"
-thiserror = "2.0.18"
+thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = [
     "env-filter",
     "fmt",
 ], optional = true }
-rstest = "0.26.1"
 hex.workspace = true
 parking_lot.workspace = true
 
 [dev-dependencies]
+rstest = "0.26.1"
 future_form = "0.3.1"
 sedimentree_core = { git = "https://github.com/inkandswitch/subduction", rev = "2cbbafee2df628e0a0c569d8fe3447c1a0bf5c8c", features = [
     "std",
