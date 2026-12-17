@@ -441,9 +441,7 @@ impl TryCommitOk {
 pub enum TryCommitErr {
     /// Applying the transaction failed. Either another transaction is still
     /// open ([`ColnQueryError::TxAlreadyOpen`]), which is the caller's to fix,
-    /// or this build's batch engine cannot apply transactions yet
-    /// ([`ColnQueryError::BatchUnavailable`]), or the engine failed, which
-    /// indicates a bug.
+    /// or the engine failed, which indicates a bug.
     TxApplyError(ColnQueryError),
     /// Rolling back a rejected transaction failed, which indicates a bug.
     RollbackError(ColnQueryError),
