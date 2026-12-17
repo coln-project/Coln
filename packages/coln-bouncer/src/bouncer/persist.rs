@@ -16,7 +16,7 @@ impl Bouncer {
     /// Returns a `Vec<PublicViolations>` indicating the cumulative monitored
     /// contraint violations during this process
     pub fn decode_store(data: &[u8]) -> Result<(Self, Vec<PublicViolations>), BouncerError> {
-        let (store, commits) = Store::decode(data)?;
+        let (store, commits) = Store::try_from_commits_bytes([data])?;
 
         let query = ColnQuery::init(store.ir(), store.schemas())?;
         let bouncer = Bouncer::new_from_store_query(store, query);

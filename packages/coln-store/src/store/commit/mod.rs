@@ -162,7 +162,7 @@ impl Store {
         ))
     }
 
-    /// Similar to `Self::prepare_commit_bytes` but we assume that the commits 
+    /// Similar to `Self::prepare_commit_bytes` but we assume that the commits
     /// have been checked. Useeful when caller already holds a parsed copy of commits
     /// like when handed back from `Store::try_from_commit_bytes`
     pub fn prepare_commits(

@@ -192,16 +192,6 @@ impl Store {
         Ok(store)
     }
 
-    /// Decodes and applies commit bytes without running the query engine.
-    /// Schema validation still applies. Commits with missing dependencies remain
-    /// pending and are retried on the next plain apply call.
-    pub(crate) fn apply_chunk_bytes_plain(
-        &mut self,
-        bytes: impl IntoIterator<Item = Vec<u8>>,
-    ) -> Result<(), StoreError> {
-        self.prepare_commit_bytes(bytes)?.apply_plain()
-    }
-
     pub(crate) fn apply_commits_plain(
         &mut self,
         commits: impl IntoIterator<Item = DataCommit>,

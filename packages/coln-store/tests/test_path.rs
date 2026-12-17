@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use std::{collections::BTreeSet, sync::Once};
+use std::collections::BTreeSet;
 
 use coln_flir_rs::engine::{
     packed::{StoreScalarValue, WithRowId},
@@ -194,7 +194,7 @@ fn test_persist_roundtrip(
 
     let content = store.dump();
     let data = store.encode().expect("encoding store success");
-    let (st, commits) = Store::decode(&data).expect("decode store success");
+    let (st, commits) = Store::try_from_commits_bytes([&data]).expect("decode store success");
     apply_commits_plain(&st, commits).expect("replay decoded commits");
 
     assert_eq!(content, st.dump());

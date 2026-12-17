@@ -116,7 +116,7 @@ mod root_metadata {
         let root = non_empty_root_commit_data;
         let source = Store::try_from_ir(&root.ir, root.coln_def).expect("build store");
         let bytes = source.encode().expect("encode store");
-        let (restored, _) = Store::decode(&bytes).expect("decode store");
+        let (restored, _) = Store::try_from_commits_bytes([&bytes]).expect("decode store");
 
         let paths = |store: &Store| {
             store
@@ -878,15 +878,14 @@ mod commits {
     }
 
     #[rstest]
-    fn applying_root_chunks_preserves_the_existing_root(
-        #[from(single_int_store)] mut store: Store,
-    ) {
+    fn applying_root_chunks_preserves_the_existing_root(#[from(single_int_store)] store: Store) {
         let root = store.begin_read().data.commits.root_commit().hash();
         let known =
             crate::commit::frame::Frame::from(store.begin_read().data.commits.root_commit())
                 .encoded();
         store
-            .apply_chunk_bytes_plain([known])
+            .prepare_commit_bytes([known])
+            .and_then(|batch| batch.apply_plain())
             .expect("known root is ignored");
 
         let foreign_store = Store::new();
@@ -894,7 +893,8 @@ mod commits {
         let foreign_root = foreign_read.data.commits.root_commit();
         let foreign = crate::commit::frame::Frame::from(foreign_root).encoded();
         let error = store
-            .apply_chunk_bytes_plain([foreign])
+            .prepare_commit_bytes([foreign])
+            .and_then(|batch| batch.apply_plain())
             .expect_err("foreign root");
         assert!(matches!(
             error,
@@ -971,7 +971,7 @@ mod commits {
         let (mut source, first) = source;
         let second = commit_int(&mut source, 2);
         let chunks = source.begin_read().fragments_after(&[]);
-        let mut restored = Store::try_from_commit_bytes_plain(
+        let restored = Store::try_from_commit_bytes_plain(
             chunks
                 .iter()
                 .filter(|chunk| chunk.hash != first)
@@ -990,12 +990,13 @@ mod commits {
         );
 
         restored
-            .apply_chunk_bytes_plain(
+            .prepare_commit_bytes(
                 chunks
                     .into_iter()
                     .filter(|chunk| chunk.hash == first)
                     .map(|chunk| chunk.bytes),
             )
+            .and_then(|batch| batch.apply_plain())
             .expect("apply missing parent");
 
         assert!(restored.begin_read().data.pending_commits.is_empty());
@@ -1165,11 +1166,11 @@ mod commits {
     }
 
     #[rstest]
-    fn apply_chunk_bytes_plain_retries_pending_when_missing_parent_arrives(
+    fn apply_plain_retries_pending_when_missing_parent_arrives(
         #[from(commit_int_store)]
         #[with(1)]
         source: (Store, CommitHash),
-        #[from(single_int_store)] mut target: Store,
+        #[from(single_int_store)] target: Store,
     ) {
         let (mut source, _) = source;
         let second = commit_int(&mut source, 2);
@@ -1183,7 +1184,8 @@ mod commits {
         assert_eq!(chunks.len(), 2);
 
         target
-            .apply_chunk_bytes_plain([chunks[1].clone()])
+            .prepare_commit_bytes([chunks[1].clone()])
+            .and_then(|batch| batch.apply_plain())
             .expect("skip child without parent");
         assert_eq!(target.begin_read().data.pending_commits.len(), 1);
         assert_eq!(
@@ -1195,7 +1197,8 @@ mod commits {
         );
 
         target
-            .apply_chunk_bytes_plain(std::iter::once(chunks[0].clone()))
+            .prepare_commit_bytes(std::iter::once(chunks[0].clone()))
+            .and_then(|batch| batch.apply_plain())
             .expect("retry leftover with parent");
         assert!(target.begin_read().data.pending_commits.is_empty());
 

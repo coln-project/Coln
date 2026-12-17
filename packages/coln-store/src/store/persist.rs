@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use crate::commit::DataCommit;
 use crate::commit::error::CodecError;
 use crate::commit::frame::Frame;
+#[cfg(feature = "native")]
 use crate::store::error::StoreError;
 use crate::store::txn::ReadTxnable;
 use crate::store::{ReadTxn, ReadView, Store};
@@ -42,15 +42,6 @@ impl ReadView<'_> {
 }
 
 impl Store {
-    /// Decode bytes produced by [`Self::encode`]: the same as
-    /// [`Self::try_from_commits_bytes`] with them as one buffer.
-    ///
-    /// Returns a store initialized from the root and checked data commits that
-    /// still need to be applied. No data commits are replayed by this method.
-    pub fn decode(data: &[u8]) -> Result<(Self, Vec<DataCommit>), StoreError> {
-        Self::try_from_commits_bytes([data])
-    }
-
     #[cfg(feature = "native")]
     /// Restore a store without deriving data or checking rules.
     /// Rejects snapshots whose commits cannot all be applied.
@@ -75,6 +66,7 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+    use crate::commit::DataCommit;
     use crate::commit::author::Author;
     use crate::commit::header::{ChunkType, Header};
     use crate::commit::leb128 as commit_leb128;
@@ -406,10 +398,11 @@ mod tests {
         let store = two_commit_store(store);
         let encoded = store.encode().unwrap();
         let root_only = commit_buffers(&store).swap_remove(0);
-        let mut restored = Store::try_from_commit_bytes_plain([root_only]).expect("root");
+        let restored = Store::try_from_commit_bytes_plain([root_only]).expect("root");
 
         restored
-            .apply_chunk_bytes_plain([encoded.clone()])
+            .prepare_commit_bytes([encoded.clone()])
+            .and_then(|batch| batch.apply_plain())
             .expect("apply encoded store");
 
         assert_eq!(restored.encode().unwrap(), encoded);
