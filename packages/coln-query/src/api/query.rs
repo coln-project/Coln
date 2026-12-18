@@ -507,13 +507,13 @@ impl frontend::Language for Flir {
     /// `<base>#<tag>`. For now we assume coln-compiler never puts a `#` into a
     /// path, so no path of the source is derived, and a derivation can be told
     /// apart from its base.
-    fn derive_pred_id(base: &ir::Path, tag: &'static str) -> ir::Path {
+    fn derive_pred_id(base: &ir::Path, tag: &str) -> ir::Path {
         ir::Path::from(format!("{base}#{tag}"))
     }
 
     /// `<base>#<tag>`, as for
     /// [`derive_pred_id`](frontend::Language::derive_pred_id).
-    fn derive_rule_id(base: &ir::Path, tag: &'static str) -> ir::Path {
+    fn derive_rule_id(base: &ir::Path, tag: &str) -> ir::Path {
         ir::Path::from(format!("{base}#{tag}"))
     }
 }

@@ -55,9 +55,9 @@ use crate::{
     },
     relational::{
         expr::{
-            AntiJoinExpr, ConstantExpr, FixedPointIterExpr, JoinVariable, MultiWayEquiJoinExpr,
-            OutputExpr, OutputKind, ProjectionExpr, RelationIdx, SelectionExpr, SinkId, SourceExpr,
-            UnionExpr,
+            AntiJoinExpr, ConstantExpr, DistinctExpr, FixedPointIterExpr, JoinVariable,
+            MultiWayEquiJoinExpr, OutputExpr, OutputKind, ProjectionExpr, RelationIdx,
+            SelectionExpr, SinkId, SourceExpr, UnionExpr,
         },
         schema::{Column, EntityRef, TableSchema},
     },
@@ -275,6 +275,14 @@ impl<'a, L: Language> Translator<'a, L> {
     ///
     /// The union is what the predicate evaluates to; the statements have to be
     /// emitted ahead of it, since it references them by name.
+    ///
+    /// The union of several rules is read through a distinct, as Datalog's
+    /// "or" is a set union. The union of Z-sets sums the weights instead, so
+    /// a row two rules derive would have weight two, counting derivations.
+    /// Incrementally, its weight then drops to one if one rule stops deriving
+    /// it, which reads as a retraction although the row still holds.
+    /// By applying the distinct a row's insertion and retraction is reported
+    /// once each, regardless of how often it is derived.
     fn rules(&self, predicate: &Predicate<L>, rules: &[(String, &Rule<L>)]) -> (Expr, Vec<Stmt>) {
         let mut relations: Vec<Expr> = Vec::with_capacity(rules.len());
         let mut stmts: Vec<Stmt> = Vec::with_capacity(rules.len());
@@ -288,7 +296,9 @@ impl<'a, L: Language> Translator<'a, L> {
         let combined = match relations.len() {
             // A lone rule is its own union, and `UnionExpr` wants two or more.
             1 => relations.pop().expect("length checked"),
-            _ => Expr::from(UnionExpr { relations }),
+            _ => Expr::from(DistinctExpr {
+                relation: Expr::from(UnionExpr { relations }),
+            }),
         };
         (combined, stmts)
     }

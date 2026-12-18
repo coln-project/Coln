@@ -74,13 +74,13 @@ pub trait Language: Clone + fmt::Debug {
     /// - injective in `(base, tag)`, so that no two derivations coincide, not
     ///   even ones from derived identifiers,
     /// - and deterministic, so that one program always gets the same names.
-    fn derive_pred_id(base: &Self::PredId, tag: &'static str) -> Self::PredId;
+    fn derive_pred_id(base: &Self::PredId, tag: &str) -> Self::PredId;
 
     /// Derives a fresh rule identifier derived from `base` and `tag` like
     /// [`derive_pred_id`](Self::derive_pred_id) for a predicate. A rule's own
     /// name only has to read well, as translation makes the names of a
     /// component's rules unique anyway.
-    fn derive_rule_id(base: &Self::RuleId, tag: &'static str) -> Self::RuleId;
+    fn derive_rule_id(base: &Self::RuleId, tag: &str) -> Self::RuleId;
 }
 
 pub trait LogicalProgram {
@@ -441,30 +441,24 @@ impl<L: Language> Conjunction<L> {
         self.atoms().find(|atom| atom.id() == identifier).is_some()
     }
 
-    /// The variables the positive atoms grounds, keyed by their identifier. A
-    /// negated atom or a condition grounds none: it only uses variables, which
-    /// a positive atom has to ground.
+    /// The variables the propositions use, whether they ground them or not, a
+    /// variable once per occurrence, so variables are likely duplicated.
     ///
     /// A variable is identified by its name alone, as in an atom's bindings
     /// and in the joins translation derives from them. Its type is a property
     /// of it, so occurrences disagreeing on it are a type error rather than
-    /// different variables. Of those, an arbitrary one is kept.
-    pub fn grounded_vars(&self) -> HashMap<&IdOf<L::Var>, &L::Var> {
-        self.props()
-            .flat_map(|prop| prop.grounded_vars().map(|var| (var.id(), var)))
-            .collect()
+    /// different variables. Hence, to look variables up, collect their
+    /// [identifiers](Identifiable::id).
+    pub fn vars(&self) -> impl Iterator<Item = &L::Var> {
+        self.props().flat_map(Prop::vars)
     }
 
-    /// If every variable a negated atom or a condition uses is
-    /// [grounded](Self::grounded_vars) by a positive atom, which is what lets
-    /// the conjunction of a law stand as a rule's body of its own. Otherwise,
-    /// the antecedent of the law must be injected into the helper.
-    pub fn is_safe(&self) -> bool {
-        let grounded = self.grounded_vars();
-        self.negated_atoms()
-            .flat_map(Atom::vars)
-            .chain(self.conditions().flat_map(Cond::vars))
-            .all(|var| grounded.contains_key(var.id()))
+    /// The variables the positive atoms ground, therefore a subset of
+    /// [`vars`](Self::vars), a variable once per occurrence, so variables are
+    /// likely duplicated. A negated atom or a condition grounds none: it only
+    /// uses variables, which a positive atom has to ground.
+    pub fn grounded_vars(&self) -> impl Iterator<Item = &L::Var> {
+        self.props().flat_map(Prop::grounded_vars)
     }
 }
 
