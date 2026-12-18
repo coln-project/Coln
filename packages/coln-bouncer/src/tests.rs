@@ -362,3 +362,53 @@ fn only_an_insertable_table_takes_added_rows(only_ones: Bouncer) {
     assert!(tx.schemas().insertable(&table).is_some());
     tx.add(&table, vec![1i32]).expect("t is insertable");
 }
+
+/// Without the incremental engine, coln-query cannot apply a transaction yet.
+/// The bouncer reports that as an error, and the table and the commit history
+/// stay as they were. Run with `cargo test -p coln-bouncer --no-default-features
+/// --features native --lib without_incremental`, and select no other package:
+/// coln-query's own tests turn `incremental` back on.
+#[cfg(not(feature = "incremental"))]
+mod without_incremental {
+    use coln_query::api::error::ColnQueryError;
+
+    use super::*;
+
+    #[rstest]
+    fn without_incremental_a_local_write_is_refused(only_ones: Bouncer) {
+        let table = ir::Path::from("t");
+        let root = only_ones.begin_read().fragments_after(&[])[0].hash;
+        // A second time, to show that the first left no transaction open.
+        for _ in 0..2 {
+            let mut tx = only_ones.begin_write();
+            tx.add(&table, vec![1i32]).expect("add row");
+            assert!(matches!(
+                tx.commit(),
+                Err(BouncerError::QueryError(ColnQueryError::BatchUnavailable))
+            ));
+        }
+        let read = only_ones.begin_read();
+        assert!(read.scan_table(&table).expect("table").is_empty());
+        assert!(read.fragments_after(&[root]).is_empty());
+    }
+
+    #[rstest]
+    fn without_incremental_an_import_is_refused(
+        only_ones_realm: ir::FlatRealm,
+        coln_def: ColnDef,
+        only_ones: Bouncer,
+    ) {
+        let table = ir::Path::from("t");
+        let root = only_ones.begin_read().fragments_after(&[])[0].hash;
+        let incoming = plain_commits(&only_ones_realm, coln_def, &[1]);
+        assert!(matches!(
+            only_ones
+                .begin_import()
+                .apply_chunk_bytes(incoming.into_iter().map(|chunk| chunk.bytes)),
+            Err(BouncerError::QueryError(ColnQueryError::BatchUnavailable))
+        ));
+        let read = only_ones.begin_read();
+        assert!(read.scan_table(&table).expect("table").is_empty());
+        assert!(read.fragments_after(&[root]).is_empty());
+    }
+}

@@ -52,5 +52,6 @@ pub mod row;
 pub mod scalar;
 
 pub use column::ColumnScalarEngine;
+#[cfg(feature = "incremental")]
 pub use row::{RowScalarEngine, TreeWalk};
 pub use scalar::{ScalarType, ScalarTypedValue};

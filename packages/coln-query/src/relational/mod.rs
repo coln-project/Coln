@@ -29,6 +29,7 @@
 pub mod batch;
 pub mod catalog;
 pub mod expr;
+#[cfg(feature = "incremental")]
 pub mod incremental;
 pub mod relation;
 pub mod schema;

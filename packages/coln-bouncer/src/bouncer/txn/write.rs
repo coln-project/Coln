@@ -320,8 +320,10 @@ impl ImportTxn<'_> {
 /// [pending state](query_tx::Pending) on success next to the number of applied
 /// base operations. The latter is used to number derived rows.
 ///
-/// `read` has to see the commit `delta` stems from, as hard violations may
-/// reference the commit's own rows, whose row ids only it can unpack.
+/// `read` has to see the commit `delta` stems from. Hard violations may
+/// reference the commit's own rows, whose row ids only `read` can unpack. The
+/// batch engine (a build without `incremental`) will also read the store
+/// through it to recompute the views.
 fn validate_and_derive(
     coln_query: &ColnQuery,
     read: &impl ReadTxnable,
@@ -335,14 +337,19 @@ fn validate_and_derive(
         .map(|td| td.delta().len())
         .sum::<usize>() as u32;
     let tx = Tx::new(delta.map(|td| td.map(QueryTuple::from)));
-    match tx.try_commit(coln_query) {
+    // Lent for this call only: the view ends before derived rows are applied.
+    let view = read.read();
+    match tx.try_commit_with_read(coln_query, &view) {
         Ok(TryCommitOk::Pending(pending)) => Ok((pending, num_ops)),
         Ok(TryCommitOk::Rejected(mut rejected)) => Err(BouncerError::Law(violations_to_public(
             read,
             rejected.take_hard_violations(),
         ))),
-        // Not a bug of the engine: another transaction still holds it.
-        Err(TryCommitErr::TxApplyError(error @ ColnQueryError::TxAlreadyOpen)) => Err(error.into()),
+        // Not an engine bug, so no panic: another transaction still holds the
+        // engine, or the batch engine cannot apply transactions yet.
+        Err(TryCommitErr::TxApplyError(
+            error @ (ColnQueryError::TxAlreadyOpen | ColnQueryError::BatchUnavailable),
+        )) => Err(error.into()),
         Err(TryCommitErr::TxApplyError(error) | TryCommitErr::RollbackError(error)) => {
             panic!("coln query encounters unrecoverable error: {error}")
         }

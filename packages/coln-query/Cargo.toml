@@ -17,7 +17,12 @@ exclude = [
 ]
 
 [features]
-test-utils = ["coln-flir-rs/test-utils"]
+default = ["incremental"]
+# The incremental engine, built on DBSP. Without it, coln-query builds for
+# WebAssembly and runs on the batch engine.
+incremental = ["dep:dbsp", "dep:feldera-macros", "dep:rkyv", "dep:size-of"]
+# The test utilities drive the incremental engine.
+test-utils = ["coln-flir-rs/test-utils", "incremental"]
 
 [dependencies]
 anyhow.workspace = true
@@ -27,13 +32,14 @@ cli-table = "0.4.9"
 # so this direction creates no cycle.
 coln-batch = { path = "../coln-batch" }
 coln-flir-rs = { path = "../coln-flir-rs" }
-dbsp = "0.381.0"
+dbsp = { version = "0.381.0", optional = true }
 either.workspace = true
-feldera-macros = "0.381.0"
+feldera-macros = { version = "0.381.0", optional = true }
 indexmap.workspace = true
 parking_lot.workspace = true
 rkyv = {
   version = "0.7.46",
+  optional = true,
   default-features = false,
   features = [
     "size_64",
@@ -45,6 +51,7 @@ rkyv = {
 size-of = {
   package = "feldera-size-of",
   version = "0.1.7",
+  optional = true,
   features = [
     "arcstr",
     "chrono",

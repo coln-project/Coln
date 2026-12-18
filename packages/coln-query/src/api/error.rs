@@ -20,6 +20,11 @@ pub enum ColnQueryError {
     /// Retrying at a later point in time is totally fine.
     #[error("a transaction is already open on this query engine")]
     TxAlreadyOpen,
+    /// This build has only the batch engine, which cannot apply a transaction
+    /// yet. Not a bug of the engine: a build with the `incremental` feature
+    /// applies transactions.
+    #[error("the batch engine cannot apply transactions yet")]
+    BatchUnavailable,
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
