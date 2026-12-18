@@ -10,11 +10,16 @@ use crate::utils::cli_table::{
     ZWeightedHeader,
 };
 use dbsp::{
-    Circuit, IndexedZSetHandle, IndexedZSetReader, OrdIndexedZSet, OutputHandle, Stream,
-    operator::ConstantGenerator, typed_batch::SpineSnapshot, utils::Tup2,
+    Circuit, DBWeight, IndexedZSetHandle, IndexedZSetReader, OrdIndexedZSet, OutputHandle, Stream,
+    circuit::WithClock,
+    operator::{Aggregator, ConstantGenerator},
+    typed_batch::SpineSnapshot,
+    utils::Tup2,
 };
 pub use dbsp::{
     DBSPHandle as DbspHandle, Error as DbspError, NestedCircuit, RootCircuit, Runtime, ZWeight,
+    algebra::{HasZero, MulByRef, UnimplementedSemigroup},
+    operator::Fold,
 };
 #[allow(unused_imports, reason = "For testing purposes")]
 pub use dbsp::{OrdZSet, indexed_zset, zset, zset_set};
@@ -177,6 +182,34 @@ impl StreamWrapper {
         match self {
             Self::Root(stream) => Self::Root(stream.join_index(other.expect_root(), join)),
             Self::Nested(stream) => Self::Nested(stream.join_index(other.expect_nested(), join)),
+        }
+    }
+
+    /// Applies `aggregator` to the values of each key. A key with no values
+    /// has no output row.
+    pub fn aggregate<A>(&self, aggregator: A) -> Self
+    where
+        A: Aggregator<TupleValue, <RootCircuit as WithClock>::Time, ZWeight, Output = TupleValue>
+            + Aggregator<TupleValue, <NestedCircuit as WithClock>::Time, ZWeight, Output = TupleValue>,
+    {
+        match self {
+            Self::Root(stream) => Self::Root(stream.aggregate(aggregator)),
+            Self::Nested(stream) => Self::Nested(stream.aggregate(aggregator)),
+        }
+    }
+
+    /// Adds up `f` of each value, multiplied by its weight, per key and
+    /// applies `of` to the result (the postprocessing). `f` must be linear.
+    /// A key whose total is zero has no output row.
+    pub fn aggregate_linear_postprocess<F, A, OF>(&self, f: F, of: OF) -> Self
+    where
+        A: DBWeight + MulByRef<ZWeight, Output = A>,
+        F: Fn(&TupleValue) -> A + Clone + 'static,
+        OF: Fn(A) -> TupleValue + Clone + 'static,
+    {
+        match self {
+            Self::Root(stream) => Self::Root(stream.aggregate_linear_postprocess(f, of)),
+            Self::Nested(stream) => Self::Nested(stream.aggregate_linear_postprocess(f, of)),
         }
     }
 

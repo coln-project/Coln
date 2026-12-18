@@ -4,6 +4,7 @@
 
 use super::super::relation::{Relation, RelationRef, TupleValue};
 use super::operators::{
+    aggregate::aggregate_helper,
     coalesce::coalesce_helper,
     projection::{ProjectionStrategy, projection_helper},
     reindex::reindex_helper,
@@ -26,9 +27,9 @@ use crate::{
     },
     relational::catalog::SourceSchemas,
     relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-        EquiJoinExpr, FixedPointIterExpr, OutputExpr, OutputKind, ProjectionExpr, RelExpr,
-        RelExprVisitor, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
+        AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
+        DistinctExpr, EquiJoinExpr, FixedPointIterExpr, OutputExpr, OutputKind, ProjectionExpr,
+        RelExpr, RelExprVisitor, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
     },
     relational::incremental::dbsp::{
         DbspError, DbspInputs, DbspOutput, NestedCircuit, OrdIndexedNestedStream, RootCircuit,
@@ -694,6 +695,19 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
             anti_joined_schema,
             anti_joined,
         )))
+    }
+
+    fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: VisitorCtx) -> ExprVisitorResult {
+        let relation = self
+            .visit_expr(&expr.relation, ctx)
+            .and_then(|value| assert_type!(value, Value::Relation))?;
+        let (schema, aggregated) = aggregate_helper(
+            relation.borrow().as_dbsp(),
+            expr,
+            ctx.environment,
+            self.engine.clone(),
+        )?;
+        Ok(Value::Relation(new_relation(schema, aggregated)))
     }
 
     fn visit_fixed_point_iter_expr(

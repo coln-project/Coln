@@ -18,9 +18,10 @@ use crate::{
     relational::{
         catalog::Catalog,
         expr::{
-            AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
-            DistinctExpr, EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr, OutputExpr,
-            ProjectionExpr, RelExpr, RelExprVisitor, SelectionExpr, SourceExpr, UnionExpr,
+            Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr,
+            DifferenceExpr, DistinctExpr, EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr,
+            OutputExpr, ProjectionExpr, RelExpr, RelExprVisitor, SelectionExpr, SourceExpr,
+            UnionExpr,
         },
         relation::RelationType,
     },
@@ -401,6 +402,49 @@ impl RelExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         self.visit_expr(&expr.left, ctx)
     }
 
+    fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: VisitorCtx) -> VisitorResult {
+        let relation_type = self
+            .visit_expr(&expr.relation, ctx)
+            .and_then(|expr_type| assert_type!(expr_type, ExprType::Relation))?;
+        // Each output column with the per-row expression to type, if any, and
+        // the column's type if the aggregate fixes it: a count is a `u64` (see
+        // `Aggregate::Count`) and a sum has its declared result type. Any other
+        // column takes its expression's type, which for an extremum is the
+        // type of what it yields.
+        let columns = expr
+            .group_by
+            .iter()
+            .map(|(name, expr)| (name, Some(expr), None))
+            .chain(
+                expr.aggregates
+                    .iter()
+                    .map(|(name, aggregate)| match aggregate {
+                        Aggregate::Count => (name, None, Some(ScalarType::U64)),
+                        Aggregate::Sum { argument, result } => {
+                            (name, Some(argument), Some(*result))
+                        }
+                        Aggregate::Extremum(extremum) => (name, Some(extremum.yielded()), None),
+                    }),
+            );
+        ctx.begin_tuple_context(relation_type);
+        let relation_type = columns
+            .map(|(name, expr, fixed)| {
+                let typed = expr
+                    .map(|expr| {
+                        self.visit_expr(expr, ctx)
+                            .and_then(|expr_type| assert_type!(expr_type, ExprType::Scalar))
+                    })
+                    .transpose()?;
+                let scalar_type = fixed
+                    .or(typed)
+                    .expect("Every column has an expression or a fixed type");
+                Ok((name, scalar_type))
+            })
+            .collect::<Result<RelationType, _>>()?;
+        ctx.end_tuple_context();
+        Ok(ExprType::Relation(relation_type))
+    }
+
     fn visit_fixed_point_iter_expr(
         &mut self,
         expr: &FixedPointIterExpr,
@@ -434,5 +478,108 @@ impl StmtVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
 
     fn visit_block_stmt(&mut self, stmt: &BlockStmt, ctx: VisitorCtx) -> VisitorResult {
         todo!();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        relational::catalog::SourceSchemas, relational::expr::ConstantExpr,
+        test_utils::table_schema,
+    };
+
+    fn var(name: &str) -> Expr {
+        Expr::from(VarExpr::new(name))
+    }
+
+    /// An empty relation with columns `a: u64`, `b: bool` and `c: i64`.
+    fn relation() -> Expr {
+        Expr::from(ConstantExpr::empty(table_schema(
+            "r",
+            [
+                ("a", ScalarType::U64),
+                ("b", ScalarType::Bool),
+                ("c", ScalarType::I64),
+            ],
+            [],
+        )))
+    }
+
+    fn resolve(expr: &Expr) -> VisitorResult {
+        let catalog = SourceSchemas::new();
+        let mut tuple_vars = HashMap::new();
+        let mut ctx = TypeResolverContext::new(&mut tuple_vars);
+        TypeResolver::new(&catalog).resolve_expr(expr, &mut ctx)
+    }
+
+    fn relation_type(fields: &[(&str, ScalarType)]) -> ExprType {
+        let names: Vec<String> = fields.iter().map(|(name, _)| name.to_string()).collect();
+        ExprType::Relation(
+            names
+                .iter()
+                .zip(fields.iter().map(|(_, scalar_type)| *scalar_type))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn an_aggregation_outputs_its_group_by_attributes_then_its_aggregates() {
+        let aggregated = Expr::from(
+            AggregateExpr::new(
+                relation(),
+                vec![("k".to_string(), var("a"))],
+                vec![
+                    ("n".to_string(), Aggregate::count()),
+                    ("s".to_string(), Aggregate::sum(var("c"), ScalarType::I64)),
+                    ("l".to_string(), Aggregate::min(var("c"))),
+                    ("m".to_string(), Aggregate::arg_max(var("a"), var("b"))),
+                ],
+            )
+            .expect("a well-formed aggregation"),
+        );
+        // The input's columns are gone: only the declared outputs remain. A
+        // count is a `u64`, a sum has its declared result type, a plain extremum
+        // the type of `by` and an arg extremum the type of its witness.
+        assert_eq!(
+            resolve(&aggregated).expect("a typeable aggregation"),
+            relation_type(&[
+                ("k", ScalarType::U64),
+                ("n", ScalarType::U64),
+                ("s", ScalarType::I64),
+                ("l", ScalarType::I64),
+                ("m", ScalarType::Bool),
+            ])
+        );
+    }
+
+    #[test]
+    fn a_global_aggregation_outputs_only_its_aggregates() {
+        let aggregated = Expr::from(
+            AggregateExpr::new(
+                relation(),
+                vec![],
+                vec![("n".to_string(), Aggregate::count())],
+            )
+            .expect("a well-formed aggregation"),
+        );
+        assert_eq!(
+            resolve(&aggregated).expect("a typeable aggregation"),
+            relation_type(&[("n", ScalarType::U64)])
+        );
+    }
+
+    #[test]
+    fn an_aggregate_argument_is_typed_against_the_input_row() {
+        // `z` is not a column of the input, so there is nothing to type it by.
+        let aggregated = Expr::from(
+            AggregateExpr::new(
+                relation(),
+                vec![],
+                vec![("s".to_string(), Aggregate::sum(var("z"), ScalarType::I64))],
+            )
+            .expect("a well-formed aggregation"),
+        );
+        assert!(resolve(&aggregated).is_err());
     }
 }

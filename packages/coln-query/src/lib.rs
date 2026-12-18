@@ -36,10 +36,10 @@ mod test {
         relational::{
             Runtime,
             expr::{
-                AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
-                DistinctExpr, EquiJoinExpr, FixedPointIterExpr, Multiplicity, OutputExpr,
-                OutputKind, ProjectionExpr, RelExpr, SelectionExpr, SinkId, SourceExpr, SourceId,
-                UnionExpr,
+                Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr,
+                ConstantExpr, DifferenceExpr, DistinctExpr, EquiJoinExpr, FixedPointIterExpr,
+                Multiplicity, OutputExpr, OutputKind, ProjectionExpr, RelExpr, SelectionExpr,
+                SinkId, SourceExpr, SourceId, UnionExpr,
             },
             incremental::dbsp::{ZWeight, zset},
             relation::{TupleValue, ZRowInt},
@@ -49,7 +49,7 @@ mod test {
             TestProgram, UnitRel, person_profession_data, rows, rows_with_weight, table_schema,
         },
     };
-    use ::dbsp::OrdZSet;
+    use ::dbsp::{IndexedZSetReader, OrdZSet};
     use test_utils::{EdgeRel, InputRel, PersonRel, PlainRel, PredRel, ProfessionRel, SetRel};
 
     /// Tap the relation held by the variable `name` as a named runtime output,
@@ -2424,6 +2424,426 @@ mod test {
             );
         }
 
+        Ok(())
+    }
+
+    const SALES: &str = "sales";
+    const AGGREGATED: &str = "aggregated";
+
+    fn sales_schema() -> crate::relational::schema::TableSchema {
+        table_schema(
+            SALES,
+            [
+                ("shop", ScalarType::String),
+                ("item", ScalarType::String),
+                ("price", ScalarType::I64),
+            ],
+            [],
+        )
+    }
+
+    fn sale(shop: &str, item: &str, price: i64, weight: ZWeight) -> ZRowInt {
+        ZRowInt::new(weight, tuple!(shop, item, price)).expect("non-zero weight")
+    }
+
+    fn var(name: &str) -> Expr {
+        Expr::from(VarExpr::new(name))
+    }
+
+    /// Outputs `aggregation` of the `sales` source as `aggregated`.
+    fn aggregation_plan(
+        group_by: Vec<(String, Expr)>,
+        aggregates: Vec<(String, Aggregate)>,
+    ) -> anyhow::Result<Vec<Stmt>> {
+        Ok(vec![Stmt::from(ExprStmt {
+            expr: Expr::from(OutputExpr {
+                id: SinkId::from(AGGREGATED),
+                kind: OutputKind::Channel,
+                relation: Expr::from(AggregateExpr::new(
+                    Expr::from(SourceExpr::new(SALES)),
+                    group_by,
+                    aggregates,
+                )?),
+            }),
+        })])
+    }
+
+    #[test]
+    fn an_aggregation_keeps_each_group_up_to_date() -> anyhow::Result<()> {
+        let plan = aggregation_plan(
+            vec![("shop".to_string(), var("shop"))],
+            vec![
+                ("n".to_string(), Aggregate::count()),
+                (
+                    "total".to_string(),
+                    Aggregate::sum(var("price"), ScalarType::I64),
+                ),
+                ("low".to_string(), Aggregate::min(var("price"))),
+                ("high".to_string(), Aggregate::max(var("price"))),
+                (
+                    "cheapest".to_string(),
+                    Aggregate::arg_min(var("price"), var("item")),
+                ),
+                (
+                    "priciest".to_string(),
+                    Aggregate::arg_max(var("price"), var("item")),
+                ),
+            ],
+        )?;
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+        let source = SourceId::from(SALES);
+        let sink = SinkId::from(AGGREGATED);
+
+        // `x` and `z` tie for the cheapest item of shop `a`, and `x` is the
+        // least of the two. `z` is held twice, which counts for Count and Sum.
+        rt.feed(
+            &source,
+            [
+                sale("a", "x", 3, 1),
+                sale("a", "y", 5, 1),
+                sale("a", "z", 3, 2),
+                sale("b", "w", -4, 1),
+            ],
+        )?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("a", 4_u64, 14_i64, 3_i64, 5_i64, "x", "y") => 1,
+                tuple!("b", 1_u64, -4_i64, -4_i64, -4_i64, "w", "w") => 1,
+            }
+        );
+
+        // Retracting `x` hands the cheapest item to `z`. Shop `b` is untouched
+        // and so has no change.
+        rt.feed(&source, [sale("a", "x", 3, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("a", 4_u64, 14_i64, 3_i64, 5_i64, "x", "y") => -1,
+                tuple!("a", 3_u64, 11_i64, 3_i64, 5_i64, "z", "y") => 1,
+            }
+        );
+
+        // A group without rows has no output row.
+        rt.feed(&source, [sale("b", "w", -4, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("b", 1_u64, -4_i64, -4_i64, -4_i64, "w", "w") => -1,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_global_aggregation_has_one_row_while_its_input_has_any() -> anyhow::Result<()> {
+        let plan = aggregation_plan(
+            vec![],
+            vec![
+                ("n".to_string(), Aggregate::count()),
+                (
+                    "total".to_string(),
+                    Aggregate::sum(var("price"), ScalarType::I64),
+                ),
+            ],
+        )?;
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+        let source = SourceId::from(SALES);
+        let sink = SinkId::from(AGGREGATED);
+
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {},
+            "an empty input has no group, so not even a count of zero"
+        );
+
+        // The sum is zero, but the group has rows, so it has an output row.
+        rt.feed(&source, [sale("a", "x", 2, 1), sale("b", "y", -2, 1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! { tuple!(2_u64, 0_i64) => 1 }
+        );
+
+        rt.feed(&source, [sale("a", "x", 2, -1), sale("b", "y", -2, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! { tuple!(2_u64, 0_i64) => -1 }
+        );
+        Ok(())
+    }
+
+    /// Count and Sum only, so the backend takes its linear path.
+    ///
+    /// Besides the price, it sums two constants of the narrower integer types,
+    /// to cover how a sum widens them: `2_u32` per row to a `u64` (`2n`) and
+    /// `-1_i32` per row to an `i64` (`-n`).
+    fn count_and_sum_per_shop() -> Vec<(String, Aggregate)> {
+        let constant = |value| Expr::from(LiteralExpr { value });
+        vec![
+            ("n".to_string(), Aggregate::count()),
+            (
+                "total".to_string(),
+                Aggregate::sum(var("price"), ScalarType::I64),
+            ),
+            (
+                "twice_n".to_string(),
+                Aggregate::sum(constant(ScalarTypedValue::U32(2)), ScalarType::U64),
+            ),
+            (
+                "minus_n".to_string(),
+                Aggregate::sum(constant(ScalarTypedValue::I32(-1)), ScalarType::I64),
+            ),
+        ]
+    }
+
+    /// Feeds each step's rows into `sales` and collects the output's deltas.
+    fn aggregated_deltas(
+        plan: Vec<Stmt>,
+        steps: &[Vec<ZRowInt>],
+    ) -> anyhow::Result<Vec<OrdZSet<TupleValue>>> {
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+        steps
+            .iter()
+            .map(|rows| {
+                rt.feed(&SourceId::from(SALES), rows.clone())?;
+                rt.commit()?;
+                Ok(rt.output(&SinkId::from("aggregated"))?.view().to_zset())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_linear_aggregation_keeps_each_group_up_to_date() -> anyhow::Result<()> {
+        let plan = aggregation_plan(
+            vec![("shop".to_string(), var("shop"))],
+            count_and_sum_per_shop(),
+        )?;
+        let deltas = aggregated_deltas(
+            plan,
+            &[
+                // Shop `a` sums to zero but has rows, so it has an output row.
+                vec![
+                    sale("a", "x", 3, 1),
+                    sale("a", "y", -3, 1),
+                    sale("b", "z", 5, 2),
+                ],
+                vec![sale("a", "x", 3, -1)],
+                // A group without rows has no output row.
+                vec![sale("b", "z", 5, -2)],
+            ],
+        )?;
+        assert_eq!(
+            deltas,
+            [
+                zset! {
+                    tuple!("a", 2_u64, 0_i64, 4_u64, -2_i64) => 1,
+                    tuple!("b", 2_u64, 10_i64, 4_u64, -2_i64) => 1,
+                },
+                zset! {
+                    tuple!("a", 2_u64, 0_i64, 4_u64, -2_i64) => -1,
+                    tuple!("a", 1_u64, -3_i64, 2_u64, -1_i64) => 1,
+                },
+                zset! {
+                    tuple!("b", 2_u64, 10_i64, 4_u64, -2_i64) => -1,
+                },
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_linear_path_and_the_fold_agree_on_count_and_sum() -> anyhow::Result<()> {
+        let steps = [
+            vec![
+                sale("a", "x", 3, 1),
+                sale("a", "y", -3, 1),
+                sale("b", "z", 5, 2),
+            ],
+            vec![sale("a", "x", 3, -1), sale("c", "w", 0, 1)],
+            vec![sale("b", "z", 5, -2), sale("a", "y", -3, -1)],
+            vec![sale("a", "x", 7, 3)],
+            // Shops `d` and `e` are not bags. Both paths accept them alike:
+            // `d` adds up like a bag of one row and `e` like an empty bag.
+            vec![
+                sale("d", "x", 4, 2),
+                sale("d", "y", 1, -1),
+                sale("e", "x", 1, 1),
+                sale("e", "y", 3, 1),
+                sale("e", "z", 2, -2),
+            ],
+        ];
+        let group_by = || vec![("shop".to_string(), var("shop"))];
+        let linear = aggregated_deltas(
+            aggregation_plan(group_by(), count_and_sum_per_shop())?,
+            &steps,
+        )?;
+        // A Min makes the backend fold. Its column is dropped for comparing.
+        let mut with_min = count_and_sum_per_shop();
+        with_min.push(("low".to_string(), Aggregate::min(var("price"))));
+        let folded = aggregated_deltas(aggregation_plan(group_by(), with_min)?, &steps)?
+            .into_iter()
+            .map(|delta| {
+                let rows = delta
+                    .iter()
+                    .map(|(mut row, (), weight)| {
+                        row.data.pop();
+                        ::dbsp::utils::Tup2(row, weight)
+                    })
+                    .collect();
+                OrdZSet::from_keys((), rows)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(linear, folded);
+        Ok(())
+    }
+
+    #[test]
+    fn an_aggregation_fails_loudly_at_runtime() -> anyhow::Result<()> {
+        let fails_with = |aggregates: Vec<(String, Aggregate)>,
+                          rows: Vec<ZRowInt>,
+                          message: &str|
+         -> anyhow::Result<()> {
+            let plan = aggregation_plan(vec![], aggregates)?;
+            let mut rt =
+                Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+            rt.feed(&SourceId::from(SALES), rows)?;
+            let error = rt.commit().expect_err(message);
+            assert!(
+                error.to_string().contains(message),
+                "expected '{message}', got: {error}"
+            );
+            Ok(())
+        };
+        let null_price = || ZRowInt::new(1, tuple!("a", "x", ())).expect("non-zero weight");
+        let sum = (
+            "total".to_string(),
+            Aggregate::sum(var("price"), ScalarType::I64),
+        );
+        let min = ("low".to_string(), Aggregate::min(var("price")));
+
+        let cases = [
+            (
+                vec![sale("a", "x", i64::MAX, 1), sale("a", "y", 1, 1)],
+                "does not fit its result type i64",
+            ),
+            (vec![sale("a", "x", 3, -1)], "weights add up to -1"),
+            (
+                vec![sale("a", "x", 3, 1), sale("a", "y", 5, -1)],
+                "weights add up to 0, but whose sums do not",
+            ),
+            (vec![null_price()], "has to be an integer"),
+        ];
+        for (rows, message) in cases {
+            // The sum alone takes the linear path, and next to a Min the fold.
+            fails_with(vec![sum.clone()], rows.clone(), message)?;
+            fails_with(vec![sum.clone(), min.clone()], rows, message)?;
+        }
+        fails_with(
+            vec![min],
+            vec![null_price()],
+            "An extremum's arguments must not be null",
+        )?;
+        Ok(())
+    }
+
+    /// Starting at node 0, repeatedly moves from a node to what `next`
+    /// computes over the node's outgoing `edges`, until a node has none. `next`
+    /// is computed inside the fixed point's step, so the aggregation runs in
+    /// the nested circuit. Returns the nodes visited.
+    fn follow_from_node_zero(
+        edges: &[(u64, u64)],
+        next: Aggregate,
+    ) -> anyhow::Result<OrdZSet<TupleValue>> {
+        let seed = ConstantExpr::set(
+            table_schema("seed", [("node", ScalarType::U64)], []),
+            [tuple!(0_u64)],
+        )?;
+        let edges = ConstantExpr::set(
+            table_schema(
+                "edges",
+                [("from", ScalarType::U64), ("to", ScalarType::U64)],
+                [],
+            ),
+            edges.iter().map(|(from, to)| tuple!(*from, *to)),
+        )?;
+        let successor = AggregateExpr::new(
+            Expr::from(edges),
+            vec![("from".to_string(), var("from"))],
+            vec![("to".to_string(), next)],
+        )?;
+
+        let plan = vec![
+            Stmt::from(VarStmt {
+                name: "chain".to_string(),
+                initializer: Some(self_recursion(
+                    "chain",
+                    Expr::from(seed),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: var("chain"),
+                            alias: "cur".to_string(),
+                        }),
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(successor),
+                            alias: "next".to_string(),
+                        }),
+                        on: vec![(var("node"), var("from"))],
+                        attributes: Some(vec![("node".to_string(), var("next.to"))]),
+                    }),
+                )),
+            }),
+            output_stmt("chain"),
+        ];
+
+        let mut rt = Pipeline::incremental().runtime(&mut TestProgram::new(plan, []))?;
+        rt.commit()?;
+        Ok(rt.output(&SinkId::from("chain"))?.view().to_zset())
+    }
+
+    #[test]
+    fn a_folded_aggregation_works_inside_a_fixed_point() -> anyhow::Result<()> {
+        // Follow each node's least successor: 0 -> 1 -> 3.
+        let visited = follow_from_node_zero(
+            &[(0, 2), (0, 1), (1, 4), (1, 3), (2, 5)],
+            Aggregate::min(var("to")),
+        )?;
+        assert_eq!(
+            visited,
+            zset! {
+                tuple!(0_u64) => 1,
+                tuple!(1_u64) => 1,
+                tuple!(3_u64) => 1,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_linear_aggregation_works_inside_a_fixed_point() -> anyhow::Result<()> {
+        // Move from each node to the node numbered like its number of
+        // successors: 0 has 2, 2 has 1, 1 has 3, and 3 has none.
+        let visited = follow_from_node_zero(
+            &[(0, 10), (0, 11), (2, 12), (1, 13), (1, 14), (1, 15)],
+            Aggregate::count(),
+        )?;
+        assert_eq!(
+            visited,
+            zset! {
+                tuple!(0_u64) => 1,
+                tuple!(2_u64) => 1,
+                tuple!(1_u64) => 1,
+                tuple!(3_u64) => 1,
+            }
+        );
         Ok(())
     }
 }

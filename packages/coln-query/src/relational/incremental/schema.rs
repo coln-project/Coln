@@ -413,6 +413,20 @@ impl StreamSchema {
             tuple: self.tuple.join(&other.tuple),
         }
     }
+    /// Keyed by the group-by attributes. The tuple holds the group-by
+    /// attributes followed by the aggregates, so it is the full output row.
+    pub fn aggregate(
+        &self,
+        group_by: impl IntoIterator<Item = String>,
+        aggregates: impl IntoIterator<Item = String>,
+    ) -> Self {
+        let group_by: Vec<String> = group_by.into_iter().collect();
+        Self {
+            name: format!("[{}-aggregated]", self.name),
+            key: group_by.iter().cloned().collect(),
+            tuple: group_by.into_iter().chain(aggregates).collect(),
+        }
+    }
     pub fn anti_join(&self, other: &Self, key_fields: impl IntoIterator<Item = String>) -> Self {
         // We do not need to store the key in the schema, as it is not used
         // in the anti-join.
