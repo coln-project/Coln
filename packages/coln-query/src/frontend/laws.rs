@@ -5,24 +5,29 @@
 //! Laws, a Datalog extension for implications a program expects to hold and
 //! reports the violations of. See [`Law`].
 
-use super::{Atom, Bind, Conjunction, Identifiable, Language, Predicate, Prop, Rule, TypedVar};
+use super::{
+    Atom, Bind, Conjunction, IdOf, Identifiable, Language, Predicate, Prop, Rule, TypedVar,
+};
+use std::collections::HashSet;
 
 /// A law `antecedent => consequent`. Similar to a [`Rule`]'s body, the
-/// antecedent and the consequent are each a [`Conjunction`] of atoms and
-/// conditions.
+/// antecedent and the consequent are each a [`Conjunction`] of [atoms](Atom)
+/// and [conditions](super::Cond), also united under their umbrella term
+/// [proposition](Prop).
 ///
 /// The expectation of a law is that the implication holds. Where it does
 /// _not_, its violations are reported: the assignments of the antecedent's
 /// variables for which the consequent does not hold, that is,
 /// `!(antecedent => consequent)`. [`lower`](Self::lower) derives them by
 /// ordinary [rules](Rule). Due to the negation, this extension requires
-/// Datalog with negation, and coln-query implements stratified negation.
+/// Datalog with negation, and coln-query happens to implement stratified
+/// negation.
 ///
 /// The consequent is negated as a whole, `!(c₁, ..., cₙ)`, which no single rule
-/// body can express due to DeMorgan's laws. Hence, the consequent becomes a
-/// helper predicate of its own, named by [`Language::derive_pred_id`] with the
-/// tag `consequent`, and the law's rule negates that one atom. For a law `m`,
-/// in FLIR's naming:
+/// body can express due to DeMorgan's laws and (a lack of) parenthesis
+/// (support) in rule bodies. Hence, the consequent becomes a helper predicate
+/// of its own, named by [`Language::derive_pred_id`] with the tag `consequent`,
+/// and the law's rule negates that one atom. For a law `m`, in FLIR's naming:
 ///
 /// ```text
 /// m#consequent(x) :- t(_, _, x), x == 1.
@@ -31,15 +36,25 @@ use super::{Atom, Bind, Conjunction, Identifiable, Language, Predicate, Prop, Ru
 ///
 /// The helper's body is the antecedent joined with the consequent, and its
 /// columns are the law's violation variables, which are what the negated atom
-/// matches on. A variable only the consequent grounds is projected away, which
-/// makes it existential.
+/// matches on. A variable only the consequent grounds is projected away in
+/// the helper's head, which makes it existential.
 ///
 /// The antecedent in the helper's body does not change the result, as the
 /// law's rule only checks the helper for assignments of the antecedent anyway.
 /// It is there to limit the helper to those assignments. Without it, a
-/// consequent such as `Ev(a), Ev(b), Ev(c)` derives the cross product of `Ev`
+/// consequent such as `r(a), r(b), r(c)` derives the cross product of `r`
 /// with itself, no matter how few assignments the antecedent has. The price is
 /// computing the antecedent twice.
+///
+/// The exception is a consequent sharing no variable with the antecedent. Its
+/// helper is the consequent alone, with no column and at most one row, as
+/// joining the antecedent would only turn it into a cross product with it.
+///
+/// A consequent sharing variables with the antecedent in some propositions
+/// but not in others, such as `u(x), v(y)` for the antecedent `t(x)`, still
+/// yields a cross product in the helper. Evaluating `v(y)` on its own is a
+/// general optimization of rule bodies rather than a matter of laws and, hence,
+/// not done in here (and not yet at all!).
 ///
 /// No helper is needed, and the consequent is _inlined_ negated into the law's
 /// rule instead, if:
@@ -92,10 +107,11 @@ impl<L: Language> Law<L> {
         consequent: Conjunction<L>,
         meta: L::RuleMeta,
     ) -> Self {
-        let grounded = antecedent.grounded_vars();
+        let grounded: HashSet<&IdOf<L::Var>> =
+            antecedent.grounded_vars().map(Identifiable::id).collect();
         let violation_vars = vars
             .into_iter()
-            .filter(|var| grounded.contains_key(var.id()))
+            .filter(|var| grounded.contains(var.id()))
             .collect();
         Self {
             name,
@@ -128,14 +144,11 @@ impl<L: Language> Law<L> {
             "law '{name}' has an empty consequent, which holds trivially"
         );
 
-        let grounded = antecedent.grounded_vars();
+        let grounded: HashSet<&IdOf<L::Var>> =
+            antecedent.grounded_vars().map(Identifiable::id).collect();
+        let shares_vars = consequent.vars().any(|var| grounded.contains(var.id()));
         let consequent = match <[_; 1]>::try_from(consequent.0) {
-            Ok([lone])
-                if lone
-                    .as_ref()
-                    .vars()
-                    .all(|var| grounded.contains_key(var.id())) =>
-            {
+            Ok([lone]) if lone.as_ref().vars().all(|var| grounded.contains(var.id())) => {
                 antecedent.push(!lone);
                 None
             }
@@ -144,19 +157,25 @@ impl<L: Language> Law<L> {
         };
 
         let helper = consequent.map(|consequent| {
-            let helper_body: Conjunction<L> =
-                antecedent.clone().into_iter().chain(consequent).collect();
-            // The antecedent grounds every violation var, so the helper has
-            // all of them as columns.
+            // Joined with the antecedent, the helper's body grounds every
+            // violation var, so the helper has all of them as columns.
+            // Otherwise, its body uses none of them.
+            let (helper_vars, helper_body): (&[L::Var], Conjunction<L>) = match shares_vars {
+                true => (
+                    &violation_vars,
+                    antecedent.clone().into_iter().chain(consequent).collect(),
+                ),
+                false => (&[], consequent),
+            };
             let helper_name = L::derive_pred_id(&name, "consequent");
-            let helper_fields = || violation_vars.iter().cloned().map(Bind::Var);
+            let helper_fields = || helper_vars.iter().cloned().map(Bind::Var);
             antecedent.push(Prop::Atom(Atom::new_negated(
                 helper_name.clone(),
                 helper_fields().enumerate(),
             )));
             Predicate {
                 name: helper_name.clone(),
-                columns: violation_vars.iter().map(TypedVar::column).collect(),
+                columns: helper_vars.iter().map(TypedVar::column).collect(),
                 rules: vec![Rule {
                     id: L::derive_rule_id(&rule_id, "consequent"),
                     head: Atom::new_head(helper_name, helper_fields().collect()),
@@ -236,6 +255,19 @@ mod tests {
             (
                 ".decl m(x: u64)\nm(x) :- t(x), !m#consequent(x).".into(),
                 Some(".decl m#consequent(x: u64)\nm#consequent(x) :- t(x), u(x, y).".into()),
+            )
+        );
+    }
+
+    #[test]
+    fn a_consequent_sharing_no_variable_does_not_join_the_antecedent() {
+        // The helper has no column, so its negation matches on nothing, and
+        // joining `t(x)` would only make it a cross product.
+        assert_eq!(
+            lowered(law(&["x", "y"], &["t(x)"], &["u(y)", "v(y)"])),
+            (
+                ".decl m(x: u64)\nm(x) :- t(x), !m#consequent().".into(),
+                Some(".decl m#consequent()\nm#consequent() :- u(y), v(y).".into()),
             )
         );
     }

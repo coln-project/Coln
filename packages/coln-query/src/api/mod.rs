@@ -669,19 +669,19 @@ mod test {
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let derived = tx0.take_derived_data_delta();
-        // The reflexive rows have two derivations each, `lift` and `refl`,
-        // which the incremental backend counts.
+        // The reflexive rows have two derivations each, `lift` and `refl`, but
+        // a predicate with several rules is a set, so each is reported once.
         assert_eq!(
             derived["init.connection-info.red-red-over"],
             [
-                derived_row(2, &[&r0, &x0, &r0, &x0]),
-                derived_row(2, &[&r1, &x1, &r1, &x1]),
+                derived_row(1, &[&r0, &x0, &r0, &x0]),
                 derived_row(1, &[&r0, &x0, &r1, &x1]),
+                derived_row(1, &[&r1, &x1, &r1, &x1]),
             ]
         );
         assert_eq!(
             derived["init.connection-info.blue-blue-over"],
-            [derived_row(2, &[&b0, &y0, &b0, &y0])]
+            [derived_row(1, &[&b0, &y0, &b0, &y0])]
         );
 
         let mut tx1 = Tx::empty();
