@@ -1,0 +1,43 @@
+-- elaborated
+global entry named Example
+in mode: Conjunctive
+type: Theory
+value: sig
+  def X : Set := Int
+  value : X
+  def copy : X := value
+end
+global entry named example
+in mode: Conjunctive
+type: Example
+value: [value := 7]
+global entry named Aliases
+in mode: Conjunctive
+type: (prefix : Int) -> Theory
+value: prefix => sig
+  x : Int
+  def first : Int := x
+  def shadow : (first : Int) -> Int := first => first
+  def captured : (x : Int) -> Int := x => first
+  def parameter : Int := prefix
+end
+global entry named aliases
+in mode: Conjunctive
+type: Aliases 23
+value: [x := 17]
+global entry named Boxes
+in mode: Conjunctive
+type: Theory
+value: sig
+  def Box : (X : Set) -> Set := X => sig
+    value : X
+  end
+  box : Box Int
+  def unbox : Int := box.value
+end
+global entry named boxes
+in mode: Conjunctive
+type: Boxes
+value: [box := [value := 7]]
+
+-- messages

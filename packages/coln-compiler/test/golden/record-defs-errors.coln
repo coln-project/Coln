@@ -1,0 +1,51 @@
+attr expected-error "E0314"
+theory ForwardDefinition := sig
+  def a : Int := b
+  def b : Int := 1
+end
+
+attr expected-error "E0314"
+theory RecursiveDefinition := sig
+  def a : Int := a
+end
+
+# A definition cannot be supplied as a field.
+theory WithDefinition := sig
+  def A : Set := Int
+end
+
+attr expected-error "E0306"
+def supplied-definition : WithDefinition := struct
+  A := Int
+end
+
+attr expected-error "E0316"
+theory InductiveCapture (^i x : Int) := sig
+  def copied : Int := x
+end
+
+attr expected-error "E0300"
+theory WrongBody := sig
+  x : Int
+  def selected : String := x
+end
+
+attr expected-error "E0206"
+theory ModifiedDefinition := sig
+  ind def value : Int := 1
+end
+
+attr expected-error "E0311"
+theory HigherOrderCapture := sig
+  F : Set -> Set
+  def value : Int := 1
+end
+
+theory Indexed (n : Int) := sig
+end
+
+attr expected-error "E0316"
+ind theory LockedAlias := sig
+  def n : Int := 17
+  def fresh : Indexed n := init (Indexed n)
+end

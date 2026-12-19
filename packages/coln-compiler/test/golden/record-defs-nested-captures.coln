@@ -1,0 +1,65 @@
+# saved captures A from Capture and seed from Local.
+theory Capture := sig
+  A : Set
+  def Local : Set := sig
+    seed : A
+    def Box : Set := sig
+      def saved : A := seed
+    end
+    box : Box
+  end
+end
+
+def capture : Capture := struct
+  A := Int
+end
+
+def local : capture.Local := struct
+  seed := 17
+  box := struct
+  end
+end
+
+assert_eq local.box.saved = 17
+
+# Readback must preserve both the captured field A and the argument Y.
+theory Readback := sig
+  A : Set
+  def Local (Y : Set) : Set := sig
+    def Box : Set := sig
+      value : Y
+    end
+    box : Box
+  end
+end
+
+# The unused parameter puts Local under an extra binder.
+def local-type (m : Readback) (unused : Int) : Set := m.Local String
+
+def rebuild (m : Readback) (l : m.Local String) : local-type m 99 := struct
+  box := l.box
+end
+
+# A parameter can depend on an earlier member.
+theory DependentArgument := sig
+  A : Set
+  def F (X : Set) : Set := sig
+    value : X
+  end
+  def Local (x : F A) : Set := sig
+    def copied : A := x.value
+  end
+end
+
+def model : DependentArgument := struct
+  A := Int
+end
+
+def argument : model.F Int := struct
+  value := 17
+end
+
+def argument-local : model.Local argument := struct
+end
+
+assert_eq argument-local.copied = 17

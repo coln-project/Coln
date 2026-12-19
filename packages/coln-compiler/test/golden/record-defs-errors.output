@@ -1,0 +1,51 @@
+-- elaborated
+global entry named WithDefinition
+in mode: Conjunctive
+type: Theory
+value: sig
+  def A : Set := Int
+end
+global entry named Indexed
+in mode: Conjunctive
+type: (n : Int) -> Theory
+value: n => sig
+end
+
+-- messages
+
+expected error[E0314]: no such variable b in scope
+3 |   def a : Int := b
+3 |                  ^
+
+expected error[E0314]: no such variable a in scope
+9 |   def a : Int := a
+9 |                  ^
+
+expected error[E0306]: expected 0 fields, got:  1
+18 | def supplied-definition : WithDefinition := struct
+18 |                                             ^^^^^^
+19 |   A := Int
+19 | ^^^^^^^^^^
+20 | end
+20 | ^^^
+
+expected error[E0316]: cannot use inductively bound variable in a conjunctive context
+24 |   def copied : Int := x
+24 |                       ^
+
+expected error[E0300]: expected type String, but got type Int
+30 |   def selected : String := x
+30 |                            ^
+types String and Int are not equal because unequal builtin types
+
+expected error[E0206]: definitions inherit the enclosing mode and do not accept modifiers
+35 |   ind def value : Int := 1
+35 |   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+expected error[E0311]: cannot capture binding F in a record definition: higher-order theories are not supported
+41 |   def value : Int := 1
+41 |   ^^^^^^^^^^^^^^^^^^^^
+
+expected error[E0316]: cannot use inductively bound variable in a conjunctive context
+50 |   def fresh : Indexed n := init (Indexed n)
+50 |                                          ^

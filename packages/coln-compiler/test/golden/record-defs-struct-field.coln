@@ -1,0 +1,23 @@
+# A record-def constructs a model whose type-valued field contains
+# another definition. Its declaration path passes through the struct field.
+theory Wrapper := sig
+  A : Set
+end
+
+theory Structured := sig
+  def wrapper : Wrapper := struct
+    A := sig
+      def Inner : Set := sig
+        value : Int
+      end
+    end
+  end
+end
+
+def structured : Structured := struct
+end
+
+def structured-wrapper : structured.wrapper.A := struct
+end
+
+def inner-type : Set := structured-wrapper.Inner

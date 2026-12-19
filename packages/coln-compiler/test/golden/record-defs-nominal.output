@@ -1,0 +1,135 @@
+-- elaborated
+global entry named Members
+in mode: Conjunctive
+type: Theory
+value: sig
+  def A : Set := sig
+    value : Int
+  end
+  def B : Set := sig
+    value : Int
+  end
+end
+global entry named members
+in mode: Conjunctive
+type: Members
+value: []
+global entry named Other
+in mode: Conjunctive
+type: Theory
+value: sig
+  def A : Set := sig
+    value : Int
+  end
+end
+global entry named other
+in mode: Conjunctive
+type: Other
+value: []
+global entry named Renamed
+in mode: Conjunctive
+type: Theory
+value: Members
+global entry named renamed
+in mode: Conjunctive
+type: Members
+value: members
+global entry named Fields
+in mode: Conjunctive
+type: Theory
+value: sig
+  before : Int
+  def A : Set := sig
+  end
+  after : Int
+end
+global entry named model
+in mode: Conjunctive
+type: (x y : Int) -> Fields
+value: x => y => [before := x, after := y]
+global entry named Families
+in mode: Conjunctive
+type: Theory
+value: sig
+  def Family : (n : Int) -> Set := n => sig
+  end
+end
+global entry named families
+in mode: Conjunctive
+type: Families
+value: []
+global entry named Outer
+in mode: Conjunctive
+type: Theory
+value: sig
+  seed : Int
+  def Box : Set := sig
+    value : Int
+    def Inner : Set := sig
+    end
+  end
+  box : Box
+end
+global entry named original
+in mode: Conjunctive
+type: Outer
+value: [seed := 1, box := [value := 7]]
+global entry named update
+in mode: Conjunctive
+type: (m : Outer) -> (value : Int) -> Outer
+value: m => value => [seed := m.seed, box := [value := value]]
+global entry named Empty
+in mode: Conjunctive
+type: Theory
+value: sig
+end
+global entry named first
+in mode: Conjunctive
+type: Empty
+value: []
+global entry named second
+in mode: Conjunctive
+type: Empty
+value: []
+global entry named Eta
+in mode: Conjunctive
+type: (m : Empty) -> Theory
+value: m => sig
+  def A : Set := sig
+  end
+end
+global entry named eta-first
+in mode: Conjunctive
+type: Eta first
+value: []
+global entry named eta-second
+in mode: Conjunctive
+type: Eta second
+value: []
+
+-- messages
+
+expected error[E0318]: conversion assertion failed
+15 | assert_eq members.A = members.B
+15 | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Members.A and Members.B are not equal 
+
+expected error[E0318]: conversion assertion failed
+28 | assert_eq members.A = other.A
+28 | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Members.A and Other.A are not equal 
+
+expected error[E0318]: conversion assertion failed
+51 | assert_eq (model 1 7).A = (model 2 7).A
+51 | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+values 1 and 2 are not equal because unequal literals
+
+expected error[E0318]: conversion assertion failed
+65 | assert_eq families.Family 3 = families.Family 4
+65 | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+values 3 and 4 are not equal because unequal literals
+
+expected error[E0318]: conversion assertion failed
+95 | assert_eq original.box.Inner = (update original 8).box.Inner
+95 | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+values 7 and 8 are not equal because unequal literals
