@@ -69,7 +69,8 @@ instance Core El Ty where
     let s = S.RecordType rt.level (fmap entry rt.entries)
         entry (S.Fields names ty) = S.Fields names ty.stx
         entry (S.Definition name mode member) = S.Definition name mode (S.RecordDefinition member.typ.stx member.rhs.stx member.helperApplication.stx)
-     in M (S.Record s)
+     in M
+          (S.Record s)
           (V.epure (V.Record (compileRecordType s vs)))
   equality eq =
     M

@@ -241,11 +241,13 @@ expandRecordWith rt field = fromList (go rt.capture rt.entries)
 
 expandRecord :: RecordType -> Neutral -> Dict (El N)
 expandRecord rt n = expandRecordWith rt field
- where field x ty = reflect n.head (Proj rt.level n.spine x) ty ((`proj` x) <$> n.description)
+ where
+  field x ty = reflect n.head (Proj rt.level n.spine x) ty ((`proj` x) <$> n.description)
 
 expandInitRecord :: RecordType -> InitNeutral -> Dict (El N)
 expandInitRecord rt n = expandRecordWith rt field
- where field x ty = reflectInit n.name (Proj rt.level n.spine x) ty
+ where
+  field x ty = reflectInit n.name (Proj rt.level n.spine x) ty
 
 extendLocalsByEntry :: El N -> Locals -> RecordEntry -> Locals
 extendLocalsByEntry r vs = \case

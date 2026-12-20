@@ -34,8 +34,8 @@ library
     Coln.Elaborator.Debug
     Coln.Elaborator.Diagnostics
     Coln.Elaborator.Environment
-    Coln.Elaborator.RecordDefinition
     Coln.Elaborator.Judgment
+    Coln.Elaborator.RecordDefinition
     Coln.Elaborator.Rules.Builtin
     Coln.Elaborator.Rules.Equality
     Coln.Elaborator.Rules.Function
