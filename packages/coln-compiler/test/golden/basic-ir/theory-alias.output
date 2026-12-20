@@ -9,15 +9,21 @@ global entry named Alias
 in mode: Conjunctive
 type: Theory
 value: Base
-realm named TRealm
+global entry named T
+in mode: Conjunctive
+type: Theory
+value: sig
+  model : Alias
+end
+root theory named T
 lowered: flatrealm
   entities
-    table root.X := []
+    table root.model.X := []
   end
   definitions
   end
   rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
+    enforced root.model.X.foreignKey := root.model.X [] ⊢ ⊤
   end
 end
 

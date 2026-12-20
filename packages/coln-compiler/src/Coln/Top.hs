@@ -24,6 +24,7 @@ import Coln.MIR.Top (coreToMIR, interpGlobals)
 import Coln.SIR.Realm qualified as SIR
 import Coln.SIR.Top (mirToSIR)
 
+import Data.Map.Ordered qualified as OMap
 import Prettyprinter.Render.Text (renderStrict)
 
 loadRealmsFromFile :: Reporter ColnCode -> File -> IO (OMap Name SIR.Realm)
@@ -39,7 +40,7 @@ lowerRealm globals realm = do
 lowerRealms :: Globals -> OMap Name SIR.Realm
 lowerRealms globals = do
   let globalEnv = interpGlobals globals
-  fmap (mirToSIR . coreToMIR globalEnv) globals.realms
+  OMap.fromList $ map (fmap (mirToSIR . coreToMIR globalEnv)) (rootTheories globals)
 
 render :: DDoc -> Text
 render = renderStrict . layoutPretty defaultLayoutOptions

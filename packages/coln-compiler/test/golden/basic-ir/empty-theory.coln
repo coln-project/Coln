@@ -1,5 +1,2 @@
-theory T := sig
-end
-
-realm TRealm @ T
+root theory T := sig
 end

@@ -10,7 +10,7 @@ type: Theory
 value: sig
   unit : Unit
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root := [] primarykey []

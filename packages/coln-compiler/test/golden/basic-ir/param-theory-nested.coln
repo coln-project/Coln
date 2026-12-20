@@ -6,10 +6,7 @@ theory Pointed (X : Set) := sig
   inner : PointOf X
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   outer : Pointed X
-end
-
-realm TRealm @ T
 end

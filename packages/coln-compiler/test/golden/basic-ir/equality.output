@@ -8,7 +8,7 @@ value: sig
   y : V
   eq : x = y
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.V := []

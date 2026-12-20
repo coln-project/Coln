@@ -8,10 +8,7 @@ def fixed : Payload := struct
   rank := 1
 end
 
-theory T := sig
+root theory T := sig
   E : Payload -> Set
   selected : E fixed
-end
-
-realm TRealm @ T
 end

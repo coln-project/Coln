@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as RuleLiteralsRealm from "../../../coln-compiler/test/golden/basic-ir/rule-literals.ts.output/TRealm.ts";
+import * as RuleLiteralsRealm from "../../../coln-compiler/test/golden/basic-ir/rule-literals.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 const count = { tag: "int", value: 19 } as const;

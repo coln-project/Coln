@@ -15,7 +15,7 @@ value: sig
   make : P -> Q -> And P Q
   projectLeft : And P Q -> P
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.P := [] primarykey []

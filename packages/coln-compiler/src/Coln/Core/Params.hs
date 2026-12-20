@@ -227,10 +227,5 @@ data Attr = AttrExpectedError Text
 instance DPretty Attr where
   dpretty (AttrExpectedError e) = "expected-error" <+> pretty e
 
--- Definition scope
---------------------------------------------------------------------------------
-
-type data DefinitionScope = Local | Global
-
 newtype DefinitionId = DefinitionId Path
   deriving (Eq, Ord, Show)

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as ParamTheoryNestedRealm from "../../../coln-compiler/test/golden/basic-ir/param-theory-nested.ts.output/TRealm.ts";
+import * as ParamTheoryNestedRealm from "../../../coln-compiler/test/golden/basic-ir/param-theory-nested.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("param-theory-nested", () => {

@@ -1,9 +1,6 @@
 def Truth : Prop := sig
 end
 
-theory T := sig
+root theory T := sig
   truth : Truth
-end
-
-realm TRealm @ T
 end

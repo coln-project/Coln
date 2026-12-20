@@ -8,7 +8,7 @@ value: sig
   intFact : IntFact 19
   stringFact : StringFact "zombocom"
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.IntFact := [a : Int] primarykey [a]

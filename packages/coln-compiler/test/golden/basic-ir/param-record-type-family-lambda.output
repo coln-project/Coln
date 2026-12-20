@@ -11,7 +11,7 @@ type: Theory
 value: sig
   boxed : (x : Int) -> Box Int x (y => String) -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.boxed := [x : Int, a.value : String]

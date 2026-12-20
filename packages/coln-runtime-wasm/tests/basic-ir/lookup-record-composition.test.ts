@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as LookupRecordCompositionRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-record-composition.ts.output/TRealm.ts";
+import * as LookupRecordCompositionRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-record-composition.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("lookup-record-composition", { expectFailure: true }, () => {

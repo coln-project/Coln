@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as LookupArgumentProjectionRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-argument-projection.ts.output/TRealm.ts";
+import * as LookupArgumentProjectionRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-argument-projection.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("lookup-argument-projection", () => {

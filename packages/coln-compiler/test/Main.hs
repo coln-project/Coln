@@ -55,30 +55,30 @@ goldenTests = do
 render :: DDoc -> LBS.ByteString
 render = TLE.encodeUtf8 . renderLazy . layoutPretty defaultLayoutOptions
 
-prettyEntry :: (Name, Definition Global) -> DDoc
-prettyEntry (x, (Definition t a _ m attrs)) =
+prettyEntry :: (Name, Definition) -> DDoc
+prettyEntry (x, def) =
   vsep $
     [ "global entry named" <+> dpretty x
-    , "in mode:" <+> dpretty m
+    , "in mode:" <+> dpretty def.mode
     ]
-      ++ (["attrs:" <+> vsep (dpretty <$> attrs) | not (null attrs)])
-      ++ [ "type:" <+> prtIn (CtxShape 0 BwdNil) a
-         , "value:" <+> dprettyWithNames mempty t.stx
+      ++ (["attrs:" <+> vsep (dpretty <$> def.attrs) | not (null def.attrs)])
+      ++ [ "type:" <+> prtIn (CtxShape 0 BwdNil) def.ty
+         , "value:" <+> dprettyWithNames mempty def.body.stx
          ]
 
 prettyRealm :: Globals -> (Name, Realm) -> DDoc
 prettyRealm ge (x, r) = do
   let ir = generateIr (lowerRealm ge r)
   vsep
-    [ "realm named" <+> dpretty x
+    [ "root theory named" <+> dpretty x
     , "lowered:" <+> dpretty ir
     ]
 
 prettyDecls :: Globals -> DDoc
 prettyDecls ge =
   vsep $
-    (prettyEntry <$> toList ge)
-      ++ (prettyRealm ge <$> OMap.assocs ge.realms)
+    (prettyEntry <$> sourceDefinitions ge)
+      ++ (prettyRealm ge <$> rootTheories ge)
 
 loadGlobals :: FilePath -> IO (Globals, Text)
 loadGlobals fp = do

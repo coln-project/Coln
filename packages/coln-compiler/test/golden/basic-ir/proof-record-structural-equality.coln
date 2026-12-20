@@ -9,10 +9,7 @@ def Comparison (X : Set) : Set := sig
   same : first = second
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   comparison : Comparison X
-end
-
-realm TRealm @ T
 end

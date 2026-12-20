@@ -7,7 +7,7 @@ module Coln.REPL (runRepl) where
 import Coln.Common
 import Coln.Core.Globals
 import Coln.Core.Memoed
-import Coln.Core.Params (CtxShape (..), DefinitionScope (..), Mode (..), N)
+import Coln.Core.Params (CtxShape (..), Mode (..), N)
 import Coln.Core.Print (DPrettyWithNames (dprettyWithNames), prtIn)
 import Coln.Diagnostics
 import Coln.Elaborator.Environment (emptyElabEnv)
@@ -24,7 +24,6 @@ import Data.Function
 import Data.Functor
 import Data.Functor.Contravariant
 import Data.List hiding (lookup)
-import Data.Map.Ordered qualified as OMap
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
 import Diagnostician.Terminal (terminalReporter)
@@ -59,7 +58,7 @@ runRepl =
   completer =
     Prefix
       ( wordCompleter \s -> do
-          names <- gets $ map fst . toList
+          names <- gets $ map fst . sourceDefinitions
           let nameStrings = map (\n -> mconcat ((<> "/") . T.unpack <$> n.init) <> T.unpack n.last) names
           pure $ filter (s `isPrefixOf`) $ cmdStrings <> nameStrings
       )
@@ -80,11 +79,9 @@ eval file = do
       diagEnv = envFor id
     case ntn of
       -- register declaration
-      Decl name _ _ -> do
+      MDecl _ name _ _ -> do
         put =<< liftIO (execElab (decl diagEnv ntn) ge)
-        tell [name]
-      -- ignore realms
-      Block "realm" _ _ _ -> pure ()
+        when (name == "def" || name == "theory") (tell [name])
       -- evaluate expression
       _ ->
         liftIO do
@@ -101,23 +98,17 @@ eval file = do
   envFor f = DiagnosticEnv (reporter f) file
   reporter translator = contramap translator $ terminalReporter stdout
 
-prettyEntry :: (Name, Definition Global) -> DDoc
-prettyEntry (x, Definition t a _ _ _) =
+prettyEntry :: (Name, Definition) -> DDoc
+prettyEntry (x, def) =
   vsep
-    [ "global entry named" <+> dpretty x
-    , "type:" <+> prtIn (CtxShape 0 BwdNil) a
-    , "value:" <+> dprettyWithNames mempty t.stx
+    [ label <+> dpretty x
+    , "type:" <+> prtIn (CtxShape 0 BwdNil) def.ty
+    , "value:" <+> dprettyWithNames mempty def.body.stx
     ]
-
-prettyRealm :: (Name, Realm) -> DDoc
-prettyRealm (x, r) =
-  vsep
-    [ "realm named" <+> dpretty x
-    , "generators:" <+> dpretty r
-    ]
+ where
+  label
+    | def.isRootTheory = "root theory named"
+    | otherwise = "global entry named"
 
 prettyDecls :: Globals -> DDoc
-prettyDecls ge =
-  vsep $
-    (prettyEntry <$> toList ge)
-      ++ (prettyRealm <$> OMap.assocs ge.realms)
+prettyDecls = vsep . map prettyEntry . sourceDefinitions

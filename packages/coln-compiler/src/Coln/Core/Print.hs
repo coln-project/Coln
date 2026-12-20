@@ -5,8 +5,6 @@
 
 module Coln.Core.Print where
 
-import Data.Map.Ordered qualified as OMap
-
 import Coln.Common
 import Coln.Core.Globals
 import Coln.Core.Memoed (Memoed (..))
@@ -156,24 +154,6 @@ instance (ToNotationTop a) => ToNotationTop (Trie a) where
       [N.Infix (N.Ident x ()) (N.Keyword "=" ()) (toNotationTop t) | (x, t) <- toList d]
       ()
 
-instance ToNotationTop Realm where
-  toNotationTop r =
-    N.Block
-      "realm"
-      Nothing
-      (go (BwdNil :> "root") (OMap.assocs r.realmDefinitions))
-      ()
-   where
-    toAnn Conjunctive = []
-    toAnn Inductive = ["ind"]
-    go _ [] = []
-    go xs ((x, d) : ds) = do
-      let body = toNotation xs d.body.stx
-      let ty = toNotation xs $ readb (length xs) d.ty
-      let head = N.Infix (N.Ident x ()) (N.Keyword ":" ()) ty
-      let def = N.MDecl (toAnn d.mode) "def" (N.Infix head (N.Keyword ":=" ()) body) ()
-      def : go (xs :> x) ds
-
 -- DPrettyWithNames
 --------------------------------------------------------------------------------
 
@@ -191,9 +171,6 @@ instance DPrettyWithNames (Ty e) where
 
 instance DPrettyWithNames TypeBehavior where
   dprettyWithNames xs t = N.dprettyWithConfigs readConfig lexConfig $ toNotation xs t
-
-instance DPretty Realm where
-  dpretty r = N.dprettyWithConfigs readConfig lexConfig $ toNotationTop r
 
 class HasShape a where
   shape :: a -> CtxShape

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as EqualityRecordRealm from "../../../coln-compiler/test/golden/basic-ir/equality-record.ts.output/TRealm.ts";
+import * as EqualityRecordRealm from "../../../coln-compiler/test/golden/basic-ir/equality-record.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("equality-record compares every stored field", () => {

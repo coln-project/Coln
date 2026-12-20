@@ -64,13 +64,16 @@ global entry named prop-model
 in mode: Conjunctive
 type: SimpleProps
 value: [x := q, y := q, z := q, w := q]
-global entry named SomeSet
+global entry named MultiField
 in mode: Conjunctive
 type: Theory
 value: sig
   T : Set
+  def pair : Set := sig
+    a b : T
+  end
 end
-realm named MultiFieldRealm
+root theory named MultiField
 lowered: flatrealm
   entities
     table root.T := []

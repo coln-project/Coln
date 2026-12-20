@@ -11,7 +11,7 @@ inputFile =
   argument
     str
     ( metavar "INPUT_FILE"
-        <> help "input file (.coln) for theories and realms"
+        <> help "input file (.coln) for theories"
     )
 
 outputDir :: Parser String

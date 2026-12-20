@@ -13,7 +13,6 @@ lexConfig =
     [ ("sig", K.Block)
     , ("struct", K.Block)
     , ("theory", K.Decl)
-    , ("realm", K.Block)
     , ("attr", K.Decl)
     , ("def", K.Decl)
     , ("let", K.Decl)
@@ -25,6 +24,7 @@ lexConfig =
     , ("expand", K.Decl)
     , ("assert_eq", K.Decl)
     , ("ind", K.Modifier)
+    , ("root", K.Modifier)
     , ("end", K.End)
     , ("Set", K.AKeyword)
     , ("Prop", K.AKeyword)
@@ -36,14 +36,12 @@ lexConfig =
     , (":", K.SKeyword)
     , ("->", K.SKeyword)
     , ("=>", K.SKeyword)
-    , ("@", K.SKeyword)
     ]
 
 readConfig :: ConfTable Prec
 readConfig =
   confTableFromList
-    [ ("@", Prec 10 AssocNon)
-    , (":=", Prec 10 AssocNon)
+    [ (":=", Prec 10 AssocNon)
     , (":", Prec 20 AssocNon)
     , ("->", Prec 30 AssocR)
     , ("=>", Prec 30 AssocR)

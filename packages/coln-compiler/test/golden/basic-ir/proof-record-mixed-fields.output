@@ -15,7 +15,7 @@ value: sig
   X : Set
   value : EqualTriple X
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

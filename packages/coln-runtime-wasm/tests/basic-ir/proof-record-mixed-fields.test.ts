@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as ProofRecordMixedFieldsRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-mixed-fields.ts.output/TRealm.ts";
+import * as ProofRecordMixedFieldsRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-mixed-fields.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record-mixed-fields", { expectFailure: true }, () => {

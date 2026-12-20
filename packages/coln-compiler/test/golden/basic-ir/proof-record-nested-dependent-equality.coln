@@ -7,10 +7,7 @@ def Result (X : Set) (expected : X) : Set := sig
   evidence : Evidence X actual expected
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   result : (^c expected : X) -> Result X expected
-end
-
-realm TRealm @ T
 end

@@ -3,10 +3,7 @@ def Pair : Set := sig
   second : Int
 end
 
-theory T := sig
+root theory T := sig
   E : Int -> Int -> Set
   R : (p : Pair) -> E p.second p.first -> Set
-end
-
-realm TRealm @ T
 end

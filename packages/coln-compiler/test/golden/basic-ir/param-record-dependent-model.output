@@ -25,7 +25,7 @@ value: sig
   pointed : PointOf Key
   boxed : Box Key pointed String -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.pointed := [a.point.rank : Int] primarykey []

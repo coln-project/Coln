@@ -25,6 +25,7 @@ theory Analysis (^i O : Ops) := sig
   points-to/field-assign : (x : O.Ref) -> (y : O.Ref) -> (f : O.Field) -> (a : O.Addr) -> O.assign-from-field x y f -> points-to-field y f a -> points-to x a
 end
 
-realm AnalysisRealm @ Ops
-  ind def analysis : Analysis root := init (Analysis root)
+ind root theory PointsTo := sig
+  ops : Ops
+  def analysis : Analysis ops := init (Analysis ops)
 end

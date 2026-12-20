@@ -3,12 +3,9 @@ def Payload : Set := sig
   rank : Int
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   payload : X -> Payload
   E : Payload -> Set
   edge : (x : X) -> E (payload x)
-end
-
-realm TRealm @ T
 end

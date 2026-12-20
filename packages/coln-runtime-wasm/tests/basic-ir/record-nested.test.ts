@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as RecordNestedRealm from "../../../coln-compiler/test/golden/basic-ir/record-nested.ts.output/TRealm.ts";
+import * as RecordNestedRealm from "../../../coln-compiler/test/golden/basic-ir/record-nested.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("record-nested", { expectFailure: true }, () => {
