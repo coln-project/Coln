@@ -959,7 +959,7 @@ mod tests {
 
     #[test]
     fn transitive_closure_flir() {
-        query_program_from_json_flir("TransitiveClosureRealm.json");
+        query_program_from_json_flir("TransitiveClosure.json");
     }
 
     #[test]

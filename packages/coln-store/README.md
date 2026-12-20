@@ -70,18 +70,18 @@ commit;
 .save paths.bin
 .open paths.bin
 
-.load tests/data/ExprRealm.json tests/data/expr.coln ExprRealm
+.load tests/data/Main.json tests/data/expr.coln Main
 begin transact;
-    t0 = add ExprRealm.exprs.t values ();
-    t1 = add ExprRealm.exprs.t values ();
-    t2 = add ExprRealm.exprs.t values ();
-    va = add ExprRealm.v0 values ();
-    vb = add ExprRealm.v0 values ();
+    t0 = add root.exprs.t values ();
+    t1 = add root.exprs.t values ();
+    t2 = add root.exprs.t values ();
+    va = add root.v0 values ();
+    vb = add root.v0 values ();
 
-    ta = add ExprRealm.exprs.vars values (va t0);
-    tb = add ExprRealm.exprs.vars values (vb t1);
+    ta = add root.exprs.vars values (va t0);
+    tb = add root.exprs.vars values (vb t1);
 
-    apb = add ExprRealm.exprs.plus values (t0 t1 t2);
+    apb = add root.exprs.plus values (t0 t1 t2);
 
 commit;
 
@@ -90,7 +90,7 @@ commit;
 Test the transitive closure computation:
 
 ```text
-.load ../coln-flir-rs/tests/data/TransitiveClosureRealm.json
+.load ../coln-flir-rs/tests/data/TransitiveClosure.json
 
 begin transact;
     va = add root.V values ();
