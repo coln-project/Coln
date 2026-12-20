@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as EmptyPropRecordFunctionRealm from "../../../coln-compiler/test/golden/basic-ir/empty-prop-record-function.ts.output/TRealm.ts";
+import * as EmptyPropRecordFunctionRealm from "../../../coln-compiler/test/golden/basic-ir/empty-prop-record-function.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("empty-prop-record-function", { expectFailure: true }, () => {

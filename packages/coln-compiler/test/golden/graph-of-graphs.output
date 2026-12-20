@@ -47,50 +47,62 @@ value: G => sig
   refl : (v : G.V) -> t v v
   snoc : (v0 : G.V) -> (v1 : G.V) -> (v2 : G.V) -> t v0 v1 -> G.E v1 v2 -> t v0 v2
 end
-realm named GraphOfGraphsRealm
+global entry named TotalGraphs
+in mode: Inductive
+type: Theory
+value: sig
+  graphs : GraphOfGraphs
+  def total : Graph := TotalGraph graphs
+  def connection : TransitiveExtension total := init (TransitiveExtension total)
+end
+root theory named TotalGraphs
 lowered: flatrealm
   entities
-    table root.base.V := []
-    table root.base.E := [a : root.base.V, b : root.base.V]
-    table root.fiber.V := [a : root.base.V]
-    table root.fiber.E := [a : root.base.V, b : root.fiber.V, c : root.fiber.V]
-    table root.action.V := [
-      v0 : root.base.V,
-      v1 : root.base.V,
-      a : root.base.E,
-      b : root.fiber.V,
-      c : root.fiber.V
+    table root.graphs.base.V := []
+    table root.graphs.base.E := [a : root.graphs.base.V, b : root.graphs.base.V]
+    table root.graphs.fiber.V := [a : root.graphs.base.V]
+    table root.graphs.fiber.E := [
+      a : root.graphs.base.V,
+      b : root.graphs.fiber.V,
+      c : root.graphs.fiber.V
+    ]
+    table root.graphs.action.V := [
+      v0 : root.graphs.base.V,
+      v1 : root.graphs.base.V,
+      a : root.graphs.base.E,
+      b : root.graphs.fiber.V,
+      c : root.graphs.fiber.V
     ] primarykey [v0, v1, a, b]
-    table root.action.E := [
-      v0 : root.base.V,
-      v1 : root.base.V,
-      a : root.base.E,
-      v0/a : root.fiber.V,
-      v1/a : root.fiber.V,
-      b : root.fiber.E,
-      c : root.fiber.E
+    table root.graphs.action.E := [
+      v0 : root.graphs.base.V,
+      v1 : root.graphs.base.V,
+      a : root.graphs.base.E,
+      v0/a : root.graphs.fiber.V,
+      v1/a : root.graphs.fiber.V,
+      b : root.graphs.fiber.E,
+      c : root.graphs.fiber.E
     ] primarykey [v0, v1, a, v0/a, v1/a, b]
     view init.connection.t := [
-      a.base : root.base.V,
-      a.fiber : root.fiber.V,
-      b.base : root.base.V,
-      b.fiber : root.fiber.V
+      a.base : root.graphs.base.V,
+      a.fiber : root.graphs.fiber.V,
+      b.base : root.graphs.base.V,
+      b.fiber : root.graphs.fiber.V
     ] primarykey [a.base, a.fiber, b.base, b.fiber]
     view view.total.V := [
-      V.base : root.base.V,
-      V.fiber : root.fiber.V
+      V.base : root.graphs.base.V,
+      V.fiber : root.graphs.fiber.V
     ] primarykey [V.base, V.fiber]
     view view.total.E := [
-      v0.base : root.base.V,
-      v0.fiber : root.fiber.V,
-      v1.base : root.base.V,
-      v1.fiber : root.fiber.V,
-      E.base : root.base.E,
-      E.fiber : root.fiber.E
+      v0.base : root.graphs.base.V,
+      v0.fiber : root.graphs.fiber.V,
+      v1.base : root.graphs.base.V,
+      v1.fiber : root.graphs.fiber.V,
+      E.base : root.graphs.base.E,
+      E.fiber : root.graphs.fiber.E
     ] primarykey [v0.base, v0.fiber, v1.base, v1.fiber, E.base, E.fiber]
   end
   definitions
-    chased init.connection.refl v.base v.fiber := v.base ∈ root.base.V [] ∧ v.fiber ∈ root.fiber.V [
+    chased init.connection.refl v.base v.fiber := v.base ∈ root.graphs.base.V [] ∧ v.fiber ∈ root.graphs.fiber.V [
       a ↦ v.base
     ] ⊢ init.connection.t [
       a.base ↦ v.base,
@@ -98,27 +110,27 @@ lowered: flatrealm
       b.base ↦ v.base,
       b.fiber ↦ v.fiber
     ]
-    chased init.connection.snoc v0.base v0.fiber v1.base v1.fiber v2.base v2.fiber b.base b.fiber c := v0.base ∈ root.base.V [] ∧ v0.fiber ∈ root.fiber.V [
+    chased init.connection.snoc v0.base v0.fiber v1.base v1.fiber v2.base v2.fiber b.base b.fiber c := v0.base ∈ root.graphs.base.V [] ∧ v0.fiber ∈ root.graphs.fiber.V [
       a ↦ v0.base
-    ] ∧ v1.base ∈ root.base.V [] ∧ v1.fiber ∈ root.fiber.V [
+    ] ∧ v1.base ∈ root.graphs.base.V [] ∧ v1.fiber ∈ root.graphs.fiber.V [
       a ↦ v1.base
-    ] ∧ v2.base ∈ root.base.V [] ∧ v2.fiber ∈ root.fiber.V [
+    ] ∧ v2.base ∈ root.graphs.base.V [] ∧ v2.fiber ∈ root.graphs.fiber.V [
       a ↦ v2.base
     ] ∧ init.connection.t [
       a.base ↦ v0.base,
       a.fiber ↦ v0.fiber,
       b.base ↦ v1.base,
       b.fiber ↦ v1.fiber
-    ] ∧ root.action.V [
+    ] ∧ root.graphs.action.V [
       v0 ↦ v1.base,
       v1 ↦ v2.base,
       a ↦ b.base,
       b ↦ v1.fiber,
       c ↦ c
-    ] ∧ b.base ∈ root.base.E [
+    ] ∧ b.base ∈ root.graphs.base.E [
       a ↦ v1.base,
       b ↦ v2.base
-    ] ∧ b.fiber ∈ root.fiber.E [
+    ] ∧ b.fiber ∈ root.graphs.fiber.E [
       a ↦ v2.base,
       b ↦ c,
       c ↦ v2.fiber
@@ -128,23 +140,23 @@ lowered: flatrealm
       b.base ↦ v2.base,
       b.fiber ↦ v2.fiber
     ]
-    chased view.total.V.definition V.base V.fiber := V.base ∈ root.base.V [] ∧ V.fiber ∈ root.fiber.V [
+    chased view.total.V.definition V.base V.fiber := V.base ∈ root.graphs.base.V [] ∧ V.fiber ∈ root.graphs.fiber.V [
       a ↦ V.base
     ] ⊢ view.total.V [V.base ↦ V.base, V.fiber ↦ V.fiber]
-    chased view.total.E.definition v0.base v0.fiber v1.base v1.fiber E.base E.fiber a := v0.base ∈ root.base.V [] ∧ v0.fiber ∈ root.fiber.V [
+    chased view.total.E.definition v0.base v0.fiber v1.base v1.fiber E.base E.fiber a := v0.base ∈ root.graphs.base.V [] ∧ v0.fiber ∈ root.graphs.fiber.V [
       a ↦ v0.base
-    ] ∧ v1.base ∈ root.base.V [] ∧ v1.fiber ∈ root.fiber.V [
+    ] ∧ v1.base ∈ root.graphs.base.V [] ∧ v1.fiber ∈ root.graphs.fiber.V [
       a ↦ v1.base
-    ] ∧ root.action.V [
+    ] ∧ root.graphs.action.V [
       v0 ↦ v0.base,
       v1 ↦ v1.base,
       a ↦ E.base,
       b ↦ v0.fiber,
       c ↦ a
-    ] ∧ E.base ∈ root.base.E [
+    ] ∧ E.base ∈ root.graphs.base.E [
       a ↦ v0.base,
       b ↦ v1.base
-    ] ∧ E.fiber ∈ root.fiber.E [
+    ] ∧ E.fiber ∈ root.graphs.fiber.E [
       a ↦ v1.base,
       b ↦ a,
       c ↦ v1.fiber
@@ -158,39 +170,41 @@ lowered: flatrealm
     ]
   end
   rules
-    enforced root.base.V.foreignKey := root.base.V [] ⊢ ⊤
-    enforced root.base.E.foreignKey a b := root.base.E [
+    enforced root.graphs.base.V.foreignKey := root.graphs.base.V [] ⊢ ⊤
+    enforced root.graphs.base.E.foreignKey a b := root.graphs.base.E [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.base.V [] ∧ b ∈ root.base.V []
-    enforced root.fiber.V.foreignKey a := root.fiber.V [
+    ] ⊢ a ∈ root.graphs.base.V [] ∧ b ∈ root.graphs.base.V []
+    enforced root.graphs.fiber.V.foreignKey a := root.graphs.fiber.V [
       a ↦ a
-    ] ⊢ a ∈ root.base.V []
-    enforced root.fiber.E.foreignKey a b c := root.fiber.E [
+    ] ⊢ a ∈ root.graphs.base.V []
+    enforced root.graphs.fiber.E.foreignKey a b c := root.graphs.fiber.E [
       a ↦ a,
       b ↦ b,
       c ↦ c
-    ] ⊢ a ∈ root.base.V [] ∧ b ∈ root.fiber.V [a ↦ a] ∧ c ∈ root.fiber.V [a ↦ a]
-    enforced root.action.V.foreignKey v0 v1 a b c := root.action.V [
+    ] ⊢ a ∈ root.graphs.base.V [] ∧ b ∈ root.graphs.fiber.V [
+      a ↦ a
+    ] ∧ c ∈ root.graphs.fiber.V [a ↦ a]
+    enforced root.graphs.action.V.foreignKey v0 v1 a b c := root.graphs.action.V [
       v0 ↦ v0,
       v1 ↦ v1,
       a ↦ a,
       b ↦ b,
       c ↦ c
-    ] ⊢ v0 ∈ root.base.V [] ∧ v1 ∈ root.base.V [] ∧ a ∈ root.base.E [
+    ] ⊢ v0 ∈ root.graphs.base.V [] ∧ v1 ∈ root.graphs.base.V [] ∧ a ∈ root.graphs.base.E [
       a ↦ v0,
       b ↦ v1
-    ] ∧ b ∈ root.fiber.V [a ↦ v0] ∧ c ∈ root.fiber.V [a ↦ v1]
-    monitored root.action.V.total v0 v1 a b := v0 ∈ root.base.V [] ∧ v1 ∈ root.base.V [] ∧ a ∈ root.base.E [
+    ] ∧ b ∈ root.graphs.fiber.V [a ↦ v0] ∧ c ∈ root.graphs.fiber.V [a ↦ v1]
+    monitored root.graphs.action.V.total v0 v1 a b := v0 ∈ root.graphs.base.V [] ∧ v1 ∈ root.graphs.base.V [] ∧ a ∈ root.graphs.base.E [
       a ↦ v0,
       b ↦ v1
-    ] ∧ b ∈ root.fiber.V [a ↦ v0] ⊢ root.action.V [
+    ] ∧ b ∈ root.graphs.fiber.V [a ↦ v0] ⊢ root.graphs.action.V [
       v0 ↦ v0,
       v1 ↦ v1,
       a ↦ a,
       b ↦ b
     ]
-    enforced root.action.E.foreignKey v0 v1 a v0/a v1/a b c d e := root.action.E [
+    enforced root.graphs.action.E.foreignKey v0 v1 a v0/a v1/a b c d e := root.graphs.action.E [
       v0 ↦ v0,
       v1 ↦ v1,
       a ↦ a,
@@ -198,30 +212,38 @@ lowered: flatrealm
       v1/a ↦ v1/a,
       b ↦ b,
       c ↦ c
-    ] ⊢ v0 ∈ root.base.V [] ∧ v1 ∈ root.base.V [] ∧ a ∈ root.base.E [
+    ] ⊢ v0 ∈ root.graphs.base.V [] ∧ v1 ∈ root.graphs.base.V [] ∧ a ∈ root.graphs.base.E [
       a ↦ v0,
       b ↦ v1
-    ] ∧ v0/a ∈ root.fiber.V [a ↦ v0] ∧ v1/a ∈ root.fiber.V [
+    ] ∧ v0/a ∈ root.graphs.fiber.V [a ↦ v0] ∧ v1/a ∈ root.graphs.fiber.V [
       a ↦ v0
-    ] ∧ b ∈ root.fiber.E [a ↦ v0, b ↦ v0/a, c ↦ v1/a] ∧ root.action.V [
+    ] ∧ b ∈ root.graphs.fiber.E [
+      a ↦ v0,
+      b ↦ v0/a,
+      c ↦ v1/a
+    ] ∧ root.graphs.action.V [
       v0 ↦ v0,
       v1 ↦ v1,
       a ↦ a,
       b ↦ v0/a,
       c ↦ d
-    ] ∧ root.action.V [
+    ] ∧ root.graphs.action.V [
       v0 ↦ v0,
       v1 ↦ v1,
       a ↦ a,
       b ↦ v1/a,
       c ↦ e
-    ] ∧ c ∈ root.fiber.E [a ↦ v1, b ↦ d, c ↦ e]
-    monitored root.action.E.total v0 v1 a v0/a v1/a b := v0 ∈ root.base.V [] ∧ v1 ∈ root.base.V [] ∧ a ∈ root.base.E [
+    ] ∧ c ∈ root.graphs.fiber.E [a ↦ v1, b ↦ d, c ↦ e]
+    monitored root.graphs.action.E.total v0 v1 a v0/a v1/a b := v0 ∈ root.graphs.base.V [] ∧ v1 ∈ root.graphs.base.V [] ∧ a ∈ root.graphs.base.E [
       a ↦ v0,
       b ↦ v1
-    ] ∧ v0/a ∈ root.fiber.V [a ↦ v0] ∧ v1/a ∈ root.fiber.V [
+    ] ∧ v0/a ∈ root.graphs.fiber.V [a ↦ v0] ∧ v1/a ∈ root.graphs.fiber.V [
       a ↦ v0
-    ] ∧ b ∈ root.fiber.E [a ↦ v0, b ↦ v0/a, c ↦ v1/a] ⊢ root.action.E [
+    ] ∧ b ∈ root.graphs.fiber.E [
+      a ↦ v0,
+      b ↦ v0/a,
+      c ↦ v1/a
+    ] ⊢ root.graphs.action.E [
       v0 ↦ v0,
       v1 ↦ v1,
       a ↦ a,

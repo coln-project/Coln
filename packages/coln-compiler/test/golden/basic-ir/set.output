@@ -5,7 +5,7 @@ type: Theory
 value: sig
   V : Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.V := []

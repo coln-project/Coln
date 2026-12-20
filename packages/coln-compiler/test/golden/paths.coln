@@ -14,6 +14,7 @@ theory Reachability/motive (^i G : Graph) := sig
   )
 end
 
-realm PathsRealm @ Graph
-  ind def reachability : Reachability/motive root := init (Reachability/motive root)
+ind root theory Paths := sig
+  graph : Graph
+  def reachability : Reachability/motive graph := init (Reachability/motive graph)
 end

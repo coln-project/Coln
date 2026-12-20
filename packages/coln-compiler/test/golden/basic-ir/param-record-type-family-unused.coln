@@ -2,10 +2,7 @@ def Box (X : Set) (E : X -> Set) : Set := sig
   value : X
 end
 
-theory T := sig
+root theory T := sig
   E : Int -> Set
   boxed : Box Int E -> Set
-end
-
-realm TRealm @ T
 end

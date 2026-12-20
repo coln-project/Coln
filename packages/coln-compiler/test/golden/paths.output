@@ -14,29 +14,39 @@ value: G => sig
   empty : (x : G.V) -> t x x
   cons : (x y z : G.V) -> (e : G.E x y) -> t y z -> t x z
 end
-realm named PathsRealm
+global entry named Paths
+in mode: Inductive
+type: Theory
+value: sig
+  graph : Graph
+  def reachability : Reachability/motive graph := init (Reachability/motive graph)
+end
+root theory named Paths
 lowered: flatrealm
   entities
-    table root.V := []
-    table root.E := [a : root.V, b : root.V] primarykey [a, b]
-    view init.reachability.t := [a : root.V, b : root.V] primarykey [a, b]
+    table root.graph.V := []
+    table root.graph.E := [a : root.graph.V, b : root.graph.V] primarykey [a, b]
+    view init.reachability.t := [
+      a : root.graph.V,
+      b : root.graph.V
+    ] primarykey [a, b]
   end
   definitions
-    chased init.reachability.empty x := x ∈ root.V [] ⊢ init.reachability.t [
+    chased init.reachability.empty x := x ∈ root.graph.V [] ⊢ init.reachability.t [
       a ↦ x,
       b ↦ x
     ]
-    chased init.reachability.cons x y z := x ∈ root.V [] ∧ y ∈ root.V [] ∧ z ∈ root.V [] ∧ root.E [
+    chased init.reachability.cons x y z := x ∈ root.graph.V [] ∧ y ∈ root.graph.V [] ∧ z ∈ root.graph.V [] ∧ root.graph.E [
       a ↦ x,
       b ↦ y
     ] ∧ init.reachability.t [a ↦ y, b ↦ z] ⊢ init.reachability.t [a ↦ x, b ↦ z]
   end
   rules
-    enforced root.V.foreignKey := root.V [] ⊢ ⊤
-    enforced root.E.foreignKey a b := root.E [
+    enforced root.graph.V.foreignKey := root.graph.V [] ⊢ ⊤
+    enforced root.graph.E.foreignKey a b := root.graph.E [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.V [] ∧ b ∈ root.V []
+    ] ⊢ a ∈ root.graph.V [] ∧ b ∈ root.graph.V []
   end
 end
 

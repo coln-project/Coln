@@ -4,5 +4,6 @@ end
 
 theory Alias := Base
 
-realm TRealm @ Alias
+root theory T := sig
+  model : Alias
 end

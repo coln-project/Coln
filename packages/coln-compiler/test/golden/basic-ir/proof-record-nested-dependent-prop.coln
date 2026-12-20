@@ -7,10 +7,7 @@ def Package (P : Int -> Prop) : Set := sig
   evidence : Evidence (P value)
 end
 
-theory T := sig
+root theory T := sig
   P : Int -> Prop
   package : Package P
-end
-
-realm TRealm @ T
 end

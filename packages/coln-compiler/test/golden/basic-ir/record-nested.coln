@@ -7,9 +7,6 @@ def Outer : Set := sig
   inner : Inner
 end
 
-theory T := sig
+root theory T := sig
   payload : Outer
-end
-
-realm TRealm @ T
 end

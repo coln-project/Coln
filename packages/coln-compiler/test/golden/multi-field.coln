@@ -60,13 +60,11 @@ def prop-model : SimpleProps := struct
   w := q
 end
 
-theory SomeSet := sig
+root theory MultiField := sig
   T : Set
-end
 
-realm MultiFieldRealm @ SomeSet
   def pair : Set := sig
-    a b : root.T
+    a b : T
   end
 end
 

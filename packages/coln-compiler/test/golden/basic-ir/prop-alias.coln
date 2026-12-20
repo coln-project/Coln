@@ -1,8 +1,5 @@
 theory PropAlias := Prop
 
-theory T := sig
+root theory T := sig
   V : PropAlias
-end
-
-realm TRealm @ T
 end

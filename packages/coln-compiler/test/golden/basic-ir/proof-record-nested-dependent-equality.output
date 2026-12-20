@@ -19,7 +19,7 @@ value: sig
   X : Set
   result : (expected : X) -> Result X expected
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

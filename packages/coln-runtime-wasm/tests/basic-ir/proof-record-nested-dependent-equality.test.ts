@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ProofRecordNestedDependentEqualityRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-nested-dependent-equality.ts.output/TRealm.ts";
+import * as ProofRecordNestedDependentEqualityRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-nested-dependent-equality.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record-nested-dependent-equality", { expectFailure: true }, () => {

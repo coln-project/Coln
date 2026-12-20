@@ -13,7 +13,7 @@ value: sig
   P : X -> Prop
   evidence : (x : X) -> Evidence X P x -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

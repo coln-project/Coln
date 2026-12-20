@@ -17,7 +17,7 @@ value: sig
   E : Payload -> Set
   selected : E fixed
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.E := [a.name : String, a.rank : Int]

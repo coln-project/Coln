@@ -1,10 +1,7 @@
-theory T := sig
+root theory T := sig
   A : Prop
   B : A -> Prop
   E : (x : A) -> B x -> Prop
   next : (x : A) -> B x
   nextedge : (x : A) -> E x (next x)
-end
-
-realm TRealm @ T
 end

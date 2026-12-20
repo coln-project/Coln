@@ -9,14 +9,10 @@ in mode: Conjunctive
 type: Theory
 value: sig
 end
-global entry named a
-in mode: Conjunctive
-type: A
-value: []
 
 -- messages
 
-expected error[E0300]: expected type B, but got type A
-11 | def b : B := a
-11 |              ^
-B and A are not equal 
+expected error[E0318]: conversion assertion failed
+8 | assert_eq A = B
+8 | ^^^^^^^^^^^^^^^
+A and B are not equal 

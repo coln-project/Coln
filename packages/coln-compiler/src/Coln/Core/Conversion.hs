@@ -101,8 +101,8 @@ instance DefEq V.Head where
     V.LocalVar i -> case h' of
       V.LocalVar i' | i == i' -> pure ()
       _ -> throwUnequalNeus cs (V.BareNeutral h V.Id) (V.BareNeutral h' V.Id) Nothing
-    V.GlobalVar x _ -> case h' of
-      V.GlobalVar x' _ | x == x' -> pure ()
+    V.GlobalVar x -> case h' of
+      V.GlobalVar x' | x.identity == x'.identity -> pure ()
       _ -> throwUnequalNeus cs (V.BareNeutral h V.Id) (V.BareNeutral h' V.Id) Nothing
 
 instance DefEq V.BareNeutral where

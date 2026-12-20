@@ -10,10 +10,10 @@ import Coln.Core.Syntax qualified as S
 import Coln.Core.Value qualified as V
 import Coln.Elaborator.Judgment
 
-variantFor :: Mode -> Ty N -> Ty N -> Span -> ElabEnv c -> IO FunctionVariant
+variantFor :: Mode -> Ty N -> Ty N -> Span -> ElabEnv c -> Elab FunctionVariant
 variantFor m dom cod sp e =
-  case functionMLevelFor (levelOf dom).mlevel (levelOf cod).mlevel of
-    Just l -> pure (FunctionVariant l (levelOf cod).hlevel m)
+  case functionVariantFor m (levelOf dom) (levelOf cod) of
+    Just v -> pure v
     Nothing -> do
       let msg = "higher-order theories are not supported"
       failWith e.diagEnv sp FunctionDomainTooLarge msg
@@ -37,7 +37,7 @@ formation sp binder cod = Typ \e -> do
   let scope = foldl bindEntry e.scope binder.bindings
   ecod <- cod.elab (e{scope = scope})
   v <- variantFor binder.mode edom ecod sp e
-  pure $ function e.scope.locals v edom (S.MultiAbs binder.bindings ecod)
+  pure $ function (scopeLocals e.scope) v edom (S.MultiAbs binder.bindings ecod)
 
 intro :: (V.HasEvaluation c) => Span -> Name -> Chk c -> Chk c
 intro sp x body = Chk \e a ->
@@ -47,7 +47,7 @@ intro sp x body = Chk \e a ->
         body.elab
           (e{scope = scope', target = appTarget ft.variant e.target v})
           (V.appFunctionType ft v)
-      pure $ lam ft.variant e.scope.locals (fromVTy e.scope.len ft.dom) (S.Abs (Named x) ebody)
+      pure $ lam ft.variant (scopeLocals e.scope) (fromVTy e.scope.len ft.dom) (S.Abs (Named x) ebody)
     _ -> do
       let msg = "tried to check a lambda expression at a non-function type"
       failWith e.diagEnv sp CheckLambdaAtNonFunctionType msg

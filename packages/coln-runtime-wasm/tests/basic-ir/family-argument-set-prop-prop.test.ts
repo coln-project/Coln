@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as FamilyArgumentSetPropPropRealm from "../../../coln-compiler/test/golden/basic-ir/family-argument-set-prop-prop.ts.output/TRealm.ts";
+import * as FamilyArgumentSetPropPropRealm from "../../../coln-compiler/test/golden/basic-ir/family-argument-set-prop-prop.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("family-argument-set-prop-prop", () => {

@@ -4,7 +4,7 @@ in mode: Conjunctive
 type: Theory
 value: sig
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
   end

@@ -6,6 +6,10 @@
 module Coln.Elaborator.Judgment (
   module Coln.Elaborator.Diagnostics,
   module Coln.Elaborator.Environment,
+  Elab,
+  runElab,
+  execElab,
+  emitHelper,
   Typ (..),
   Syn (..),
   Chk (..),
@@ -14,6 +18,9 @@ module Coln.Elaborator.Judgment (
 )
 where
 
+import Coln.Core.Syntax qualified as S
+import Control.Monad.State.Strict (StateT, execStateT, modify', runStateT)
+
 import Coln.Common
 import Coln.Core
 import Coln.Core.Memoed qualified as M
@@ -21,11 +28,22 @@ import Coln.Core.Value qualified as V
 import Coln.Elaborator.Diagnostics
 import Coln.Elaborator.Environment
 
-newtype Typ c = Typ {elab :: ElabEnv c -> IO (M.Ty c)}
+type Elab = StateT Globals IO
 
-newtype Syn c = Syn {elab :: ElabEnv c -> IO (V.Ty N, M.El c)}
+runElab :: Elab a -> Globals -> IO (a, Globals)
+runElab = runStateT
 
-newtype Chk c = Chk {elab :: ElabEnv c -> V.Ty N -> IO (M.El c)}
+execElab :: Elab a -> Globals -> IO Globals
+execElab = execStateT
+
+emitHelper :: DefinitionId -> S.ClosedDefinition -> Elab ()
+emitHelper identity helper = modify' (addGeneratedHelper identity helper)
+
+newtype Typ c = Typ {elab :: ElabEnv c -> Elab (M.Ty c)}
+
+newtype Syn c = Syn {elab :: ElabEnv c -> Elab (V.Ty N, M.El c)}
+
+newtype Chk c = Chk {elab :: ElabEnv c -> V.Ty N -> Elab (M.El c)}
 
 data Judgment c where
   FromTyp :: Typ c -> Judgment c

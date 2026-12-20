@@ -20,34 +20,49 @@ value: O => sig
   points-to-field/assign : (x : O.Ref) -> (f : O.Field) -> (y : O.Ref) -> (a : O.Addr) -> O.assign-to-field x f y -> points-to y a -> points-to-field x f a
   points-to/field-assign : (x : O.Ref) -> (y : O.Ref) -> (f : O.Field) -> (a : O.Addr) -> O.assign-from-field x y f -> points-to-field y f a -> points-to x a
 end
-realm named AnalysisRealm
+global entry named PointsTo
+in mode: Inductive
+type: Theory
+value: sig
+  ops : Ops
+  def analysis : Analysis ops := init (Analysis ops)
+end
+root theory named PointsTo
 lowered: flatrealm
   entities
-    table root.Addr := []
-    table root.Ref := []
-    table root.Field := []
-    table root.assign := [x : root.Ref, y : root.Ref]
-    table root.assign-to-field := [x : root.Ref, f : root.Field, y : root.Ref]
-    table root.assign-from-field := [x : root.Ref, y : root.Ref, f : root.Field]
-    view init.analysis.points-to := [a : root.Ref, b : root.Addr] primarykey [
-      a,
-      b
+    table root.ops.Addr := []
+    table root.ops.Ref := []
+    table root.ops.Field := []
+    table root.ops.assign := [x : root.ops.Ref, y : root.ops.Ref]
+    table root.ops.assign-to-field := [
+      x : root.ops.Ref,
+      f : root.ops.Field,
+      y : root.ops.Ref
     ]
+    table root.ops.assign-from-field := [
+      x : root.ops.Ref,
+      y : root.ops.Ref,
+      f : root.ops.Field
+    ]
+    view init.analysis.points-to := [
+      a : root.ops.Ref,
+      b : root.ops.Addr
+    ] primarykey [a, b]
     view init.analysis.points-to-field := [
-      a : root.Ref,
-      b : root.Field,
-      c : root.Addr
+      a : root.ops.Ref,
+      b : root.ops.Field,
+      c : root.ops.Addr
     ] primarykey [a, b, c]
   end
   definitions
-    chased init.analysis.points-to/assign x y a b := x ∈ root.Ref [] ∧ y ∈ root.Ref [] ∧ a ∈ root.Addr [] ∧ b ∈ root.assign [
+    chased init.analysis.points-to/assign x y a b := x ∈ root.ops.Ref [] ∧ y ∈ root.ops.Ref [] ∧ a ∈ root.ops.Addr [] ∧ b ∈ root.ops.assign [
       x ↦ x,
       y ↦ y
     ] ∧ init.analysis.points-to [a ↦ y, b ↦ a] ⊢ init.analysis.points-to [
       a ↦ x,
       b ↦ a
     ]
-    chased init.analysis.points-to-field/assign x f y a b := x ∈ root.Ref [] ∧ f ∈ root.Field [] ∧ y ∈ root.Ref [] ∧ a ∈ root.Addr [] ∧ b ∈ root.assign-to-field [
+    chased init.analysis.points-to-field/assign x f y a b := x ∈ root.ops.Ref [] ∧ f ∈ root.ops.Field [] ∧ y ∈ root.ops.Ref [] ∧ a ∈ root.ops.Addr [] ∧ b ∈ root.ops.assign-to-field [
       x ↦ x,
       f ↦ f,
       y ↦ y
@@ -56,7 +71,7 @@ lowered: flatrealm
       b ↦ f,
       c ↦ a
     ]
-    chased init.analysis.points-to/field-assign x y f a b := x ∈ root.Ref [] ∧ y ∈ root.Ref [] ∧ f ∈ root.Field [] ∧ a ∈ root.Addr [] ∧ b ∈ root.assign-from-field [
+    chased init.analysis.points-to/field-assign x y f a b := x ∈ root.ops.Ref [] ∧ y ∈ root.ops.Ref [] ∧ f ∈ root.ops.Field [] ∧ a ∈ root.ops.Addr [] ∧ b ∈ root.ops.assign-from-field [
       x ↦ x,
       y ↦ y,
       f ↦ f
@@ -67,23 +82,23 @@ lowered: flatrealm
     ] ⊢ init.analysis.points-to [a ↦ x, b ↦ a]
   end
   rules
-    enforced root.Addr.foreignKey := root.Addr [] ⊢ ⊤
-    enforced root.Ref.foreignKey := root.Ref [] ⊢ ⊤
-    enforced root.Field.foreignKey := root.Field [] ⊢ ⊤
-    enforced root.assign.foreignKey x y := root.assign [
+    enforced root.ops.Addr.foreignKey := root.ops.Addr [] ⊢ ⊤
+    enforced root.ops.Ref.foreignKey := root.ops.Ref [] ⊢ ⊤
+    enforced root.ops.Field.foreignKey := root.ops.Field [] ⊢ ⊤
+    enforced root.ops.assign.foreignKey x y := root.ops.assign [
       x ↦ x,
       y ↦ y
-    ] ⊢ x ∈ root.Ref [] ∧ y ∈ root.Ref []
-    enforced root.assign-to-field.foreignKey x f y := root.assign-to-field [
+    ] ⊢ x ∈ root.ops.Ref [] ∧ y ∈ root.ops.Ref []
+    enforced root.ops.assign-to-field.foreignKey x f y := root.ops.assign-to-field [
       x ↦ x,
       f ↦ f,
       y ↦ y
-    ] ⊢ x ∈ root.Ref [] ∧ f ∈ root.Field [] ∧ y ∈ root.Ref []
-    enforced root.assign-from-field.foreignKey x y f := root.assign-from-field [
+    ] ⊢ x ∈ root.ops.Ref [] ∧ f ∈ root.ops.Field [] ∧ y ∈ root.ops.Ref []
+    enforced root.ops.assign-from-field.foreignKey x y f := root.ops.assign-from-field [
       x ↦ x,
       y ↦ y,
       f ↦ f
-    ] ⊢ x ∈ root.Ref [] ∧ y ∈ root.Ref [] ∧ f ∈ root.Field []
+    ] ⊢ x ∈ root.ops.Ref [] ∧ y ∈ root.ops.Ref [] ∧ f ∈ root.ops.Field []
   end
 end
 

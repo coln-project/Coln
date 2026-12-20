@@ -22,7 +22,7 @@ data Neutral = Neutral
 
 type Locals = Bwd (Match SMLevel (El N))
 
-type Globals = OMap Name (Match SMLevel (El N))
+type Globals = OMap DefinitionId (Match SMLevel (El N))
 
 data Clo a b = Clo Name (a -> b) | CloConst b
 

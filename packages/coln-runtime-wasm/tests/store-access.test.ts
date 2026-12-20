@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 
 import { StoreHandle, valueEqual } from "#wasm-bodge/bindings";
 
-import theory from "../../coln-compiler/test/golden/graph.ts.output/GraphRealm.json" with { type: "json" };
+import theory from "../../coln-compiler/test/golden/graph.ts.output/GraphViews.json" with { type: "json" };
 
 const graph_coln = readFileSync(
   new URL("../../coln-compiler/test/golden/graph.coln", import.meta.url),
@@ -19,16 +19,16 @@ test("Add vertices and edges to a store", () => {
   let store = StoreHandle.fromTheory(
     JSON.stringify(theory),
     graph_coln,
-    "GraphRealm",
+    "GraphViews",
   );
   let txn = store.transaction();
 
   // adding two vertices
-  let v1 = txn.add("GraphRealm.V", []);
-  let v2 = txn.add("GraphRealm.V", []);
+  let v1 = txn.add("GraphViews.V", []);
+  let v2 = txn.add("GraphViews.V", []);
 
   // add an edge between them
-  let e1 = txn.add("GraphRealm.E", [v1, v2]);
+  let e1 = txn.add("GraphViews.E", [v1, v2]);
 
   try {
     store = txn.commit().takeStore();
@@ -38,18 +38,18 @@ test("Add vertices and edges to a store", () => {
   }
 
   txn = store.transaction();
-  let vs = txn.scanTable("GraphRealm.V");
-  let es = txn.scanTable("GraphRealm.E");
+  let vs = txn.scanTable("GraphViews.V");
+  let es = txn.scanTable("GraphViews.E");
   // Committed rows are visible on a later transaction
   assert.equal(vs.length, 2);
   assert.equal(es.length, 1);
 
-  let v3 = txn.add("GraphRealm.V", []);
-  let v4 = txn.add("GraphRealm.V", []);
+  let v3 = txn.add("GraphViews.V", []);
+  let v4 = txn.add("GraphViews.V", []);
 
-  let e2 = txn.add("GraphRealm.E", [v3, v4]);
+  let e2 = txn.add("GraphViews.E", [v3, v4]);
   // Add a second edge between v1 and v2
-  let e3 = txn.add("GraphRealm.E", [v1, v2]);
+  let e3 = txn.add("GraphViews.E", [v1, v2]);
 
   try {
     store = txn.commit().takeStore();
@@ -60,7 +60,7 @@ test("Add vertices and edges to a store", () => {
 
   // Now find out all vertices connected to e2
   const e2_vs = [];
-  es = store.scanTable("GraphRealm.E");
+  es = store.scanTable("GraphViews.E");
   for (let e of es) {
     if (valueEqual(e.rowId, e2)) {
       e2_vs.push(e.values[0]);
@@ -88,31 +88,31 @@ test("Add vertices and edges to a store", () => {
 
 // Do everything the same, but directly on the store
 test("Change store directly", () => {
-  let store = StoreHandle.fromTheory(JSON.stringify(theory), graph_coln, "GraphRealm");
+  let store = StoreHandle.fromTheory(JSON.stringify(theory), graph_coln, "GraphViews");
 
   // adding two vertices
-  let v1 = store.add("GraphRealm.V", []);
-  let v2 = store.add("GraphRealm.V", []);
+  let v1 = store.add("GraphViews.V", []);
+  let v2 = store.add("GraphViews.V", []);
 
   // add an edge between them
-  let e1 = store.add("GraphRealm.E", [v1, v2]);
+  let e1 = store.add("GraphViews.E", [v1, v2]);
 
-  let vs = store.scanTable("GraphRealm.V");
-  let es = store.scanTable("GraphRealm.E");
+  let vs = store.scanTable("GraphViews.V");
+  let es = store.scanTable("GraphViews.E");
   // Committed rows are visible on a later transaction
   assert.equal(vs.length, 2);
   assert.equal(es.length, 1);
 
-  let v3 = store.add("GraphRealm.V", []);
-  let v4 = store.add("GraphRealm.V", []);
+  let v3 = store.add("GraphViews.V", []);
+  let v4 = store.add("GraphViews.V", []);
 
-  let e2 = store.add("GraphRealm.E", [v3, v4]);
+  let e2 = store.add("GraphViews.E", [v3, v4]);
   // Add a second edge between v1 and v2
-  let e3 = store.add("GraphRealm.E", [v1, v2]);
+  let e3 = store.add("GraphViews.E", [v1, v2]);
 
   // Now find out all vertices connected to e2
   const e2_vs = [];
-  es = store.scanTable("GraphRealm.E");
+  es = store.scanTable("GraphViews.E");
   for (let e of es) {
     if (valueEqual(e.rowId, e2)) {
       e2_vs.push(e.values[0]);

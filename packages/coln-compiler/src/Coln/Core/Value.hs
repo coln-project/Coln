@@ -87,9 +87,21 @@ composeSpines s Id = s
 composeSpines s (App fv s' v) = App fv (composeSpines s s') v
 composeSpines s (Proj l s' x) = Proj l (composeSpines s s') x
 
+-- Syntax and semantic heads share the cached definition reference.
+data MemoedGlobal = MemoedGlobal
+  { identity :: DefinitionId
+  , value :: ~(El N)
+  }
+
+instance Show MemoedGlobal where
+  show mg = show mg.identity
+
+namedGlobal :: Name -> El N -> MemoedGlobal
+namedGlobal name = MemoedGlobal (DefinitionId (BwdNil :> name))
+
 data Head
   = LocalVar FId
-  | GlobalVar Name ~(El N)
+  | GlobalVar MemoedGlobal
 
 data Expansion
   = IntoCons (Dict (El N))
@@ -107,24 +119,15 @@ unwrap :: Expansion -> Dict (El N)
 unwrap (IntoCons d) = d
 unwrap NotApplicable = panic "neutral of record type was never expanded"
 
-expandRecord :: RecordType -> Head -> Spine -> Maybe (El D) -> Dict (El N)
-expandRecord recordType head spine desc = do
-  let go :: Locals -> [([Name], Locals -> Ty N)] -> [(Name, El N)]
-      go _ [] = []
-      go vs ((names, ty) : rest) = do
-        let fieldTy = ty vs
-        let fields = fmap (\x -> (x, reflect head (Proj recordType.level spine x) fieldTy ((`proj` x) <$> desc))) names
-        fields ++ go (LSnocChunk vs (Vector.fromList (map snd fields))) rest
-  fromList (go recordType.capture (toList recordType.fieldTypes))
-
 reflect :: Head -> Spine -> Ty N -> Maybe (Evaluation El D) -> El N
 reflect head spine ~ty edesc = do
   let k desc = do
         let ~expansion = case behavior ty of
               LikeRecord recordType ->
-                IntoCons (expandRecord recordType head spine desc)
+                IntoCons (expandRecord recordType n)
               _ -> NotApplicable
-        Neu $ Neutral head spine ty expansion desc
+            n = Neutral head spine ty expansion desc
+        Neu n
   case edesc of
     Just (Describe desc) -> k (Just desc)
     Just (Become v) -> v
@@ -165,23 +168,14 @@ data InitNeutral = InitNeutral
   , expansion :: ~Expansion
   }
 
-expandInitRecord :: RecordType -> BareNeutral -> Spine -> Dict (El N)
-expandInitRecord recordType head spine = do
-  let go :: Locals -> [([Name], Locals -> Ty N)] -> [(Name, El N)]
-      go _ [] = []
-      go vs ((names, ty) : rest) = do
-        let fieldTy = ty vs
-        let fields = fmap (\x -> (x, reflectInit head (Proj recordType.level spine x) fieldTy)) names
-        fields ++ go (LSnocChunk vs (Vector.fromList (map snd fields))) rest
-  fromList (go recordType.capture (toList recordType.fieldTypes))
-
 reflectInit :: BareNeutral -> Spine -> Ty N -> El N
 reflectInit bn spine ty = do
   let ~expansion = case behavior ty of
         LikeRecord recordType ->
-          IntoCons (expandInitRecord recordType bn spine)
+          IntoCons (expandInitRecord recordType n)
         _ -> NotApplicable
-  InitNeu $ InitNeutral bn ty spine expansion
+      n = InitNeutral bn ty spine expansion
+  InitNeu n
 
 fullNeu :: InitNeutral -> BareNeutral
 fullNeu n = BareNeutral n.name.head (composeSpines n.name.spine n.spine)
@@ -215,19 +209,69 @@ coerceToFields _ = panic "ill-typed projection"
 proj :: El c -> Name -> Evaluation El c
 proj v x = elemAt (coerceToFields v) x
 
--- Types
+-- Record Types
+--------------------------------------------------------------------------------
+
+data RecordMember = RecordMember
+  { typ :: ~(Ty N)
+  , body :: ~(Description El)
+  , value :: ~(El N)
+  }
+
+data RecordEntry
+  = Fields [Name] (Locals -> Ty N)
+  | Member Name Mode (Locals -> RecordMember)
+
+data RecordType = RecordType
+  { level :: Level
+  , capture :: Locals
+  , entries :: [RecordEntry]
+  }
+
+-- The callback gives a value for each field, used to instantiate later entries.
+expandRecordWith :: RecordType -> (Name -> Ty N -> El N) -> Dict (El N)
+expandRecordWith rt field = fromList (go rt.capture rt.entries)
+ where
+  go _ [] = []
+  go vs (Fields xs ty : rest) = do
+    let a = ty vs
+    let fs = [(x, field x a) | x <- xs]
+    fs ++ go (LSnocChunk vs (Vector.fromList (map snd fs))) rest
+  go vs (Member _ _ member : rest) = go (LSnoc vs (member vs).value) rest
+
+expandRecord :: RecordType -> Neutral -> Dict (El N)
+expandRecord rt n = expandRecordWith rt field
+ where
+  field x ty = reflect n.head (Proj rt.level n.spine x) ty ((`proj` x) <$> n.description)
+
+expandInitRecord :: RecordType -> InitNeutral -> Dict (El N)
+expandInitRecord rt n = expandRecordWith rt field
+ where
+  field x ty = reflectInit n.name (Proj rt.level n.spine x) ty
+
+extendLocalsByEntry :: El N -> Locals -> RecordEntry -> Locals
+extendLocalsByEntry r vs = \case
+  Fields xs _ -> LSnocChunk vs (Vector.fromList [proj r x | x <- xs])
+  Member _ _ d -> LSnoc vs (d vs).value
+
+lookupRecordMember :: RecordType -> El N -> Name -> Maybe (RecordEntry, Ty N, El N)
+lookupRecordMember rt r x = go rt.capture rt.entries
+ where
+  go _ [] = Nothing
+  go vs (e : rest) = case e of
+    Fields xs ty | x `elem` xs -> Just (e, ty vs, proj r x)
+    Member y _ d | x == y -> do
+      let d' = d vs
+      Just (e, d'.typ, d'.value)
+    _ -> go (extendLocalsByEntry r vs e) rest
+
+-- Other Types
 --------------------------------------------------------------------------------
 
 data FunctionType = FunctionType
   { variant :: FunctionVariant
   , dom :: Ty N
   , cod :: MultiClo Ty N
-  }
-
-data RecordType = RecordType
-  { level :: Level
-  , capture :: Locals
-  , fieldTypes :: MultiDict (Locals -> Ty N)
   }
 
 data InductiveType = InductiveType
@@ -240,18 +284,6 @@ data EqualityType = EqualityType
   , lhs :: El N
   , rhs :: El N
   }
-
-typeForProjection :: RecordType -> Name -> Dict (El N) -> Ty N
-typeForProjection rt x fields = go rt.capture (toList rt.fieldTypes) fields.values
- where
-  -- The type of a multi-field sees all preceding multi-fields but
-  -- none of its own.
-  go _ [] _ = panic "field not in record type"
-  go locals ((xs, fieldTy) : rest) remaining
-    | x `elem` xs = fieldTy locals
-    | otherwise =
-        let (group, remaining') = Vector.splitAt (length xs) remaining
-         in go (LSnocChunk locals group) rest remaining'
 
 data Ty :: Case -> Type where
   U :: Universe -> Ty N
@@ -343,8 +375,3 @@ appFunctionType ft arg = case ft.cod of
 appTy :: Ty N -> El N -> Ty N
 appTy (behavior -> LikeFunction ft) arg = appFunctionType ft arg
 appTy a _ = panic $ "ill-typed computation of type for application: " ++ debugVal a
-
-projTy :: Ty N -> El N -> Name -> Ty N
-projTy (behavior -> LikeRecord rt) v x =
-  typeForProjection rt x (coerceToFields v)
-projTy _ _ _ = panic "ill-typed computation of type for projection"

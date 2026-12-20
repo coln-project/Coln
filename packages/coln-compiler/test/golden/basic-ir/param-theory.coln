@@ -2,10 +2,7 @@ theory PointOf (X : Set) := sig
   point : X
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   P : PointOf X
-end
-
-realm TRealm @ T
 end

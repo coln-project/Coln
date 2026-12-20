@@ -28,69 +28,118 @@ value: G => sig
   blue-over/lift : (w0 : G.blue) -> (y0 : G.blue-over w0) -> (w1 : G.blue) -> (y1 : G.blue-over w1) -> blue-blue w0 w1 -> blue-blue-over w0 y0 w1 y1
   red-over/refl : (v : G.red) -> (x : G.red-over v) -> red-red-over v x v x
   blue-over/refl : (w : G.blue) -> (y : G.blue-over w) -> blue-blue-over w y w y
-  red/trans : (v0 : G.red) -> (x0 : G.red-over v0) -> (v1 : G.red) -> (x1 : G.red-over v1) -> (w0 : G.blue) -> (y0 : G.blue-over w0) -> (w1 : G.blue) -> (y1 : G.blue-over w1) -> G.red-blue-over v0 x0 w0 y0 -> blue-blue-over w0 y0 w1 y1 -> G.blue-red-over w1 y1 v1 x1 -> red-red-over v0 x0 v1 x1
-  blue/trans : (w0 : G.blue) -> (y0 : G.blue-over w0) -> (w1 : G.blue) -> (y1 : G.blue-over w1) -> (v0 : G.red) -> (x0 : G.red-over v0) -> (v1 : G.red) -> (x1 : G.red-over v1) -> G.blue-red-over w0 y0 v0 x0 -> red-red-over v0 x0 v1 x1 -> G.red-blue-over v1 x1 w1 y1 -> blue-blue-over w0 y0 w1 y1
+  red-over/trans : (v0 : G.red) -> (x0 : G.red-over v0) -> (v1 : G.red) -> (x1 : G.red-over v1) -> (w0 : G.blue) -> (y0 : G.blue-over w0) -> (w1 : G.blue) -> (y1 : G.blue-over w1) -> G.red-blue-over v0 x0 w0 y0 -> blue-blue-over w0 y0 w1 y1 -> G.blue-red-over w1 y1 v1 x1 -> red-red-over v0 x0 v1 x1
+  blue-over/trans : (w0 : G.blue) -> (y0 : G.blue-over w0) -> (w1 : G.blue) -> (y1 : G.blue-over w1) -> (v0 : G.red) -> (x0 : G.red-over v0) -> (v1 : G.red) -> (x1 : G.red-over v1) -> G.blue-red-over w0 y0 v0 x0 -> red-red-over v0 x0 v1 x1 -> G.red-blue-over v1 x1 w1 y1 -> blue-blue-over w0 y0 w1 y1
 end
-realm named BipartiteGraphOverRealm
+global entry named BipartiteConnections
+in mode: Inductive
+type: Theory
+value: sig
+  graph : BipartiteGraphOver
+  def connection-info : BipartiteOverConnection graph := init (BipartiteOverConnection graph)
+end
+root theory named BipartiteConnections
 lowered: flatrealm
   entities
-    table root.red := []
-    table root.blue := []
-    table root.red-blue := [a : root.red, b : root.blue]
-    table root.blue-red := [a : root.blue, b : root.red]
-    table root.red-over := [a : root.red]
-    table root.blue-over := [a : root.blue]
-    table root.red-blue-over := [
-      v : root.red,
-      a : root.red-over,
-      w : root.blue,
-      b : root.blue-over
+    table root.graph.red := []
+    table root.graph.blue := []
+    table root.graph.red-blue := [a : root.graph.red, b : root.graph.blue]
+    table root.graph.blue-red := [a : root.graph.blue, b : root.graph.red]
+    table root.graph.red-over := [a : root.graph.red]
+    table root.graph.blue-over := [a : root.graph.blue]
+    table root.graph.red-blue-over := [
+      v : root.graph.red,
+      a : root.graph.red-over,
+      w : root.graph.blue,
+      b : root.graph.blue-over
     ]
-    table root.blue-red-over := [
-      w : root.blue,
-      a : root.blue-over,
-      v : root.red,
-      b : root.red-over
+    table root.graph.blue-red-over := [
+      w : root.graph.blue,
+      a : root.graph.blue-over,
+      v : root.graph.red,
+      b : root.graph.red-over
     ]
     view init.connection-info.red-red := [
-      a : root.red,
-      b : root.red
+      a : root.graph.red,
+      b : root.graph.red
     ] primarykey [a, b]
     view init.connection-info.blue-blue := [
-      a : root.blue,
-      b : root.blue
+      a : root.graph.blue,
+      b : root.graph.blue
     ] primarykey [a, b]
     view init.connection-info.red-red-over := [
-      v0 : root.red,
-      a : root.red-over,
-      v1 : root.red,
-      b : root.red-over
+      v0 : root.graph.red,
+      a : root.graph.red-over,
+      v1 : root.graph.red,
+      b : root.graph.red-over
     ] primarykey [v0, a, v1, b]
     view init.connection-info.blue-blue-over := [
-      w0 : root.blue,
-      a : root.blue-over,
-      w1 : root.blue,
-      b : root.blue-over
+      w0 : root.graph.blue,
+      a : root.graph.blue-over,
+      w1 : root.graph.blue,
+      b : root.graph.blue-over
     ] primarykey [w0, a, w1, b]
   end
   definitions
-    chased init.connection-info.red/refl v := v ∈ root.red [] ⊢ init.connection-info.red-red [
+    chased init.connection-info.red/refl v := v ∈ root.graph.red [] ⊢ init.connection-info.red-red [
       a ↦ v,
       b ↦ v
     ]
-    chased init.connection-info.blue/refl w := w ∈ root.blue [] ⊢ init.connection-info.blue-blue [
+    chased init.connection-info.blue/refl w := w ∈ root.graph.blue [] ⊢ init.connection-info.blue-blue [
       a ↦ w,
       b ↦ w
     ]
-    chased init.connection-info.red/trans v0 x0 v1 x1 w0 y0 w1 y1 a c := v0 ∈ root.red [] ∧ x0 ∈ root.red-over [
+    chased init.connection-info.red/trans v0 v1 w0 w1 a c := v0 ∈ root.graph.red [] ∧ v1 ∈ root.graph.red [] ∧ w0 ∈ root.graph.blue [] ∧ w1 ∈ root.graph.blue [] ∧ a ∈ root.graph.red-blue [
+      a ↦ v0,
+      b ↦ w0
+    ] ∧ init.connection-info.blue-blue [
+      a ↦ w0,
+      b ↦ w1
+    ] ∧ c ∈ root.graph.blue-red [
+      a ↦ w1,
+      b ↦ v1
+    ] ⊢ init.connection-info.red-red [a ↦ v0, b ↦ v1]
+    chased init.connection-info.blue/trans w0 w1 v0 v1 a c := w0 ∈ root.graph.blue [] ∧ w1 ∈ root.graph.blue [] ∧ v0 ∈ root.graph.red [] ∧ v1 ∈ root.graph.red [] ∧ a ∈ root.graph.blue-red [
+      a ↦ w0,
+      b ↦ v0
+    ] ∧ init.connection-info.red-red [
+      a ↦ v0,
+      b ↦ v1
+    ] ∧ c ∈ root.graph.red-blue [
+      a ↦ v1,
+      b ↦ w1
+    ] ⊢ init.connection-info.blue-blue [a ↦ w0, b ↦ w1]
+    chased init.connection-info.red-over/lift v0 x0 v1 x1 := v0 ∈ root.graph.red [] ∧ x0 ∈ root.graph.red-over [
       a ↦ v0
-    ] ∧ v1 ∈ root.red [] ∧ x1 ∈ root.red-over [
+    ] ∧ v1 ∈ root.graph.red [] ∧ x1 ∈ root.graph.red-over [
       a ↦ v1
-    ] ∧ w0 ∈ root.blue [] ∧ y0 ∈ root.blue-over [
+    ] ∧ init.connection-info.red-red [
+      a ↦ v0,
+      b ↦ v1
+    ] ⊢ init.connection-info.red-red-over [v0 ↦ v0, a ↦ x0, v1 ↦ v1, b ↦ x1]
+    chased init.connection-info.blue-over/lift w0 y0 w1 y1 := w0 ∈ root.graph.blue [] ∧ y0 ∈ root.graph.blue-over [
       a ↦ w0
-    ] ∧ w1 ∈ root.blue [] ∧ y1 ∈ root.blue-over [
+    ] ∧ w1 ∈ root.graph.blue [] ∧ y1 ∈ root.graph.blue-over [
       a ↦ w1
-    ] ∧ a ∈ root.red-blue-over [
+    ] ∧ init.connection-info.blue-blue [
+      a ↦ w0,
+      b ↦ w1
+    ] ⊢ init.connection-info.blue-blue-over [w0 ↦ w0, a ↦ y0, w1 ↦ w1, b ↦ y1]
+    chased init.connection-info.red-over/refl v x := v ∈ root.graph.red [] ∧ x ∈ root.graph.red-over [
+      a ↦ v
+    ] ⊢ init.connection-info.red-red-over [v0 ↦ v, a ↦ x, v1 ↦ v, b ↦ x]
+    chased init.connection-info.blue-over/refl w y := w ∈ root.graph.blue [] ∧ y ∈ root.graph.blue-over [
+      a ↦ w
+    ] ⊢ init.connection-info.blue-blue-over [w0 ↦ w, a ↦ y, w1 ↦ w, b ↦ y]
+    chased init.connection-info.red-over/trans v0 x0 v1 x1 w0 y0 w1 y1 a c := v0 ∈ root.graph.red [] ∧ x0 ∈ root.graph.red-over [
+      a ↦ v0
+    ] ∧ v1 ∈ root.graph.red [] ∧ x1 ∈ root.graph.red-over [
+      a ↦ v1
+    ] ∧ w0 ∈ root.graph.blue [] ∧ y0 ∈ root.graph.blue-over [
+      a ↦ w0
+    ] ∧ w1 ∈ root.graph.blue [] ∧ y1 ∈ root.graph.blue-over [
+      a ↦ w1
+    ] ∧ a ∈ root.graph.red-blue-over [
       v ↦ v0,
       a ↦ x0,
       w ↦ w0,
@@ -100,21 +149,21 @@ lowered: flatrealm
       a ↦ y0,
       w1 ↦ w1,
       b ↦ y1
-    ] ∧ c ∈ root.blue-red-over [
+    ] ∧ c ∈ root.graph.blue-red-over [
       w ↦ w1,
       a ↦ y1,
       v ↦ v1,
       b ↦ x1
     ] ⊢ init.connection-info.red-red-over [v0 ↦ v0, a ↦ x0, v1 ↦ v1, b ↦ x1]
-    chased init.connection-info.blue/trans w0 y0 w1 y1 v0 x0 v1 x1 a c := w0 ∈ root.blue [] ∧ y0 ∈ root.blue-over [
+    chased init.connection-info.blue-over/trans w0 y0 w1 y1 v0 x0 v1 x1 a c := w0 ∈ root.graph.blue [] ∧ y0 ∈ root.graph.blue-over [
       a ↦ w0
-    ] ∧ w1 ∈ root.blue [] ∧ y1 ∈ root.blue-over [
+    ] ∧ w1 ∈ root.graph.blue [] ∧ y1 ∈ root.graph.blue-over [
       a ↦ w1
-    ] ∧ v0 ∈ root.red [] ∧ x0 ∈ root.red-over [
+    ] ∧ v0 ∈ root.graph.red [] ∧ x0 ∈ root.graph.red-over [
       a ↦ v0
-    ] ∧ v1 ∈ root.red [] ∧ x1 ∈ root.red-over [
+    ] ∧ v1 ∈ root.graph.red [] ∧ x1 ∈ root.graph.red-over [
       a ↦ v1
-    ] ∧ a ∈ root.blue-red-over [
+    ] ∧ a ∈ root.graph.blue-red-over [
       w ↦ w0,
       a ↦ y0,
       v ↦ v0,
@@ -124,68 +173,46 @@ lowered: flatrealm
       a ↦ x0,
       v1 ↦ v1,
       b ↦ x1
-    ] ∧ c ∈ root.red-blue-over [
+    ] ∧ c ∈ root.graph.red-blue-over [
       v ↦ v1,
       a ↦ x1,
       w ↦ w1,
       b ↦ y1
     ] ⊢ init.connection-info.blue-blue-over [w0 ↦ w0, a ↦ y0, w1 ↦ w1, b ↦ y1]
-    chased init.connection-info.red-over/lift v0 x0 v1 x1 := v0 ∈ root.red [] ∧ x0 ∈ root.red-over [
-      a ↦ v0
-    ] ∧ v1 ∈ root.red [] ∧ x1 ∈ root.red-over [
-      a ↦ v1
-    ] ∧ init.connection-info.red-red [
-      a ↦ v0,
-      b ↦ v1
-    ] ⊢ init.connection-info.red-red-over [v0 ↦ v0, a ↦ x0, v1 ↦ v1, b ↦ x1]
-    chased init.connection-info.blue-over/lift w0 y0 w1 y1 := w0 ∈ root.blue [] ∧ y0 ∈ root.blue-over [
-      a ↦ w0
-    ] ∧ w1 ∈ root.blue [] ∧ y1 ∈ root.blue-over [
-      a ↦ w1
-    ] ∧ init.connection-info.blue-blue [
-      a ↦ w0,
-      b ↦ w1
-    ] ⊢ init.connection-info.blue-blue-over [w0 ↦ w0, a ↦ y0, w1 ↦ w1, b ↦ y1]
-    chased init.connection-info.red-over/refl v x := v ∈ root.red [] ∧ x ∈ root.red-over [
-      a ↦ v
-    ] ⊢ init.connection-info.red-red-over [v0 ↦ v, a ↦ x, v1 ↦ v, b ↦ x]
-    chased init.connection-info.blue-over/refl w y := w ∈ root.blue [] ∧ y ∈ root.blue-over [
-      a ↦ w
-    ] ⊢ init.connection-info.blue-blue-over [w0 ↦ w, a ↦ y, w1 ↦ w, b ↦ y]
   end
   rules
-    enforced root.red.foreignKey := root.red [] ⊢ ⊤
-    enforced root.blue.foreignKey := root.blue [] ⊢ ⊤
-    enforced root.red-blue.foreignKey a b := root.red-blue [
+    enforced root.graph.red.foreignKey := root.graph.red [] ⊢ ⊤
+    enforced root.graph.blue.foreignKey := root.graph.blue [] ⊢ ⊤
+    enforced root.graph.red-blue.foreignKey a b := root.graph.red-blue [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.red [] ∧ b ∈ root.blue []
-    enforced root.blue-red.foreignKey a b := root.blue-red [
+    ] ⊢ a ∈ root.graph.red [] ∧ b ∈ root.graph.blue []
+    enforced root.graph.blue-red.foreignKey a b := root.graph.blue-red [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.blue [] ∧ b ∈ root.red []
-    enforced root.red-over.foreignKey a := root.red-over [
+    ] ⊢ a ∈ root.graph.blue [] ∧ b ∈ root.graph.red []
+    enforced root.graph.red-over.foreignKey a := root.graph.red-over [
       a ↦ a
-    ] ⊢ a ∈ root.red []
-    enforced root.blue-over.foreignKey a := root.blue-over [
+    ] ⊢ a ∈ root.graph.red []
+    enforced root.graph.blue-over.foreignKey a := root.graph.blue-over [
       a ↦ a
-    ] ⊢ a ∈ root.blue []
-    enforced root.red-blue-over.foreignKey v a w b := root.red-blue-over [
+    ] ⊢ a ∈ root.graph.blue []
+    enforced root.graph.red-blue-over.foreignKey v a w b := root.graph.red-blue-over [
       v ↦ v,
       a ↦ a,
       w ↦ w,
       b ↦ b
-    ] ⊢ v ∈ root.red [] ∧ a ∈ root.red-over [
+    ] ⊢ v ∈ root.graph.red [] ∧ a ∈ root.graph.red-over [
       a ↦ v
-    ] ∧ w ∈ root.blue [] ∧ b ∈ root.blue-over [a ↦ w]
-    enforced root.blue-red-over.foreignKey w a v b := root.blue-red-over [
+    ] ∧ w ∈ root.graph.blue [] ∧ b ∈ root.graph.blue-over [a ↦ w]
+    enforced root.graph.blue-red-over.foreignKey w a v b := root.graph.blue-red-over [
       w ↦ w,
       a ↦ a,
       v ↦ v,
       b ↦ b
-    ] ⊢ w ∈ root.blue [] ∧ a ∈ root.blue-over [
+    ] ⊢ w ∈ root.graph.blue [] ∧ a ∈ root.graph.blue-over [
       a ↦ w
-    ] ∧ v ∈ root.red [] ∧ b ∈ root.red-over [a ↦ v]
+    ] ∧ v ∈ root.graph.red [] ∧ b ∈ root.graph.red-over [a ↦ v]
   end
 end
 

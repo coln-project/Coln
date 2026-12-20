@@ -13,7 +13,7 @@ value: sig
   E : Int -> Int -> Set
   R : (p : Pair) -> E p.second p.first -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.E := [a : Int, b : Int]

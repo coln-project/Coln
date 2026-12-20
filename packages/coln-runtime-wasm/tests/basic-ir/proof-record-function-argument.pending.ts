@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { proveEquality, valueEqual } from "@coln-project/runtime";
-import * as ProofRecordFunctionArgumentRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-function-argument.ts.output/TRealm.ts";
+import * as ProofRecordFunctionArgumentRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-function-argument.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record-function-argument", () => {

@@ -21,7 +21,7 @@ value: sig
   Q : X -> Prop
   make : (x : X) -> Outer (P x) (Q x)
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

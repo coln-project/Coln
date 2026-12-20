@@ -1,0 +1,68 @@
+-- elaborated
+global entry named Capture
+in mode: Conjunctive
+type: Theory
+value: sig
+  A : Set
+  def Local : Set := sig
+    seed : A
+    def Box : Set := sig
+      def saved : A := seed
+    end
+    box : Box
+  end
+end
+global entry named capture
+in mode: Conjunctive
+type: Capture
+value: [A := Int]
+global entry named local
+in mode: Conjunctive
+type: Capture.Local Int
+value: [seed := 17, box := []]
+global entry named Readback
+in mode: Conjunctive
+type: Theory
+value: sig
+  A : Set
+  def Local : (Y : Set) -> Set := Y => sig
+    def Box : Set := sig
+      value : Y
+    end
+    box : Box
+  end
+end
+global entry named local-type
+in mode: Conjunctive
+type: (m : Readback) -> (unused : Int) -> Set
+value: m => unused => Readback.Local m.A String
+global entry named rebuild
+in mode: Conjunctive
+type: (m : Readback) -> (l : Readback.Local m.A String) -> Readback.Local m.A String
+value: m => l => [box := l.box]
+global entry named DependentArgument
+in mode: Conjunctive
+type: Theory
+value: sig
+  A : Set
+  def F : (X : Set) -> Set := X => sig
+    value : X
+  end
+  def Local : (x : F A) -> Set := x => sig
+    def copied : A := x.value
+  end
+end
+global entry named model
+in mode: Conjunctive
+type: DependentArgument
+value: [A := Int]
+global entry named argument
+in mode: Conjunctive
+type: DependentArgument.F Int Int
+value: [value := 17]
+global entry named argument-local
+in mode: Conjunctive
+type: DependentArgument.Local Int argument
+value: []
+
+-- messages

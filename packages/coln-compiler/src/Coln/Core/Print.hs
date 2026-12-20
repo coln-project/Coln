@@ -5,14 +5,14 @@
 
 module Coln.Core.Print where
 
-import Data.Map.Ordered qualified as OMap
-
 import Coln.Common
 import Coln.Core.Globals
 import Coln.Core.Memoed (Memoed (..))
 import Coln.Core.Params
 import Coln.Core.Readback
 import Coln.Core.Syntax
+import Coln.Core.Syntax qualified as S
+import Coln.Core.Value qualified as V
 import Coln.Frontend.Notation
 import Data.Maybe (mapMaybe)
 import Data.String (fromString)
@@ -46,7 +46,12 @@ instance ToNotation TableName where
 instance ToNotation (El e) where
   toNotation xs = \case
     LocalVar i -> toNotation xs i
-    GlobalVar mg -> N.Ident mg.name ()
+    GlobalVar mg ->
+      let path = case mg.identity of
+            DefinitionId names -> names
+       in case toList path of
+            [] -> panic "global declaration has an empty path"
+            name : names -> foldl (\target field -> N.Juxt target (N.Field field ())) (N.Ident name ()) names
     Code _ ty -> toNotation xs ty
     App _ f t -> N.Juxt (toNotation xs f) (toNotation xs t)
     Lam _ _ (Abs (Named x) t) ->
@@ -93,11 +98,18 @@ instance ToNotation (Ty e) where
         names = flip mapMaybe ns \case
           Anonymous -> Nothing
           Named n -> Just n
-    Record r -> N.Block "sig" Nothing (go xs $ toList r.fieldTypes) ()
+    Record r -> N.Block "sig" Nothing (go xs r.entries) ()
      where
       go _ [] = []
-      go xs' ((ys, a) : pairs') =
+      go xs' (Fields ys a : pairs') =
         multibinding (fmap Named ys) (toNotation xs' a) : go (xs' <> fromList ys) pairs'
+      go xs' (S.Definition name _ member : rest) =
+        N.MDecl
+          []
+          "def"
+          (N.Infix (nbinding name (toNotation xs' member.typ)) (N.Keyword ":=" ()) (toNotation xs' member.rhs))
+          ()
+          : go (xs' :> name) rest
     Eq eq ->
       N.Infix
         (toNotation xs eq.lhs)
@@ -142,24 +154,6 @@ instance (ToNotationTop a) => ToNotationTop (Trie a) where
       [N.Infix (N.Ident x ()) (N.Keyword "=" ()) (toNotationTop t) | (x, t) <- toList d]
       ()
 
-instance ToNotationTop Realm where
-  toNotationTop r =
-    N.Block
-      "realm"
-      Nothing
-      (go (BwdNil :> "root") (OMap.assocs r.realmDefinitions))
-      ()
-   where
-    toAnn Conjunctive = []
-    toAnn Inductive = ["ind"]
-    go _ [] = []
-    go xs ((x, d) : ds) = do
-      let body = toNotation xs d.body.stx
-      let ty = toNotation xs $ readb (length xs) d.ty
-      let head = N.Infix (N.Ident x ()) (N.Keyword ":" ()) ty
-      let def = N.MDecl (toAnn d.mode) "def" (N.Infix head (N.Keyword ":=" ()) body) ()
-      def : go (xs :> x) ds
-
 -- DPrettyWithNames
 --------------------------------------------------------------------------------
 
@@ -177,9 +171,6 @@ instance DPrettyWithNames (Ty e) where
 
 instance DPrettyWithNames TypeBehavior where
   dprettyWithNames xs t = N.dprettyWithConfigs readConfig lexConfig $ toNotation xs t
-
-instance DPretty Realm where
-  dpretty r = N.dprettyWithConfigs readConfig lexConfig $ toNotationTop r
 
 class HasShape a where
   shape :: a -> CtxShape

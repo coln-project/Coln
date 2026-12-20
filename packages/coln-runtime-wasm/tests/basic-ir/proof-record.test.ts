@@ -4,7 +4,7 @@
 
 import test from "node:test";
 
-import * as ProofRecordRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record.ts.output/TRealm.ts";
+import * as ProofRecordRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record", { expectFailure: true }, () => {
