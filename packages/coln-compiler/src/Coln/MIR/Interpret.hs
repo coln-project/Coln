@@ -76,35 +76,8 @@ instance Interp S.Ty V.Ty where
                   Anonymous -> V.CloConst (go ls rest)
              in V.Function (V.FunctionType variant dom cod)
       Pair c (go e ft.cod.bindings)
-    S.Record rt -> withLevel rt.level.mlevel $ \sl -> do
-      let dropSlots :: Int -> Bwd a -> Bwd a
-          dropSlots 0 vs = vs
-          dropSlots n (vs :> _) = dropSlots (n - 1) vs
-          dropSlots _ BwdNil = panic "missing record slots"
-
-          expandGroup _ [] = []
-          expandGroup fieldTy (x : xs) = (x, fieldTy) : expandGroup (fieldTy . dropSlots 1) xs
-
-          -- V.RecordType closures are only handed the actually stored
-          -- fields. We have to rebuild the Core scope by inserting
-          -- the definitions between those fields.
-          entries _ [] = []
-          entries rebuild (S.Definition _ _ member : rest) =
-            entries (\vs -> let locals = rebuild vs in locals :> interp g locals member.helperApplication) rest
-          entries rebuild (S.Fields names ty : rest) =
-            expandGroup (\vs -> interpAt sl g (rebuild vs) ty) names
-              ++ entries
-                ( \vs ->
-                    let count = length names
-                        base = rebuild (dropSlots count vs)
-                        values = [elemAt vs (BId i) | i <- reverse [0 .. count - 1]]
-                     in foldl (:>) base values
-                )
-                rest
-
-          fieldTypes = fromList (entries id rt.entries)
-      let rt' = V.RecordType rt.level.hlevel e fieldTypes
-      Pair sl (V.Become $ V.Record rt')
+    S.Record rt -> case interpRecordType g e rt of
+      Pair level ty -> Pair level (V.Become ty)
     S.Eq et -> do
       let at = interpAt SSet g e et.at
       let (lhs, rhs) = (interpAt SSet g e et.lhs, interpAt SSet g e et.rhs)
@@ -113,3 +86,34 @@ instance Interp S.Ty V.Ty where
       Pair SSet $ V.BuiltinTy t
     S.IsTy t -> case interp g e t of
       Pair l v -> Pair l (V.Become v)
+
+interpRecordType :: V.Globals -> V.Locals -> S.RecordType S.El S.Ty -> Match SMLevel (V.Ty N)
+interpRecordType g e rt = withLevel rt.level.mlevel $ \sl -> do
+  let dropSlots :: Int -> Bwd a -> Bwd a
+      dropSlots 0 vs = vs
+      dropSlots n (vs :> _) = dropSlots (n - 1) vs
+      dropSlots _ BwdNil = panic "missing record slots"
+
+      expandGroup _ [] = []
+      expandGroup fieldTy (x : xs) = (x, fieldTy) : expandGroup (fieldTy . dropSlots 1) xs
+
+      -- V.RecordType closures are only handed the actually stored
+      -- fields. We have to rebuild the Core scope by inserting
+      -- the definitions between those fields.
+      entries _ [] = []
+      entries rebuild (S.Definition _ _ member : rest) =
+        entries (\vs -> let locals = rebuild vs in locals :> interp g locals member.helperApplication) rest
+      entries rebuild (S.Fields names ty : rest) =
+        expandGroup (\vs -> interpAt sl g (rebuild vs) ty) names
+          ++ entries
+            ( \vs ->
+                let count = length names
+                    base = rebuild (dropSlots count vs)
+                    values = [elemAt vs (BId i) | i <- reverse [0 .. count - 1]]
+                 in foldl (:>) base values
+            )
+            rest
+
+      fieldTypes = fromList (entries id rt.entries)
+  let rt' = V.RecordType rt.level.hlevel e fieldTypes
+  Pair sl (V.Record rt')
