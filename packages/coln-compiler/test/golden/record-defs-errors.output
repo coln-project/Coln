@@ -49,3 +49,23 @@ expected error[E0311]: cannot capture binding F in a record definition: higher-o
 expected error[E0316]: cannot use inductively bound variable in a conjunctive context
 50 |   def fresh : Indexed n := init (Indexed n)
 50 |                                          ^
+
+expected error[E0209]: duplicate record member x
+57 |   def x : Int := 2
+57 |       ^
+
+expected error[E0209]: duplicate record member x
+63 |   def x : Int := 1
+63 |       ^
+
+expected error[E0209]: duplicate record member x
+69 |   x : Int
+69 |   ^
+
+expected error[E0209]: duplicate record member x
+75 |   x : Int
+75 |   ^
+
+expected error[E0209]: duplicate record member x
+80 |   x x : Int
+80 |     ^

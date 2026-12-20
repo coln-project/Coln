@@ -5,8 +5,10 @@
 
 module Coln.Frontend.Parser.Expr where
 
+import Control.Monad (foldM, when)
 import Control.Monad.IO.Class (MonadIO)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Set qualified as Set
 import FNotation (Ntn)
 import FNotation qualified as N
 
@@ -45,11 +47,11 @@ argBindings e n@(N.Infix n0 (N.Keyword ":" _) n1) = do
   pure (N.span n, m, xs, a)
 argBindings e n = unexpectedNotation e n "argument binding of the form `<names> : <type>`"
 
-unpackArgs :: ParserEnv -> Ntn -> Elab (Name, [(Span, Mode, [AbsEntry], Typ N)])
+unpackArgs :: ParserEnv -> Ntn -> Elab (Name, Span, [(Span, Mode, [AbsEntry], Typ N)])
 unpackArgs e (N.Group (xN :| argsN)) = do
   x <- ident e xN
   args <- mapM (argBindings e) argsN
-  pure (x, args)
+  pure (x, N.span xN, args)
 
 withArgs :: (V.HasEvaluation c) => [(Span, Mode, [AbsEntry], Typ N)] -> (Typ N, Chk c) -> (Typ N, Chk c)
 withArgs args base = foldr go base args
@@ -64,15 +66,15 @@ withArgs args base = foldr go base args
   introArg sp (Named name) = Function.intro sp name
   introArg sp Anonymous = Function.intro sp "_"
 
-def :: ParserEnv -> Ntn -> Elab (Name, Typ N, Chk D)
+def :: ParserEnv -> Ntn -> Elab (Name, Span, Typ N, Chk D)
 def e n = do
   (head_n, body_n) <- definition e n
   (pat_n, ty_n) <- annot e head_n
-  (name, args) <- unpackArgs e pat_n
+  (name, nameSpan, args) <- unpackArgs e pat_n
   returnTyp <- typ e ty_n
   body <- chk e body_n
   let (ty, tm) = withArgs args (returnTyp, body)
-  pure (name, ty, tm)
+  pure (name, nameSpan, ty, tm)
 
 debugCommand :: ParserEnv -> Span -> Name -> Ntn -> Elab DebugCommand
 debugCommand e _ "showtype" n = do
@@ -115,27 +117,44 @@ binder e = \case
     Function.Binder xs mode <$> typ e arg
   n -> Function.Binder [Anonymous] Inductive <$> typ e n
 
-fieldIdent :: ParserEnv -> Ntn -> Elab Name
+fieldIdent :: ParserEnv -> Ntn -> Elab (Name, Span)
 fieldIdent e n@(N.Ident "_" _) = unexpectedNotation e n "non _ identifier"
-fieldIdent _ (N.Ident x _) = pure x
+fieldIdent _ (N.Ident x sp) = pure (x, sp)
 fieldIdent e n = unexpectedNotation e n "identifier"
 
-recordDecl :: ParserEnv -> Ntn -> Elab Record.RecordDeclaration
+-- A signature shares one namespace across field groups and definitions.
+recordFields :: ParserEnv -> (Ntn -> Elab ([(Name, Span)], a)) -> [Ntn] -> Elab [a]
+recordFields e parseField = go Set.empty
+ where
+  go _ [] = pure []
+  go seen (n : rest) = do
+    (names, field) <- parseField n
+    seen' <- foldM checkName seen names
+    (field :) <$> go seen' rest
+
+  checkName seen (x, sp) = do
+    when (Set.member x seen) $
+      failWith e sp DuplicateRecordMember ("duplicate record member" <+> dpretty x)
+    pure (Set.insert x seen)
+
+recordDecl :: ParserEnv -> Ntn -> Elab ([(Name, Span)], Record.RecordDeclaration)
 recordDecl e (N.Infix (N.Group xs) (N.Keyword ":" _) n) = do
   names <- traverse (fieldIdent e) (toList xs)
-  Record.FieldDeclaration names <$> typ e n
+  t <- typ e n
+  pure (names, Record.FieldDeclaration (map fst names) t)
 recordDecl e (N.Decl "def" n sp) = do
-  (x, t, c) <- def e n
-  pure $ Record.MemberDefinition sp x t c
+  (x, xsp, t, c) <- def e n
+  pure ([(x, xsp)], Record.MemberDefinition sp x t c)
 recordDecl e (N.MDecl _ "def" _ sp) =
   failWith e sp UnknownModifiers "definitions inherit the enclosing mode and do not accept modifiers"
 recordDecl e (N.Decl c n sp) =
-  Record.RecordDebug <$> debugCommand e sp c n
+  ([],) . Record.RecordDebug <$> debugCommand e sp c n
 recordDecl e n = unexpectedNotation e n "field declaration `<fieldname> : <type>` or definition `def <name> : <type> := <body>`"
 
-fieldSetting :: (V.HasEvaluation c) => ParserEnv -> Ntn -> Elab (Record.FieldSetting c)
-fieldSetting e (N.Infix (N.Ident x sp) (N.Keyword ":=" _) body) =
-  Record.FieldSetting x <$> chk e body <*> pure sp
+fieldSetting :: (V.HasEvaluation c) => ParserEnv -> Ntn -> Elab ([(Name, Span)], Record.FieldSetting c)
+fieldSetting e (N.Infix (N.Ident x sp) (N.Keyword ":=" _) body) = do
+  c <- chk e body
+  pure ([(x, sp)], Record.FieldSetting x c sp)
 fieldSetting e n = unexpectedNotation e n "field setting of the form `<fieldname> := <expr>`"
 
 ident :: ParserEnv -> Ntn -> Elab Name
@@ -205,10 +224,10 @@ expr e n = case n of
               <*> syn e "term in equality" rhs
           )
   N.Block "sig" Nothing ns _ -> do
-    t <- Record.formation <$> traverse (recordDecl e) ns
+    t <- Record.formation <$> recordFields e (recordDecl e) ns
     fromTypD e (N.span n) t
   N.Block "struct" Nothing ns s ->
-    FromChk "struct expression" <$> (Record.intro s <$> traverse (fieldSetting e) ns)
+    FromChk "struct expression" <$> (Record.intro s <$> recordFields e (fieldSetting e) ns)
   N.Int i _ -> pure $ fromSynN $ Builtin.intro $ LitInt i
   N.String s _ -> pure $ fromSynN $ Builtin.intro $ LitString s
   n -> unexpectedNotation e n "expression"

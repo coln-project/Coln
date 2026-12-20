@@ -47,3 +47,13 @@ def boxes : Boxes := struct
 end
 
 assert_eq boxes.unbox = 7
+
+# A member can shadow a parameter of the enclosing theory.
+theory Shadow (x : Int) := sig
+  def x : Int := x
+end
+
+def shadow : Shadow 7 := struct
+end
+
+assert_eq shadow.x = 7

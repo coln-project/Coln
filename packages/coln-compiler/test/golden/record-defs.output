@@ -39,5 +39,15 @@ global entry named boxes
 in mode: Conjunctive
 type: Boxes
 value: [box := [value := 7]]
+global entry named Shadow
+in mode: Conjunctive
+type: (x : Int) -> Theory
+value: x => sig
+  def x : Int := x
+end
+global entry named shadow
+in mode: Conjunctive
+type: Shadow 7
+value: []
 
 -- messages

@@ -7,7 +7,7 @@ module Coln.Frontend.Parser.Top where
 import Control.Exception (try)
 import Control.Monad (when)
 import Control.Monad.IO.Class (MonadIO)
-import Control.Monad.State.Strict (modify')
+import Control.Monad.State.Strict (gets, modify')
 import Data.Foldable (foldlM, forM_)
 import Data.Functor.Contravariant (contramap)
 import Data.List (delete)
@@ -16,6 +16,7 @@ import FNotation (Ntn)
 import FNotation qualified as N
 import Prettyprinter
 import Prettyprinter.Render.Text (renderStrict)
+import Prelude hiding (lookup)
 
 import Coln.Common
 import Coln.Core
@@ -28,13 +29,13 @@ import Coln.Frontend.Diagnostics
 import Coln.Frontend.Notation
 import Coln.Frontend.Parser.Expr
 
-theory :: ParserEnv -> Ntn -> Elab (Name, Typ N, Chk D)
+theory :: ParserEnv -> Ntn -> Elab (Name, Span, Typ N, Chk D)
 theory e n = do
   (pat_n, body_n) <- definition e n
-  (name, args) <- unpackArgs e pat_n
+  (name, nameSpan, args) <- unpackArgs e pat_n
   body <- chk e body_n
   let (ty, tm) = withArgs args (Typ $ \_ -> pure $ M.univ TheoryU, body)
-  pure $ (name, ty, tm)
+  pure (name, nameSpan, ty, tm)
 
 elabDefinition :: DiagnosticEnv ElaboratorCode -> Mode -> (Name, Typ N, Chk D) -> Elab Definition
 elabDefinition e m (x, ty, tm) = do
@@ -57,12 +58,19 @@ attr e sp ntn = do
   let msg = "invalid attr" <+> dpretty ntn
   failWith e sp UnexpectedNotation msg
 
+checkDuplicate :: ParserEnv -> Name -> Span -> Elab ()
+checkDuplicate e x sp = do
+  existing <- gets (`lookup` x)
+  forM_ existing $ \_ ->
+    failWith e sp DuplicateDefinition ("duplicate definition of" <+> dpretty x)
+
 decl :: DiagnosticEnv ColnCode -> Ntn -> Elab ()
 decl e (N.MDecl ms "theory" n sp) = do
   let parserEnv = contramap ParserCode e
   m <- mode parserEnv sp (delete "root" ms)
   let isRoot = "root" `elem` ms
-  (x, t, c) <- theory parserEnv n
+  (x, xsp, t, c) <- theory parserEnv n
+  checkDuplicate parserEnv x xsp
   ge <- elabDefinition (contramap ElaboratorCode e) m (x, t, c)
   when (isRoot && not (isRecord ge.body.stx)) $
     failWith parserEnv sp UnexpectedNotation "a root theory must be a record signature with no parameters"
@@ -72,8 +80,10 @@ decl e (N.MDecl ms "theory" n sp) = do
   isRecord (S.Code TheoryU (S.Record _)) = True
   isRecord _ = False
 decl e (N.MDecl ms "def" n sp) = do
-  m <- mode (contramap ParserCode e) sp ms
-  (x, t, c) <- def (contramap ParserCode e) n
+  let parserEnv = contramap ParserCode e
+  m <- mode parserEnv sp ms
+  (x, xsp, t, c) <- def parserEnv n
+  checkDuplicate parserEnv x xsp
   ge <- elabDefinition (contramap ElaboratorCode e) m (x, t, c)
   modify' (addDefinition x ge)
 decl e (N.MDecl ms "assert_eq" n sp) = do

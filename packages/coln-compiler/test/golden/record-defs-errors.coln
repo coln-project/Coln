@@ -49,3 +49,33 @@ ind theory LockedAlias := sig
   def n : Int := 17
   def fresh : Indexed n := init (Indexed n)
 end
+
+# Fields and definitions share one namespace per signature.
+attr expected-error "E0209"
+theory DuplicateDefinitions := sig
+  def x : Int := 1
+  def x : Int := 2
+end
+
+attr expected-error "E0209"
+theory FieldThenDefinition := sig
+  x : Int
+  def x : Int := 1
+end
+
+attr expected-error "E0209"
+theory DefinitionThenField := sig
+  def x : Int := 1
+  x : Int
+end
+
+attr expected-error "E0209"
+theory DuplicateFields := sig
+  x : Int
+  x : Int
+end
+
+attr expected-error "E0209"
+theory DuplicateGroupedFields := sig
+  x x : Int
+end
