@@ -38,23 +38,19 @@ pub trait Tuple: FromIterator<ScalarTypedValue> {
     }
 }
 
-#[derive(
-    Clone,
-    Default,
-    Debug,
-    Eq,
-    PartialEq,
-    Ord,
-    PartialOrd,
-    Hash,
-    size_of::SizeOf,
-    rkyv::Archive,
-    rkyv::Serialize,
-    rkyv::Deserialize,
-    feldera_macros::IsNone,
-    feldera_macros::OrdRepr,
+#[derive(Clone, Default, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
+#[cfg_attr(
+    feature = "incremental",
+    derive(
+        size_of::SizeOf,
+        rkyv::Archive,
+        rkyv::Serialize,
+        rkyv::Deserialize,
+        feldera_macros::IsNone,
+        feldera_macros::OrdRepr,
+    ),
+    archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))
 )]
-#[archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))]
 pub struct TupleValue {
     /// The data of the tuple which can be accessed by the index.
     /// Currently, the fields store their types alongside the data. However,

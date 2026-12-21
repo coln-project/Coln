@@ -12,7 +12,8 @@
 
 use crate::{
     api::{
-        ColnQuery, Engine, EngineGuard,
+        ColnQuery, EngineGuard,
+        engine::{ActiveEngine, Engine},
         error::{ColnQueryError, UnsafeApplyError},
         violations::{ViolationsDelta, ViolationsSet},
     },
@@ -23,7 +24,7 @@ use crate::{
         ToCliReport, ZWeightedHeader,
     },
 };
-use coln_flir_rs::engine::delta::Consolidated;
+use coln_flir_rs::engine::{delta::Consolidated, table::STReadTxn};
 pub use coln_flir_rs::engine::{
     delta::{
         PartialConsolidated, StoreDelta as StoreDeltaLib, TableDelta as TableDeltaLib, ZRow,
@@ -290,7 +291,7 @@ impl RollbackGuard {
     }
     /// The engine, with the guard left armed, so an operation that fails still
     /// rolls back on the way out.
-    fn engine(&mut self) -> &mut Engine {
+    fn engine(&mut self) -> &mut ActiveEngine {
         &mut self.engine
     }
     /// Stop the implicit rollback: from here on dropping the guard does nothing.
@@ -479,11 +480,21 @@ impl Tx<Prepare> {
     /// constraints. On success, the returned [`Pending`] transaction holds the
     /// engine until it is committed or aborted; a [`Rejected`] one holds
     /// nothing, as it is rolled back already.
-    pub fn try_commit(self, query: &ColnQuery) -> Result<TryCommitOk, TryCommitErr> {
+    ///
+    /// `read` must show the store during this commit: the base tables with
+    /// this transaction's rows, and the views without the rows this commit
+    /// derives. Each engine takes from the delta and `read` what it needs.
+    /// `read` is borrowed for this call only. A [`Pending`] transaction does
+    /// not keep it.
+    pub fn try_commit(
+        self,
+        query: &ColnQuery,
+        read: &impl STReadTxn,
+    ) -> Result<TryCommitOk, TryCommitErr> {
         let mut engine = query.lock().map_err(TryCommitErr::TxApplyError)?;
         match engine
-            .apply(&query.flir_program, self.state.delta)
-            .map_err(|error| TryCommitErr::TxApplyError(error.into()))?
+            .apply(&query.flir_program, self.state.delta, read)
+            .map_err(TryCommitErr::TxApplyError)?
         {
             TxOutcome::DerivedDataDelta(delta) => Ok(TryCommitOk::Pending(Tx {
                 state: Pending {

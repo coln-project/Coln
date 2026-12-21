@@ -7,22 +7,21 @@
 
 use crate::{
     api::{
+        engine::{ActiveEngine, Engine},
         error::ColnQueryError,
         query::FlirProgram,
-        transaction::{DataDelta, DerivedDataDelta, StoreDelta, TableDelta, TxOutcome},
-        violations::{ViolationsDelta, ViolationsSet},
+        transaction::{DataDelta, StoreDelta},
     },
-    error::{QueryEngineError, RuntimeError},
-    pipeline::Pipeline,
-    relational::{Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime},
+    error::QueryEngineError,
 };
 use coln_flir_rs::{
-    engine::{query::QueryTuple, schema_store::SchemaStore},
+    engine::schema_store::SchemaStore,
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
 use std::sync::Arc;
 
+mod engine;
 pub mod error;
 pub mod query;
 pub mod transaction;
@@ -30,7 +29,7 @@ pub mod violations;
 
 /// The main entrypoint for coln-store as a handle to operate upon.
 ///
-/// The mutable [`Engine`] is behind a lock to enforce at most one
+/// The mutable [`ActiveEngine`] is behind a lock to enforce at most one
 /// [transaction](transaction::Tx) at a time:
 /// A [`Pending`](transaction::Pending) transaction holds the
 /// lock until it is committed or aborted, and another transaction meanwhile
@@ -38,14 +37,14 @@ pub mod violations;
 ///
 /// The immutable [program](FlirProgram) is kept for its metadata which (among
 /// other things) says whether a violated law aborts a transaction or merely
-/// warns, and what schema to rebuild a [`TableDelta`] by.
+/// warns, and what schema to rebuild a [`TableDelta`](transaction::TableDelta) by.
 /// It doubles as the [`Catalog`](crate::relational::catalog::Catalog)
 /// an ad-hoc query is compiled against, which is why it is not behind the
 /// engine's lock, as an ad-hoc query does not touch the (incremental) engine.
 #[derive(Debug, Clone)]
 pub struct ColnQuery {
     flir_program: Arc<FlirProgram>,
-    engine: Arc<Mutex<Engine>>,
+    engine: Arc<Mutex<ActiveEngine>>,
 }
 
 impl ColnQuery {
@@ -57,13 +56,10 @@ impl ColnQuery {
             .and_then(Self::with_flir_program)?)
     }
     fn with_flir_program(mut flir_program: FlirProgram) -> Result<Self, QueryEngineError> {
-        let incremental_runtime = Pipeline::incremental().runtime(&mut flir_program)?;
+        let engine = ActiveEngine::new(&mut flir_program)?;
         Ok(Self {
             flir_program: Arc::new(flir_program),
-            engine: Arc::new(Mutex::new(Engine {
-                incremental_runtime,
-                ongoing_tx: None,
-            })),
+            engine: Arc::new(Mutex::new(engine)),
         })
     }
     /// Take the engine for one transaction, failing instead of blocking if
@@ -125,165 +121,24 @@ impl ColnQuery {
     /// an unrecoverable state and it indicates a genuine bug. [`ColnQuery`]
     /// has to be recreated to recover from this.
     pub fn unsafe_apply(&self, delta: StoreDelta) -> Result<DataDelta, ColnQueryError> {
-        let mut engine = self.lock()?;
-        engine.internal_apply(delta)?;
-        Ok(DataDelta::try_from(
-            engine.interpret_outputs(&self.flir_program)?,
-        )?)
+        self.lock()?.unsafe_apply(&self.flir_program, delta)
     }
 }
 
-/// Exclusive access to the [`Engine`] which does not borrow the [`ColnQuery`]
-/// handle it came from.
-type EngineGuard = ArcMutexGuard<RawMutex, Engine>;
-
-/// The state a [transaction](transaction::Tx) mutates.
-#[derive(Debug)]
-struct Engine {
-    /// The standing incremental computation over every rule declared at init.
-    incremental_runtime: DbspRuntime,
-    /// If a transaction is currently being applied, this is `Some(StoreDelta)`.
-    ongoing_tx: Option<StoreDelta>,
-}
-
-impl Engine {
-    /// Executes and applies the transaction given by the updates in `delta`,
-    /// remembering it to [`rollback`](Self::rollback) if need be.
-    fn apply(
-        &mut self,
-        flir_program: &FlirProgram,
-        delta: StoreDelta,
-    ) -> Result<TxOutcome, QueryEngineError> {
-        self.ongoing_tx = Some(delta.clone());
-        self.internal_apply(delta)?;
-        self.interpret_outputs(flir_program)
-    }
-    /// Undoes the last transaction by rolling back every state change caused
-    /// by that transaction. Should only fail in exceptional circumstances.
-    fn rollback(&mut self) -> Result<(), QueryEngineError> {
-        let retracted_delta = if let Some(tx) = self.ongoing_tx.take() {
-            tx.retract()
-        } else {
-            return Ok(());
-        };
-        self.internal_apply(retracted_delta)?;
-        self.discard_outputs();
-        Ok(())
-    }
-    /// Commits the last transaction. Currently, it only forgets what a
-    /// rollback would need, but committing may do more in the future, e.g.,
-    /// persisting state, which is why it is fallible.
-    fn commit(&mut self) -> Result<(), QueryEngineError> {
-        self.ongoing_tx = None;
-        Ok(())
-    }
-    fn internal_apply(&mut self, delta: StoreDelta) -> Result<(), QueryEngineError> {
-        for delta in delta.into_table_deltas() {
-            let (entity, delta) = delta.into_parts();
-            let source_id = SourceId::from(entity.0);
-            let effective = self.incremental_runtime.feed(
-                &source_id,
-                delta.into_iter().map(|zrow| zrow.map(TupleValue::from)),
-            )?;
-            if !effective {
-                // TODO: Find a solution for logging.
-                println!("Delta references unknown source '{}'", source_id);
-            }
-        }
-        self.incremental_runtime.commit()?;
-        Ok(())
-    }
-    /// Drain every readable output, discarding what they hold. For resetting the
-    /// handles after a commit whose results must not be observed, e.g., a rollback.
-    fn discard_outputs(&self) {
-        for (_sink_id, _delta) in self.incremental_runtime.all_outputs() {}
-    }
-    fn interpret_outputs(
-        &mut self,
-        flir_program: &FlirProgram,
-    ) -> Result<TxOutcome, QueryEngineError> {
-        let mut hard_violations = ViolationsSet::empty();
-        let mut soft_violations = ViolationsDelta::empty();
-        let mut derived_data_delta = DerivedDataDelta::empty();
-        // We must drain all outputs first, so upon short-circuiting due to an
-        // error while processing below, we have absorbed all effects of the
-        // ongoing commit and they don't leak into the next commit.
-        let drained: Vec<_> = self.incremental_runtime.all_outputs().collect();
-        for (sink_id, delta) in drained {
-            let delta = TableDelta::new(
-                ir::Path::from(&sink_id.0),
-                delta
-                    .view()
-                    .to_zrows()
-                    .map(|zrow| zrow.map(QueryTuple::from)),
-            );
-            if delta.is_empty() {
-                // The sink has not reported anything in this iteration.
-                continue;
-            }
-            if let Some(derived_view_meta) = flir_program.logical().derived_view_meta(sink_id) {
-                // Safety: Due to every sink being unique, we have at most one
-                // TableDelta per output entity.
-                derived_data_delta.unsafe_extend(Some(delta));
-            } else {
-                let sink_meta = flir_program.logical().law_meta(sink_id).ok_or_else(|| {
-                    RuntimeError::new(format!(
-                        "Bug: FLIR program does not know output sink {}",
-                        sink_id
-                    ))
-                })?;
-                match sink_meta.kind() {
-                    // How to deal with the schema mismatch between coln-query,
-                    // coln-store, and coln-compiler? Reporting may require the
-                    // latter view, while coln-store may want to store it in its
-                    // view. Looks like we need transformations in all directions...
-                    ir::RuleVariant::Enforced => {
-                        // An enforced rule's violation set is empty after every
-                        // committed transaction, because any transaction that violates
-                        // one is rolled back. So there is never a hard violation
-                        // for a transaction to retract, and a negative zweight here
-                        // means that an invariant broke, that is, some path fed the
-                        // circuit without checking: `unsafe_apply` returning an
-                        // `UnsafeApplyError` is the one that can.
-                        debug_assert!(
-                            delta.iter().find(|zrow| zrow.is_retraction()).is_none(),
-                            "enforced rule {} retracts a violation it never reported",
-                            delta.for_entity()
-                        );
-                        hard_violations.extend(Some(delta));
-                    }
-                    ir::RuleVariant::Monitored => {
-                        soft_violations.extend(Some(delta));
-                    }
-                }
-            }
-        }
-        // Both guards are the same emptiness check, but they answer different
-        // questions, and [`TxOutcome`] documents why: for an enforced rule the
-        // circuit reports against an empty set, so a non-empty delta *is* the
-        // violation set; for a monitored one it reports against what previous
-        // transactions left behind, so a non-empty delta means the set changed.
-        // Which is why the retractions are passed on rather than filtered out.
-        if !hard_violations.is_empty() {
-            return Ok(TxOutcome::HardViolationsSet(hard_violations));
-        }
-        // At least be warned if output deltas are not consolidated.
-        debug_assert!(derived_data_delta.is_fully_consolidated());
-        Ok(TxOutcome::DerivedDataDelta(DataDelta::new(
-            derived_data_delta,
-            soft_violations,
-        )))
-    }
-}
+/// Exclusive access to the [`ActiveEngine`] which does not borrow the
+/// [`ColnQuery`] handle it came from.
+type EngineGuard = ArcMutexGuard<RawMutex, ActiveEngine>;
 
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::{
-        api::transaction::{QueryScalarValue, TableDelta, TryCommitErr, TryCommitOk, Tx, ZRowExt},
+        api::transaction::{
+            QueryScalarValue, QueryTuple, TableDelta, TryCommitErr, TryCommitOk, Tx, ZRowExt,
+        },
         test_utils::{
             self,
-            flir::{self, Flir, JsonFlir},
+            flir::{self, EmptyStore, Flir, JsonFlir},
         },
         utils::cli_table::ToCliReport,
         zrow,
@@ -309,8 +164,9 @@ mod test {
         // You can add deltas for tables until you call try_commit() on the tx.
         tx.insert(std::iter::once(TableDelta::new("SomeTable", [])));
 
-        // If you are ready, try committing the transaction and pass in the handle:
-        match tx.try_commit(&coln_query) {
+        // If you are ready, try committing the transaction and pass in the handle
+        // and the store's read view (here an empty stand-in):
+        match tx.try_commit(&coln_query, &EmptyStore) {
             Ok(TryCommitOk::Pending(pending)) => {
                 // To peek at the data (without taking it) for presenting it to
                 // the user. You can also take the data out here early using the
@@ -403,7 +259,9 @@ mod test {
         let [v0, v1, v2] = [(); 3].map(|()| driver.insert(Vertex::new));
         tx0.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx0\n{}", tx0.to_cli_report()?);
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_derived_data_delta().is_empty());
         assert!(tx0.take_soft_violations().is_empty());
@@ -413,7 +271,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v1, &v2));
         tx1.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx1\n{}", tx1.to_cli_report()?);
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         let derived_data_delta = tx1.take_derived_data_delta();
         assert_eq!(derived_data_delta.size(), 2);
@@ -445,7 +305,7 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, dangling_row_id_1, dangling_row_id_2));
         tx2.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx2\n{}", tx2.to_cli_report()?);
-        let mut tx2 = tx2.try_commit(&coln_query)?.expect_rejected();
+        let mut tx2 = tx2.try_commit(&coln_query, &EmptyStore)?.expect_rejected();
         println!("> Tx2\n{}", tx2.to_cli_report()?);
         let violations = tx2.take_hard_violations();
         let violations = violations.into_inner();
@@ -458,7 +318,7 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v0, &v_rollback));
         tx3.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx3\n{}", tx3.to_cli_report()?);
-        let mut tx3 = tx3.try_commit(&coln_query)?.expect_rejected();
+        let mut tx3 = tx3.try_commit(&coln_query, &EmptyStore)?.expect_rejected();
         println!("> Tx3\n{}", tx3.to_cli_report()?);
         let violations = tx3.take_hard_violations();
         let violations = violations.into_inner();
@@ -484,7 +344,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v2, &v3));
         tx0.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx0\n{}", tx0.to_cli_report()?);
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         assert!(tx0.take_derived_data_delta().is_empty());
@@ -495,7 +357,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v3, &v1));
         tx1.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx1\n{}", tx1.to_cli_report()?);
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         assert!(tx1.take_soft_violations().is_empty());
         let derived_data_delta = tx1.take_derived_data_delta();
@@ -525,7 +389,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v2, &v3));
         tx0.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx0\n{}", tx0.to_cli_report()?);
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let mut derived_data_table_deltas = tx0.take_derived_data_delta().into_table_deltas();
@@ -543,7 +409,9 @@ mod test {
         driver.remove(&e2);
         tx1.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx1\n{}", tx1.to_cli_report()?);
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         assert!(tx1.take_soft_violations().is_empty());
         assert_eq!(
@@ -596,7 +464,9 @@ mod test {
         driver.insert(|row_id| BlueRed::new(row_id, &b1, &r2));
         driver.insert(|row_id| RedBlue::new(row_id, &r2, &b2));
         tx0.insert(driver.next_epoch().into_table_deltas());
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let derived = tx0.take_derived_data_delta();
@@ -628,7 +498,9 @@ mod test {
         let mut tx1 = Tx::empty();
         driver.remove(&b0_r1);
         tx1.insert(driver.next_epoch().into_table_deltas());
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         assert!(tx1.take_soft_violations().is_empty());
         let derived = tx1.take_derived_data_delta();
@@ -665,7 +537,9 @@ mod test {
         driver.insert(|row_id| RedBlueOver::new(row_id, &r0, &x0, &b0, &y0));
         let b0_r1 = driver.insert(|row_id| BlueRedOver::new(row_id, &b0, &y0, &r1, &x1));
         tx0.insert(driver.next_epoch().into_table_deltas());
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let derived = tx0.take_derived_data_delta();
@@ -687,7 +561,9 @@ mod test {
         let mut tx1 = Tx::empty();
         driver.remove(&b0_r1);
         tx1.insert(driver.next_epoch().into_table_deltas());
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         let derived = tx1.take_derived_data_delta();
         assert_eq!(derived.size(), 1);
@@ -739,7 +615,7 @@ mod test {
         // Inserting it makes the violation appear. Monitored, so the transaction
         // still commits.
         let mut committed = tx_with(1)
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         let appeared = committed.take_soft_violations();
         assert_eq!(
@@ -759,7 +635,7 @@ mod test {
 
         // Retracting the same row repairs it.
         let mut committed = tx_with(-1)
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         let resolved = committed.take_soft_violations();
         assert_eq!(
@@ -814,7 +690,7 @@ mod test {
         };
 
         let mut committed = insert("t", row(0, 0, 7))
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         assert_eq!(
             committed.take_soft_violations().into_inner(),
@@ -823,7 +699,7 @@ mod test {
         );
 
         let mut committed = insert("u", row(0, 1, 8))
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         assert_eq!(
             committed.take_soft_violations().into_inner(),
