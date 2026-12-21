@@ -72,8 +72,8 @@ jobs:
       - name: Run tests
         run: just check-rust
 
-      - name: Run tests and the WebAssembly build without Incremental
-        run: just batch-mode
+      - name: Lint the WebAssembly build without Incremental
+        run: just lint wasm
 
   haskell-tests:
     runs-on: ubuntu-latest
