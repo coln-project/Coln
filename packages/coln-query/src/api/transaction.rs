@@ -12,7 +12,8 @@
 
 use crate::{
     api::{
-        ColnQuery, Engine, EngineGuard,
+        ColnQuery, EngineGuard,
+        engine::{ActiveEngine, Engine},
         error::{ColnQueryError, UnsafeApplyError},
         violations::{ViolationsDelta, ViolationsSet},
     },
@@ -290,7 +291,7 @@ impl RollbackGuard {
     }
     /// The engine, with the guard left armed, so an operation that fails still
     /// rolls back on the way out.
-    fn engine(&mut self) -> &mut Engine {
+    fn engine(&mut self) -> &mut ActiveEngine {
         &mut self.engine
     }
     /// Stop the implicit rollback: from here on dropping the guard does nothing.

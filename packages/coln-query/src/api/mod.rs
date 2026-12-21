@@ -7,31 +7,21 @@
 
 use crate::{
     api::{
+        engine::{ActiveEngine, Engine},
         error::ColnQueryError,
         query::FlirProgram,
-        transaction::{DataDelta, StoreDelta, TxOutcome},
+        transaction::{DataDelta, StoreDelta},
     },
     error::QueryEngineError,
 };
-#[cfg(feature = "incremental")]
-use crate::{
-    api::{
-        transaction::{DerivedDataDelta, TableDelta},
-        violations::{ViolationsDelta, ViolationsSet},
-    },
-    error::RuntimeError,
-    pipeline::Pipeline,
-    relational::{Runtime, TupleValue, expr::SourceId, incremental::DbspRuntime},
-};
-#[cfg(feature = "incremental")]
-use coln_flir_rs::engine::query::QueryTuple;
 use coln_flir_rs::{
-    engine::{schema_store::SchemaStore, table::STReadTxn},
+    engine::schema_store::SchemaStore,
     ir::{self, FlatRealm},
 };
 use parking_lot::{ArcMutexGuard, Mutex, RawMutex};
 use std::sync::Arc;
 
+mod engine;
 pub mod error;
 pub mod query;
 pub mod transaction;
@@ -39,7 +29,7 @@ pub mod violations;
 
 /// The main entrypoint for coln-store as a handle to operate upon.
 ///
-/// The mutable [`Engine`] is behind a lock to enforce at most one
+/// The mutable [`ActiveEngine`] is behind a lock to enforce at most one
 /// [transaction](transaction::Tx) at a time:
 /// A [`Pending`](transaction::Pending) transaction holds the
 /// lock until it is committed or aborted, and another transaction meanwhile
@@ -47,14 +37,14 @@ pub mod violations;
 ///
 /// The immutable [program](FlirProgram) is kept for its metadata which (among
 /// other things) says whether a violated law aborts a transaction or merely
-/// warns, and what schema to rebuild a [`TableDelta`] by.
+/// warns, and what schema to rebuild a [`TableDelta`](transaction::TableDelta) by.
 /// It doubles as the [`Catalog`](crate::relational::catalog::Catalog)
 /// an ad-hoc query is compiled against, which is why it is not behind the
 /// engine's lock, as an ad-hoc query does not touch the (incremental) engine.
 #[derive(Debug, Clone)]
 pub struct ColnQuery {
     flir_program: Arc<FlirProgram>,
-    engine: Arc<Mutex<Engine>>,
+    engine: Arc<Mutex<ActiveEngine>>,
 }
 
 impl ColnQuery {
@@ -66,7 +56,7 @@ impl ColnQuery {
             .and_then(Self::with_flir_program)?)
     }
     fn with_flir_program(mut flir_program: FlirProgram) -> Result<Self, QueryEngineError> {
-        let engine = Engine::new(&mut flir_program)?;
+        let engine = ActiveEngine::new(&mut flir_program)?;
         Ok(Self {
             flir_program: Arc::new(flir_program),
             engine: Arc::new(Mutex::new(engine)),
@@ -131,231 +121,21 @@ impl ColnQuery {
     /// an unrecoverable state and it indicates a genuine bug. [`ColnQuery`]
     /// has to be recreated to recover from this.
     pub fn unsafe_apply(&self, delta: StoreDelta) -> Result<DataDelta, ColnQueryError> {
-        let mut engine = self.lock()?;
-        match &mut *engine {
-            #[cfg(feature = "incremental")]
-            Engine::Incremental(incremental) => {
-                incremental.internal_apply(delta)?;
-                Ok(DataDelta::try_from(
-                    incremental.interpret_outputs(&self.flir_program)?,
-                )?)
-            }
-            Engine::Batch => Err(ColnQueryError::BatchUnavailable),
-        }
+        self.lock()?.unsafe_apply(&self.flir_program, delta)
     }
 }
 
-/// Exclusive access to the [`Engine`] which does not borrow the [`ColnQuery`]
-/// handle it came from.
-type EngineGuard = ArcMutexGuard<RawMutex, Engine>;
-
-/// The state a [transaction](transaction::Tx) mutates: the engine that derives
-/// the views and checks the laws.
-#[derive(Debug)]
-enum Engine {
-    /// Maintains the views from each transaction's delta.
-    #[cfg(feature = "incremental")]
-    Incremental(Box<IncrementalEngine>),
-    Batch,
-}
-
-impl Engine {
-    /// The incremental engine over the rules of `flir_program` if this build
-    /// has one, the batch engine otherwise.
-    fn new(flir_program: &mut FlirProgram) -> Result<Self, QueryEngineError> {
-        #[cfg(feature = "incremental")]
-        let engine = Self::Incremental(Box::new(IncrementalEngine::new(flir_program)?));
-        #[cfg(not(feature = "incremental"))]
-        let engine = Self::Batch;
-        Ok(engine)
-    }
-    /// Executes and applies the transaction given by the updates in `delta`,
-    /// remembering it to [`rollback`](Self::rollback) if need be. The engine
-    /// may read the store through `read` meanwhile.
-    fn apply(
-        &mut self,
-        flir_program: &FlirProgram,
-        delta: StoreDelta,
-        read: &impl STReadTxn,
-    ) -> Result<TxOutcome, ColnQueryError> {
-        match self {
-            #[cfg(feature = "incremental")]
-            Self::Incremental(engine) => Ok(engine.apply(flir_program, delta)?),
-            Self::Batch => Err(ColnQueryError::BatchUnavailable),
-        }
-    }
-    /// Undoes the last transaction. Should only fail in exceptional
-    /// circumstances.
-    fn rollback(&mut self) -> Result<(), QueryEngineError> {
-        match self {
-            #[cfg(feature = "incremental")]
-            Self::Incremental(engine) => engine.rollback(),
-            Self::Batch => Ok(()),
-        }
-    }
-    /// Commits the last transaction.
-    fn commit(&mut self) -> Result<(), QueryEngineError> {
-        match self {
-            #[cfg(feature = "incremental")]
-            Self::Incremental(engine) => engine.commit(),
-            Self::Batch => Ok(()),
-        }
-    }
-}
-
-/// The incremental engine, a standing DBSP computation.
-#[cfg(feature = "incremental")]
-#[derive(Debug)]
-struct IncrementalEngine {
-    /// The standing incremental computation over every rule declared at init.
-    incremental_runtime: DbspRuntime,
-    /// If a transaction is currently being applied, this is `Some(StoreDelta)`.
-    ongoing_tx: Option<StoreDelta>,
-}
-
-#[cfg(feature = "incremental")]
-impl IncrementalEngine {
-    /// Lowers the rules of `flir_program` into a DBSP circuit.
-    fn new(flir_program: &mut FlirProgram) -> Result<Self, QueryEngineError> {
-        Ok(Self {
-            incremental_runtime: Pipeline::incremental().runtime(flir_program)?,
-            ongoing_tx: None,
-        })
-    }
-    /// Executes and applies the transaction given by the updates in `delta`,
-    /// remembering it to [`rollback`](Self::rollback) if need be.
-    fn apply(
-        &mut self,
-        flir_program: &FlirProgram,
-        delta: StoreDelta,
-    ) -> Result<TxOutcome, QueryEngineError> {
-        self.ongoing_tx = Some(delta.clone());
-        self.internal_apply(delta)?;
-        self.interpret_outputs(flir_program)
-    }
-    /// Undoes the last transaction by rolling back every state change caused
-    /// by that transaction. Should only fail in exceptional circumstances.
-    fn rollback(&mut self) -> Result<(), QueryEngineError> {
-        let retracted_delta = if let Some(tx) = self.ongoing_tx.take() {
-            tx.retract()
-        } else {
-            return Ok(());
-        };
-        self.internal_apply(retracted_delta)?;
-        self.discard_outputs();
-        Ok(())
-    }
-    /// Commits the last transaction. Currently, it only forgets what a
-    /// rollback would need, but committing may do more in the future, e.g.,
-    /// persisting state, which is why it is fallible.
-    fn commit(&mut self) -> Result<(), QueryEngineError> {
-        self.ongoing_tx = None;
-        Ok(())
-    }
-    fn internal_apply(&mut self, delta: StoreDelta) -> Result<(), QueryEngineError> {
-        for delta in delta.into_table_deltas() {
-            let (entity, delta) = delta.into_parts();
-            let source_id = SourceId::from(entity.0);
-            let effective = self.incremental_runtime.feed(
-                &source_id,
-                delta.into_iter().map(|zrow| zrow.map(TupleValue::from)),
-            )?;
-            if !effective {
-                // TODO: Find a solution for logging.
-                println!("Delta references unknown source '{}'", source_id);
-            }
-        }
-        self.incremental_runtime.commit()?;
-        Ok(())
-    }
-    /// Drain every readable output, discarding what they hold. For resetting the
-    /// handles after a commit whose results must not be observed, e.g., a rollback.
-    fn discard_outputs(&self) {
-        for (_sink_id, _delta) in self.incremental_runtime.all_outputs() {}
-    }
-    fn interpret_outputs(
-        &mut self,
-        flir_program: &FlirProgram,
-    ) -> Result<TxOutcome, QueryEngineError> {
-        let mut hard_violations = ViolationsSet::empty();
-        let mut soft_violations = ViolationsDelta::empty();
-        let mut derived_data_delta = DerivedDataDelta::empty();
-        // We must drain all outputs first, so upon short-circuiting due to an
-        // error while processing below, we have absorbed all effects of the
-        // ongoing commit and they don't leak into the next commit.
-        let drained: Vec<_> = self.incremental_runtime.all_outputs().collect();
-        for (sink_id, delta) in drained {
-            let delta = TableDelta::new(
-                ir::Path::from(&sink_id.0),
-                delta
-                    .view()
-                    .to_zrows()
-                    .map(|zrow| zrow.map(QueryTuple::from)),
-            );
-            if delta.is_empty() {
-                // The sink has not reported anything in this iteration.
-                continue;
-            }
-            if let Some(derived_view_meta) = flir_program.logical().derived_view_meta(sink_id) {
-                // Safety: Due to every sink being unique, we have at most one
-                // TableDelta per output entity.
-                derived_data_delta.unsafe_extend(Some(delta));
-            } else {
-                let sink_meta = flir_program.logical().law_meta(sink_id).ok_or_else(|| {
-                    RuntimeError::new(format!(
-                        "Bug: FLIR program does not know output sink {}",
-                        sink_id
-                    ))
-                })?;
-                match sink_meta.kind() {
-                    // How to deal with the schema mismatch between coln-query,
-                    // coln-store, and coln-compiler? Reporting may require the
-                    // latter view, while coln-store may want to store it in its
-                    // view. Looks like we need transformations in all directions...
-                    ir::RuleVariant::Enforced => {
-                        // An enforced rule's violation set is empty after every
-                        // committed transaction, because any transaction that violates
-                        // one is rolled back. So there is never a hard violation
-                        // for a transaction to retract, and a negative zweight here
-                        // means that an invariant broke, that is, some path fed the
-                        // circuit without checking: `unsafe_apply` returning an
-                        // `UnsafeApplyError` is the one that can.
-                        debug_assert!(
-                            delta.iter().find(|zrow| zrow.is_retraction()).is_none(),
-                            "enforced rule {} retracts a violation it never reported",
-                            delta.for_entity()
-                        );
-                        hard_violations.extend(Some(delta));
-                    }
-                    ir::RuleVariant::Monitored => {
-                        soft_violations.extend(Some(delta));
-                    }
-                }
-            }
-        }
-        // Both guards are the same emptiness check, but they answer different
-        // questions, and [`TxOutcome`] documents why: for an enforced rule the
-        // circuit reports against an empty set, so a non-empty delta *is* the
-        // violation set; for a monitored one it reports against what previous
-        // transactions left behind, so a non-empty delta means the set changed.
-        // Which is why the retractions are passed on rather than filtered out.
-        if !hard_violations.is_empty() {
-            return Ok(TxOutcome::HardViolationsSet(hard_violations));
-        }
-        // At least be warned if output deltas are not consolidated.
-        debug_assert!(derived_data_delta.is_fully_consolidated());
-        Ok(TxOutcome::DerivedDataDelta(DataDelta::new(
-            derived_data_delta,
-            soft_violations,
-        )))
-    }
-}
+/// Exclusive access to the [`ActiveEngine`] which does not borrow the
+/// [`ColnQuery`] handle it came from.
+type EngineGuard = ArcMutexGuard<RawMutex, ActiveEngine>;
 
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::{
-        api::transaction::{QueryScalarValue, TableDelta, TryCommitErr, TryCommitOk, Tx, ZRowExt},
+        api::transaction::{
+            QueryScalarValue, QueryTuple, TableDelta, TryCommitErr, TryCommitOk, Tx, ZRowExt,
+        },
         test_utils::{
             self,
             flir::{self, EmptyStore, Flir, JsonFlir},
