@@ -170,21 +170,9 @@ impl Engine {
         Ok(engine)
     }
     /// Executes and applies the transaction given by the updates in `delta`,
-    /// remembering it to [`rollback`](Self::rollback) if need be.
+    /// remembering it to [`rollback`](Self::rollback) if need be. The engine
+    /// may read the store through `read` meanwhile.
     fn apply(
-        &mut self,
-        flir_program: &FlirProgram,
-        delta: StoreDelta,
-    ) -> Result<TxOutcome, ColnQueryError> {
-        match self {
-            #[cfg(feature = "incremental")]
-            Self::Incremental(engine) => Ok(engine.apply(flir_program, delta)?),
-            Self::Batch => Err(ColnQueryError::BatchUnavailable),
-        }
-    }
-    /// Like [`apply`](Self::apply), but the engine may read the store through
-    /// `read` while it applies `delta`.
-    fn apply_with_read(
         &mut self,
         flir_program: &FlirProgram,
         delta: StoreDelta,
@@ -370,7 +358,7 @@ mod test {
         api::transaction::{QueryScalarValue, TableDelta, TryCommitErr, TryCommitOk, Tx, ZRowExt},
         test_utils::{
             self,
-            flir::{self, Flir, JsonFlir},
+            flir::{self, EmptyStore, Flir, JsonFlir},
         },
         utils::cli_table::ToCliReport,
         zrow,
@@ -396,8 +384,9 @@ mod test {
         // You can add deltas for tables until you call try_commit() on the tx.
         tx.insert(std::iter::once(TableDelta::new("SomeTable", [])));
 
-        // If you are ready, try committing the transaction and pass in the handle:
-        match tx.try_commit(&coln_query) {
+        // If you are ready, try committing the transaction and pass in the handle
+        // and the store's read view (here an empty stand-in):
+        match tx.try_commit(&coln_query, &EmptyStore) {
             Ok(TryCommitOk::Pending(pending)) => {
                 // To peek at the data (without taking it) for presenting it to
                 // the user. You can also take the data out here early using the
@@ -490,7 +479,9 @@ mod test {
         let [v0, v1, v2] = [(); 3].map(|()| driver.insert(Vertex::new));
         tx0.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx0\n{}", tx0.to_cli_report()?);
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_derived_data_delta().is_empty());
         assert!(tx0.take_soft_violations().is_empty());
@@ -500,7 +491,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v1, &v2));
         tx1.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx1\n{}", tx1.to_cli_report()?);
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         let derived_data_delta = tx1.take_derived_data_delta();
         assert_eq!(derived_data_delta.size(), 2);
@@ -532,7 +525,7 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, dangling_row_id_1, dangling_row_id_2));
         tx2.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx2\n{}", tx2.to_cli_report()?);
-        let mut tx2 = tx2.try_commit(&coln_query)?.expect_rejected();
+        let mut tx2 = tx2.try_commit(&coln_query, &EmptyStore)?.expect_rejected();
         println!("> Tx2\n{}", tx2.to_cli_report()?);
         let violations = tx2.take_hard_violations();
         let violations = violations.into_inner();
@@ -545,7 +538,7 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v0, &v_rollback));
         tx3.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx3\n{}", tx3.to_cli_report()?);
-        let mut tx3 = tx3.try_commit(&coln_query)?.expect_rejected();
+        let mut tx3 = tx3.try_commit(&coln_query, &EmptyStore)?.expect_rejected();
         println!("> Tx3\n{}", tx3.to_cli_report()?);
         let violations = tx3.take_hard_violations();
         let violations = violations.into_inner();
@@ -571,7 +564,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v2, &v3));
         tx0.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx0\n{}", tx0.to_cli_report()?);
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         assert!(tx0.take_derived_data_delta().is_empty());
@@ -582,7 +577,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v3, &v1));
         tx1.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx1\n{}", tx1.to_cli_report()?);
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         assert!(tx1.take_soft_violations().is_empty());
         let derived_data_delta = tx1.take_derived_data_delta();
@@ -612,7 +609,9 @@ mod test {
         driver.insert(|row_id| Edge::new(row_id, &v2, &v3));
         tx0.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx0\n{}", tx0.to_cli_report()?);
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let mut derived_data_table_deltas = tx0.take_derived_data_delta().into_table_deltas();
@@ -630,7 +629,9 @@ mod test {
         driver.remove(&e2);
         tx1.insert(driver.next_epoch().into_table_deltas());
         println!("> Tx1\n{}", tx1.to_cli_report()?);
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         assert!(tx1.take_soft_violations().is_empty());
         assert_eq!(
@@ -683,7 +684,9 @@ mod test {
         driver.insert(|row_id| BlueRed::new(row_id, &b1, &r2));
         driver.insert(|row_id| RedBlue::new(row_id, &r2, &b2));
         tx0.insert(driver.next_epoch().into_table_deltas());
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let derived = tx0.take_derived_data_delta();
@@ -715,7 +718,9 @@ mod test {
         let mut tx1 = Tx::empty();
         driver.remove(&b0_r1);
         tx1.insert(driver.next_epoch().into_table_deltas());
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         assert!(tx1.take_soft_violations().is_empty());
         let derived = tx1.take_derived_data_delta();
@@ -752,7 +757,9 @@ mod test {
         driver.insert(|row_id| RedBlueOver::new(row_id, &r0, &x0, &b0, &y0));
         let b0_r1 = driver.insert(|row_id| BlueRedOver::new(row_id, &b0, &y0, &r1, &x1));
         tx0.insert(driver.next_epoch().into_table_deltas());
-        let mut tx0 = tx0.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx0 = tx0
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx0\n{}", tx0.to_cli_report()?);
         assert!(tx0.take_soft_violations().is_empty());
         let derived = tx0.take_derived_data_delta();
@@ -774,7 +781,9 @@ mod test {
         let mut tx1 = Tx::empty();
         driver.remove(&b0_r1);
         tx1.insert(driver.next_epoch().into_table_deltas());
-        let mut tx1 = tx1.try_commit(&coln_query)?.expect_pending_and_commit();
+        let mut tx1 = tx1
+            .try_commit(&coln_query, &EmptyStore)?
+            .expect_pending_and_commit();
         println!("> Tx1\n{}", tx1.to_cli_report()?);
         let derived = tx1.take_derived_data_delta();
         assert_eq!(derived.size(), 1);
@@ -826,7 +835,7 @@ mod test {
         // Inserting it makes the violation appear. Monitored, so the transaction
         // still commits.
         let mut committed = tx_with(1)
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         let appeared = committed.take_soft_violations();
         assert_eq!(
@@ -846,7 +855,7 @@ mod test {
 
         // Retracting the same row repairs it.
         let mut committed = tx_with(-1)
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         let resolved = committed.take_soft_violations();
         assert_eq!(
@@ -901,7 +910,7 @@ mod test {
         };
 
         let mut committed = insert("t", row(0, 0, 7))
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         assert_eq!(
             committed.take_soft_violations().into_inner(),
@@ -910,7 +919,7 @@ mod test {
         );
 
         let mut committed = insert("u", row(0, 1, 8))
-            .try_commit(&coln_query)?
+            .try_commit(&coln_query, &EmptyStore)?
             .expect_pending_and_commit();
         assert_eq!(
             committed.take_soft_violations().into_inner(),

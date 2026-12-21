@@ -264,10 +264,47 @@ pub mod flir {
         test_utils::{RowIdCtr, RowIdHash},
     };
     use coln_flir_rs::{
-        engine::query::{QueryScalarValue, QueryTuple},
+        engine::{
+            packed::StoreScalarValue,
+            query::{QueryScalarValue, QueryTuple},
+            table::{ColIdx, RowIdx, STReadTxn, SortedTable},
+        },
         ir,
     };
     use std::{collections::HashMap, marker::PhantomData};
+
+    /// Stands in for the store's read view in tests of the incremental
+    /// engine, which takes only the delta. It holds no tables.
+    pub struct EmptyStore;
+
+    impl STReadTxn for EmptyStore {
+        fn sorted_tables_at(
+            &self,
+            _table: &ir::Path,
+        ) -> Vec<impl SortedTable<Value = StoreScalarValue>> {
+            Vec::<NoTable>::new()
+        }
+    }
+
+    /// The table type of [`EmptyStore`]. It has no values, as the store has
+    /// no table to hand out.
+    pub enum NoTable {}
+
+    impl SortedTable for NoTable {
+        type Value = StoreScalarValue;
+        fn arity(&self) -> usize {
+            match *self {}
+        }
+        fn len(&self) -> usize {
+            match *self {}
+        }
+        fn sort_order(&self) -> &[ColIdx] {
+            match *self {}
+        }
+        fn value(&self, _row: RowIdx, _col: ColIdx) -> Option<StoreScalarValue> {
+            match *self {}
+        }
+    }
 
     /// A realm of the compiler's golden test suite, as a marker type: it names
     /// the `.json` fixture and keys the paths of its tables (see

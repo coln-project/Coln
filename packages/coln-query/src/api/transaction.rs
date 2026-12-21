@@ -14,7 +14,6 @@ use crate::{
     api::{
         ColnQuery, Engine, EngineGuard,
         error::{ColnQueryError, UnsafeApplyError},
-        query::FlirProgram,
         violations::{ViolationsDelta, ViolationsSet},
     },
     relational::TupleValue,
@@ -480,39 +479,20 @@ impl Tx<Prepare> {
     /// constraints. On success, the returned [`Pending`] transaction holds the
     /// engine until it is committed or aborted; a [`Rejected`] one holds
     /// nothing, as it is rolled back already.
-    pub fn try_commit(self, query: &ColnQuery) -> Result<TryCommitOk, TryCommitErr> {
-        self.try_commit_by(query, |engine, flir_program, delta| {
-            engine.apply(flir_program, delta)
-        })
-    }
-    /// Like [`try_commit`](Self::try_commit), but the engine may read the
-    /// store through `read`. It must show the store during this commit: the
-    /// base tables with this transaction's rows, and the views without the
-    /// rows this commit derives. The incremental engine ignores `read`, as it
-    /// maintains the views from the delta alone. The batch engine is to
-    /// recompute them from `read` instead.
     ///
+    /// `read` must show the store during this commit: the base tables with
+    /// this transaction's rows, and the views without the rows this commit
+    /// derives. Each engine takes from the delta and `read` what it needs.
     /// `read` is borrowed for this call only. A [`Pending`] transaction does
     /// not keep it.
-    pub fn try_commit_with_read(
+    pub fn try_commit(
         self,
         query: &ColnQuery,
         read: &impl STReadTxn,
     ) -> Result<TryCommitOk, TryCommitErr> {
-        self.try_commit_by(query, |engine, flir_program, delta| {
-            engine.apply_with_read(flir_program, delta, read)
-        })
-    }
-    /// What [`try_commit`](Self::try_commit) and
-    /// [`try_commit_with_read`](Self::try_commit_with_read) share: lock the
-    /// engine, `apply` the transaction, and roll it back on violations.
-    fn try_commit_by(
-        self,
-        query: &ColnQuery,
-        apply: impl FnOnce(&mut Engine, &FlirProgram, StoreDelta) -> Result<TxOutcome, ColnQueryError>,
-    ) -> Result<TryCommitOk, TryCommitErr> {
         let mut engine = query.lock().map_err(TryCommitErr::TxApplyError)?;
-        match apply(&mut engine, &query.flir_program, self.state.delta)
+        match engine
+            .apply(&query.flir_program, self.state.delta, read)
             .map_err(TryCommitErr::TxApplyError)?
         {
             TxOutcome::DerivedDataDelta(delta) => Ok(TryCommitOk::Pending(Tx {

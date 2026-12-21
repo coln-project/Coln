@@ -339,7 +339,7 @@ fn validate_and_derive(
     let tx = Tx::new(delta.map(|td| td.map(QueryTuple::from)));
     // Lent for this call only: the view ends before derived rows are applied.
     let view = read.read();
-    match tx.try_commit_with_read(coln_query, &view) {
+    match tx.try_commit(coln_query, &view) {
         Ok(TryCommitOk::Pending(pending)) => Ok((pending, num_ops)),
         Ok(TryCommitOk::Rejected(mut rejected)) => Err(BouncerError::Law(violations_to_public(
             read,
