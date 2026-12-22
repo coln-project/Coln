@@ -2,12 +2,13 @@
 --
 -- SPDX-License-Identifier: Apache-2.0 OR MIT
 
--- | Generates src/letter_table.rs, the table of characters for which GHC's
--- 'Data.Char.isLetter' holds. The Haskell s-expression printer uses
--- 'isLetter' to decide whether a word needs to be quoted, so the Rust printer
--- must agree with it exactly.
---
--- Usage: runghc scripts/GenLetterTable.hs > src/letter_table.rs
+{- | Generates src/letter_table.rs, the table of characters for which GHC's
+'Data.Char.isLetter' holds. The Haskell s-expression printer uses
+'isLetter' to decide whether a word needs to be quoted, so the Rust printer
+must agree with it exactly.
+
+Usage: runghc scripts/GenLetterTable.hs > src/letter_table.rs
+-}
 module Main (main) where
 
 import Data.Char (isLetter, ord)
