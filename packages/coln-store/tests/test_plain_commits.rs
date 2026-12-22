@@ -19,7 +19,7 @@ fn plain_replay_preserves_commits_without_materializing_derived_rows() {
         realm: "TransitiveClosureRealm".into(),
     };
     let source = Store::try_from_ir(&ir, coln_def.clone()).expect("source store");
-    let mut target = Store::try_from_ir(&ir, coln_def).expect("target store");
+    let target = Store::try_from_ir(&ir, coln_def).expect("target store");
     let vertex = Path::from("root.V");
     let derived = Path::from("init.trans-closure.connected");
     let mut txn = source.begin_write();
@@ -31,16 +31,18 @@ fn plain_replay_preserves_commits_without_materializing_derived_rows() {
         .expect("restore commit bytes");
     let target_heads = target.begin_read().heads();
     target
-        .apply_chunk_bytes_plain(
+        .prepare_commit_bytes(
             source
                 .begin_read()
                 .fragments_after(&target_heads)
                 .into_iter()
                 .map(|chunk| chunk.bytes),
         )
+        .and_then(|batch| batch.apply_plain())
         .expect("apply commit bytes");
     let (decoded, commits) =
-        Store::decode(&source.encode().expect("encode snapshot")).expect("decode snapshot");
+        Store::try_from_commits_bytes([source.encode().expect("encode snapshot")])
+            .expect("decode snapshot");
     let mut batch = decoded.prepare_commits(commits, true).expect("batch");
     while let Some(prepared) = batch.prepare_next().expect("replay snapshot") {
         batch = prepared.accept_prepared();

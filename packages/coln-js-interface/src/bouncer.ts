@@ -3,7 +3,18 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { RowId } from "./row_id.js"
-import { WhereClause, TxRowId, PublicRowId, PublicTuple, TxTuple, Path, CommitHash, Fragment } from "./types.js"
+import { WhereClause, TxRowId, PublicRowId, PublicTuple, PublicViolations, TxTuple, Path, CommitHash, Fragment } from "./types.js"
+
+/**
+ * The coln source a realm was compiled from, as recorded in the bouncer's
+ * root commit.
+ */
+export type ColnDef = {
+  /** The theory source file, verbatim. */
+  theory: string
+  /** The name of the realm the IR was compiled for. */
+  realm: string
+}
 
 /** Read access to a consistent view of the bouncer's data. */
 export interface BouncerRead {
@@ -11,6 +22,11 @@ export interface BouncerRead {
   all_row_id(query: WhereClause): PublicRowId[]
   one_proj(query: WhereClause, select: number[]): PublicTuple
   exists(query: WhereClause): boolean
+
+  /** The coln source the realm was compiled from. Never changes. */
+  colnDef(): ColnDef
+  /** The realm's IR as a JSON string. Never changes. */
+  jsonIr(): string
 }
 
 /**
@@ -43,8 +59,13 @@ export interface Bouncer extends BouncerRead {
    * applied on its own: if one is rejected, those applied before it stay
    * applied and an error is thrown. Commits whose parents are missing are
    * kept until those parents arrive.
+   *
+   * Returns the soft violations of each applied commit, in the order they
+   * were applied: rows with a positive zweight are new violations of
+   * monitored laws, rows with a negative one are violations that were
+   * resolved.
    */
-  applyChunkBytes(chunks: Uint8Array[]): void
+  applyChunkBytes(chunks: Uint8Array[]): PublicViolations[]
 
   /**
    * Run `f` in a write transaction and commit it when `f` returns. If `f`
@@ -101,6 +122,14 @@ export class ManagedBouncer {
     return this.read.exists(query)
   }
 
+  colnDef(): ColnDef {
+    return this.read.colnDef()
+  }
+
+  jsonIr(): string {
+    return this.read.jsonIr()
+  }
+
   add<P extends string>(table_name: P, values: TxTuple): RowId<P> {
     if (this.scope === null) {
       throw new Error("cannot add outside a write transaction; use coln.write(realm => ...)")
@@ -141,6 +170,16 @@ export class Coln<R> {
     this.realm = new Realm(new ManagedBouncer(bouncer, null))
   }
 
+  /** The coln source the realm was compiled from. See `BouncerRead.colnDef`. */
+  colnDef(): ColnDef {
+    return this.bouncer.colnDef()
+  }
+
+  /** The realm's IR as a JSON string. See `BouncerRead.jsonIr`. */
+  jsonIr(): string {
+    return this.bouncer.jsonIr()
+  }
+
   /** The current heads. See `Bouncer.heads`. */
   heads(): CommitHash[] {
     return this.bouncer.heads()
@@ -152,8 +191,8 @@ export class Coln<R> {
   }
 
   /** Apply commits from another replica. See `Bouncer.applyChunkBytes`. */
-  applyChunkBytes(chunks: Uint8Array[]): void {
-    this.bouncer.applyChunkBytes(chunks)
+  applyChunkBytes(chunks: Uint8Array[]): PublicViolations[] {
+    return this.bouncer.applyChunkBytes(chunks)
   }
 
   /**

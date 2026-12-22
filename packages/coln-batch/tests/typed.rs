@@ -25,9 +25,11 @@ use coln_batch::{binary_join, fixtures, generate, generic_join, reference};
 /// A fixpoint strategy, `semi_naive` or `naive`.
 type Strategy = fn(&Program, &Catalog, Exec) -> anyhow::Result<FixpointResult>;
 
-const TYPES: [ScalarType; 5] = [
+const TYPES: [ScalarType; 7] = [
     ScalarType::Uint,
     ScalarType::Iint,
+    ScalarType::Uint32,
+    ScalarType::Iint32,
     ScalarType::Bool,
     ScalarType::Char,
     ScalarType::String,
@@ -43,6 +45,8 @@ fn lift(ty: ScalarType, x: u64) -> Value {
     match ty {
         ScalarType::Uint => Value::Uint(u64::MAX - x),
         ScalarType::Iint => Value::Iint(x as i64 - 5),
+        ScalarType::Uint32 => Value::Uint32(u32::MAX - x as u32),
+        ScalarType::Iint32 => Value::Iint32(x as i32 - 5),
         ScalarType::Bool => {
             assert!(x < 2, "boolean instances use the domain 0..2");
             Value::Bool(x == 1)
@@ -335,6 +339,14 @@ fn extremes(ty: ScalarType) -> Vec<Value> {
         ScalarType::Iint => [i64::MIN, i64::MIN + 1, -1, 0, 1, i64::MAX - 1, i64::MAX]
             .into_iter()
             .map(Value::Iint)
+            .collect(),
+        ScalarType::Uint32 => [0, 1, u32::MAX - 1, u32::MAX]
+            .into_iter()
+            .map(Value::Uint32)
+            .collect(),
+        ScalarType::Iint32 => [i32::MIN, i32::MIN + 1, -1, 0, 1, i32::MAX - 1, i32::MAX]
+            .into_iter()
+            .map(Value::Iint32)
             .collect(),
         ScalarType::Bool => vec![Value::Bool(false), Value::Bool(true)],
         ScalarType::Char => [

@@ -151,6 +151,8 @@ impl<Tuple> TableDelta<Tuple> {
     }
     /// After calling this, it is guaranteed that each contained
     /// [`ZRow::zweight()`] is non-zero.
+    // TODO @Leo this consolidate seems to mean different things from StoreDelta::consolidate?
+    // Is this on purpose?
     pub fn consolidate(mut self) -> Self {
         self.inner = self
             .inner

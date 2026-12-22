@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use std::{collections::BTreeSet, sync::Once};
+use std::collections::BTreeSet;
 
 use coln_flir_rs::engine::{
     packed::{StoreScalarValue, WithRowId},
@@ -19,25 +19,8 @@ use coln_store::{
     store::{Store, error::StoreError},
 };
 use rstest::{fixture, rstest};
-use tracing_subscriber::EnvFilter;
 
 static GRAPH_IR: &str = include_str!("../../coln-flir-rs/tests/data/GraphRealm.json");
-
-// For testing only
-#[allow(dead_code)]
-static INIT: Once = Once::new();
-#[allow(dead_code)]
-fn init_test_logging() {
-    INIT.call_once(|| {
-        tracing_subscriber::fmt()
-            .with_env_filter(
-                EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| EnvFilter::new("coln_store=debug")),
-            )
-            .with_test_writer()
-            .init();
-    });
-}
 
 #[fixture]
 #[once]
@@ -211,7 +194,7 @@ fn test_persist_roundtrip(
 
     let content = store.dump();
     let data = store.encode().expect("encoding store success");
-    let (st, commits) = Store::decode(&data).expect("decode store success");
+    let (st, commits) = Store::try_from_commits_bytes([&data]).expect("decode store success");
     apply_commits_plain(&st, commits).expect("replay decoded commits");
 
     assert_eq!(content, st.dump());

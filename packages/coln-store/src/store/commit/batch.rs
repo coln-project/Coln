@@ -173,7 +173,12 @@ impl CommitBatch<Unprepared> {
         self.guard.queue.pending_len()
     }
 
-    pub(crate) fn apply_plain(mut self) -> Result<(), StoreError> {
+    /// Accepts every commit in the batch without running the query engine:
+    /// derived data and rule checks are skipped, schema validation still
+    /// applies. Commits with missing dependencies remain pending and are
+    /// retried on the next apply.
+    #[cfg(feature = "native")]
+    pub fn apply_plain(mut self) -> Result<(), StoreError> {
         while let Some(prepared) = self.prepare_next()? {
             self = prepared.accept_prepared();
         }

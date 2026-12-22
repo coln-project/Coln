@@ -237,11 +237,11 @@ impl Language for TestLanguage {
     type Lit = TestLit;
     type RuleMeta = ();
 
-    fn derive_pred_id(base: &PredicateName, tag: &'static str) -> PredicateName {
+    fn derive_pred_id(base: &PredicateName, tag: &str) -> PredicateName {
         format!("{base}#{tag}").as_str().into()
     }
 
-    fn derive_rule_id(base: &RuleName, tag: &'static str) -> RuleName {
+    fn derive_rule_id(base: &RuleName, tag: &str) -> RuleName {
         format!("{base}#{tag}").as_str().into()
     }
 }

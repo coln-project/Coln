@@ -31,9 +31,11 @@ const DOMAIN: u64 = 8;
 const WORDS: [&str; 6] = ["ant", "bee", "cat", "dog", "eel", "fox"];
 /// Row weights, drawn uniformly: mostly positive, some negative.
 const WEIGHTS: [Weight; 6] = [1, 1, 2, 3, -1, -2];
-const TYPES: [ScalarType; 5] = [
+const TYPES: [ScalarType; 7] = [
     ScalarType::Uint,
     ScalarType::Iint,
+    ScalarType::Uint32,
+    ScalarType::Iint32,
     ScalarType::String,
     ScalarType::Bool,
     ScalarType::Char,
@@ -49,6 +51,8 @@ fn random_value(rng: &mut SplitMix64, ty: ScalarType) -> Value {
     match ty {
         ScalarType::Uint => Value::Uint(rng.below(DOMAIN)),
         ScalarType::Iint => Value::Iint(rng.below(DOMAIN) as i64 - 4),
+        ScalarType::Uint32 => Value::Uint32(rng.below(DOMAIN) as u32),
+        ScalarType::Iint32 => Value::Iint32(rng.below(DOMAIN) as i32 - 4),
         ScalarType::String => {
             if rng.below(12) == 0 {
                 Value::from("unknown")

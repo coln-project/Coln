@@ -6,7 +6,7 @@
 
 use super::display::separated;
 use super::graph_utils::gabow;
-use super::{Cond, Identifiable, Language, LogicalProgram, Predicate, Rule, TypedVar};
+use super::{Cond, IdOf, Identifiable, Language, LogicalProgram, Predicate, Rule, TypedVar};
 use crate::error::SyntaxError;
 use crate::frontend::Atom;
 #[cfg(debug_assertions)]
@@ -720,6 +720,8 @@ impl<'a, L: Language> Site<'a, L> {
         }
         let rule = self.rule;
         let body = rule.body();
+        let grounded: &HashSet<&IdOf<L::Var>> =
+            &body.grounded_vars().map(Identifiable::id).collect();
         let occurrences = iter::once((Occurrence::Head, rule.head().vars().collect::<Vec<_>>()))
             .chain(
                 body.negated_atoms()
@@ -733,9 +735,7 @@ impl<'a, L: Language> Site<'a, L> {
             .flat_map(|(occurrence, vars)| {
                 let mut reported = HashSet::new();
                 vars.into_iter()
-                    .filter(move |var| {
-                        !body.grounded_vars().contains_key(var.id()) && reported.insert(var.id())
-                    })
+                    .filter(move |var| !grounded.contains(var.id()) && reported.insert(var.id()))
                     .map(move |var| Malformation::Unbound {
                         site: self,
                         var,

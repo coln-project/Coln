@@ -13,9 +13,6 @@ pub(crate) enum Command {
     Open {
         path: String,
     },
-    Schema {
-        table: Option<String>,
-    },
     Ir,
     Tables,
     Exit,
@@ -81,13 +78,6 @@ pub(crate) fn parse_meta_command(input: &str) -> anyhow::Result<Command> {
                 anyhow::bail!("usage: .tables")
             }
         }
-        ".schema" => match parts.as_slice() {
-            [_] => Ok(Command::Schema { table: None }),
-            [_, table] => Ok(Command::Schema {
-                table: Some(table.clone()),
-            }),
-            _ => anyhow::bail!("usage: .schema [table]"),
-        },
         ".dump" => match parts.as_slice() {
             [_, table] => Ok(Command::Dump {
                 table: table.clone(),

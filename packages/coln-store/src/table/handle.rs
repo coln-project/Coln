@@ -96,8 +96,7 @@ impl<'a> TableHandle<'a> {
         self.inner
     }
 
-    #[cfg(feature = "native")]
-    pub(crate) fn dump(self) -> String {
+    pub fn dump(self) -> String {
         self.inner.dump(self.schema, self.id_packer)
     }
 }

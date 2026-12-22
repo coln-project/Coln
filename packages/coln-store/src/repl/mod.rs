@@ -4,6 +4,7 @@
 
 mod cli;
 pub mod exe;
+mod highlight;
 pub mod parse;
 
 use anyhow::{Result, bail};
@@ -16,6 +17,7 @@ use crate::repl::cli::{
     CommandHelper, history_path, is_statement_start, prompt, push_statement_line,
 };
 use crate::repl::exe::{LoadedState, execute_coln, execute_meta, execute_sql};
+use crate::repl::highlight::Palette;
 use crate::repl::parse::Command;
 use crate::repl::parse::parse_command;
 
@@ -32,6 +34,9 @@ pub enum ShellMode {
 struct Session {
     loaded: Option<LoadedState>,
     shell_mode: ShellMode,
+    /// The terminal's width in characters, for output laid out to fit it;
+    /// `None` when the output is not a terminal.
+    display_width: Option<usize>,
 }
 
 impl Session {
@@ -39,6 +44,7 @@ impl Session {
         Self {
             loaded: None,
             shell_mode: mode,
+            display_width: None,
         }
     }
 
@@ -117,7 +123,7 @@ fn process_line(session: &mut Session, pending: &mut Option<String>, line: &str)
 
 pub fn run(enable_sql: bool) -> Result<()> {
     let mut editor = Editor::<CommandHelper, DefaultHistory>::new()?;
-    editor.set_helper(Some(CommandHelper::new()));
+    editor.set_helper(Some(CommandHelper::new(Palette::detect())));
     let _ = editor.load_history(&history_path());
 
     let mut session = Session::with_flags(enable_sql);
@@ -128,6 +134,9 @@ pub fn run(enable_sql: bool) -> Result<()> {
 
     loop {
         let prompt = prompt(session.shell_mode, pending_statement.is_some());
+        if let Some(helper) = editor.helper() {
+            helper.mode.set(session.shell_mode);
+        }
 
         let line = match editor.readline(prompt) {
             Ok(line) => line,
@@ -171,6 +180,7 @@ pub fn run(enable_sql: bool) -> Result<()> {
             Some(trimmed.to_string())
         };
 
+        session.display_width = editor.dimensions().map(|(columns, _)| usize::from(columns));
         match dispatch(&mut session, &maybe_command.expect("command")) {
             Ok(Step::Continue(message)) => println!("{message}"),
             Ok(Step::Exit) => break,
@@ -201,7 +211,7 @@ mod tests {
         ir::{BuiltinTy, ColType, ColumnEntry, EntityVariant},
         repl::{
             exe::add_rows,
-            exe::{PrimaryKeySummary, SchemaSummary, TableSummary},
+            exe::{ColumnSummary, SchemaSummary, TableSummary},
             parse::{ColnCommand, Command, SqlCol, SqlCommand},
         },
         store::{Store, txn::ReadTxnable},
@@ -244,9 +254,18 @@ mod tests {
                 tables: vec![TableSummary {
                     path: "T".to_string(),
                     entity_variant: EntityVariant::Table,
-                    column_count: 2,
-                    primary_key: PrimaryKeySummary::None,
-                    columns: vec!["c0: int".to_string(), "c1: string".to_string()],
+                    columns: vec![
+                        ColumnSummary {
+                            name: "c0".to_string(),
+                            ty: "int".to_string(),
+                            primary_key: false,
+                        },
+                        ColumnSummary {
+                            name: "c1".to_string(),
+                            ty: "string".to_string(),
+                            primary_key: false,
+                        },
+                    ],
                 }],
             },
         }
@@ -257,6 +276,7 @@ mod tests {
         let mut session = Session {
             loaded: Some(test_loaded_state()),
             shell_mode: ShellMode::Coln,
+            ..Session::default()
         };
 
         let message = match execute(
@@ -329,6 +349,7 @@ mod tests {
         let mut session = Session {
             loaded: None,
             shell_mode: ShellMode::Sql,
+            ..Session::default()
         };
 
         let message = match execute(&mut session, sql_create_table_command("Person"))
@@ -343,10 +364,12 @@ mod tests {
         assert!(loaded.store.resolve_table(&"Person".into()).is_some());
         assert_eq!(loaded.schema.table_count, 1);
         assert_eq!(loaded.schema.tables[0].path, "Person");
-        assert_eq!(
-            loaded.schema.tables[0].columns,
-            vec!["name: string".to_string(), "age: int".to_string()]
-        );
+        let columns: Vec<_> = loaded.schema.tables[0]
+            .columns
+            .iter()
+            .map(|column| (column.name.as_str(), column.ty.as_str()))
+            .collect();
+        assert_eq!(columns, [("name", "string"), ("age", "int")]);
     }
 
     #[test]
@@ -354,6 +377,7 @@ mod tests {
         let mut session = Session {
             loaded: None,
             shell_mode: ShellMode::Sql,
+            ..Session::default()
         };
 
         execute(&mut session, sql_create_table_command("Person")).expect("first create");
@@ -367,6 +391,7 @@ mod tests {
         let mut session = Session {
             loaded: None,
             shell_mode: ShellMode::Sql,
+            ..Session::default()
         };
 
         execute(&mut session, sql_create_table_command("Person")).expect("create table");
@@ -391,6 +416,7 @@ mod tests {
         let mut session = Session {
             loaded: None,
             shell_mode: ShellMode::Sql,
+            ..Session::default()
         };
         execute(&mut session, sql_create_table_command("Person")).expect("create table");
 
@@ -481,6 +507,7 @@ mod tests {
         let mut session = Session {
             loaded: Some(test_loaded_state()),
             shell_mode: ShellMode::Coln,
+            ..Session::default()
         };
         run_commands_into(
             &mut session,
@@ -509,6 +536,7 @@ mod tests {
         let mut session = Session {
             loaded: Some(test_loaded_state()),
             shell_mode: ShellMode::Coln,
+            ..Session::default()
         };
         let err =
             run_commands_into(&mut session, &["add T values (1 \"a\")".to_string()]).unwrap_err();

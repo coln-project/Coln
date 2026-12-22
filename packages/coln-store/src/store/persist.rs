@@ -2,19 +2,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use std::io::Write;
-
-use crate::commit::DataCommit;
 use crate::commit::error::CodecError;
 use crate::commit::frame::Frame;
-use crate::commit::leb128 as commit_leb128;
+#[cfg(feature = "native")]
 use crate::store::error::StoreError;
 use crate::store::txn::ReadTxnable;
 use crate::store::{ReadTxn, ReadView, Store};
-
-/// The store magic bytes
-const MAGIC: &[u8; 4] = b"GMst";
-const FORMAT_VERSION: u32 = 2;
 
 impl Store {
     pub fn encode(&self) -> Result<Vec<u8>, CodecError> {
@@ -29,20 +22,18 @@ impl ReadTxn {
 }
 
 impl ReadView<'_> {
-    /// Store file layout, scalar integers use LEB128:
+    /// Every commit framed (see [`crate::commit::header::Header::write`]) and
+    /// written back to back, in topological order with the root first:
     ///
-    /// `[MAGIC:4][version][chunk_count]`
-    /// `[chunk_count × [chunk_header || payload]]` (see [`crate::commit::header::Header::write`])
+    /// `[chunk_header || payload] × commit count`
+    ///
+    /// There is no store envelope: these are the same bytes as the commits
+    /// sent one by one, and the format version lives in the root payload.
     pub fn encode(&self) -> Result<Vec<u8>, CodecError> {
         let data = self.data;
-        let commits = data.commits.iter_topological().collect::<Vec<_>>();
         let mut buf: Vec<u8> = Vec::new();
-        buf.write_all(MAGIC)?;
-        commit_leb128::write_u32(&mut buf, FORMAT_VERSION);
-        commit_leb128::write_len(&mut buf, commits.len() + 1);
         Frame::from(data.commits.root_commit()).write(&mut buf);
-
-        for commit in commits {
+        for commit in data.commits.iter_topological() {
             Frame::from(commit).write(&mut buf);
         }
 
@@ -51,20 +42,11 @@ impl ReadView<'_> {
 }
 
 impl Store {
-    /// Decode bytes produced by [`Self::encode`].
-    ///
-    /// Returns a store initialized from the root and checked data commits that
-    /// still need to be applied. No data commits are replayed by this method.
-    pub fn decode(data: &[u8]) -> Result<(Self, Vec<DataCommit>), StoreError> {
-        let chunks = read_store_envelope(data)?;
-        Self::try_from_chunks(chunks)
-    }
-
+    #[cfg(feature = "native")]
     /// Restore a store without deriving data or checking rules.
     /// Rejects snapshots whose commits cannot all be applied.
     pub(crate) fn decode_plain(data: &[u8]) -> Result<Self, StoreError> {
-        let encoded = read_store_envelope(data)?;
-        let store = Self::try_from_chunks_plain(encoded)?;
+        let store = Self::try_from_commit_bytes_plain([data])?;
         if store.data.read().has_pending() {
             return Err(CodecError::DataContentError(
                 "store snapshot contains commits that could not be applied".into(),
@@ -75,49 +57,20 @@ impl Store {
     }
 }
 
-fn read_store_envelope(data: &[u8]) -> Result<Vec<Frame>, CodecError> {
-    if data.len() < MAGIC.len() {
-        return Err(CodecError::DataFormatError(
-            "truncated: missing magic".into(),
-        ));
-    }
-    if data[..MAGIC.len()] != *MAGIC {
-        return Err(CodecError::DataFormatError("bad magic".into()));
-    }
-
-    let mut pos = MAGIC.len();
-
-    let version = commit_leb128::read_u32(data, &mut pos, "format version")?;
-    if version != FORMAT_VERSION {
-        return Err(CodecError::DataFormatError(format!(
-            "unsupported format version: {version}"
-        )));
-    }
-
-    let chunk_count = commit_leb128::read_len(data, &mut pos, "chunk count")?;
-    let mut chunks = Vec::with_capacity(chunk_count);
-    for _ in 0..chunk_count {
-        chunks.push(Frame::read_at(data, &mut pos)?);
-    }
-    if pos != data.len() {
-        return Err(CodecError::DataFormatError(format!(
-            "trailing bytes after store chunks: {} bytes",
-            data.len() - pos
-        )));
-    }
-
-    Ok(chunks)
-}
-
 #[cfg(test)]
 mod tests {
     use coln_flir_rs::engine::packed::{StoreScalarValue, StoreTuple};
     use coln_flir_rs::hash::{CommitHash, HASH_SIZE};
     use rstest::{fixture, rstest};
 
+    use std::io::Write;
+
     use super::*;
+    use crate::commit::DataCommit;
     use crate::commit::author::Author;
     use crate::commit::header::{ChunkType, Header};
+    use crate::commit::leb128 as commit_leb128;
+    use crate::commit::wire::root::FORMAT_VERSION;
     use crate::commit::wire::{CommitData, RootCommitData};
     use crate::ir::Path;
     use crate::pack::id_packer::IdLookup;
@@ -129,16 +82,8 @@ mod tests {
         Store::try_from_ir(&ir, coln_def).expect("store")
     }
 
-    fn store_envelope(framed_chunks: &[Vec<u8>]) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        bytes.write_all(MAGIC).unwrap();
-        commit_leb128::write_u32(&mut bytes, FORMAT_VERSION);
-        commit_leb128::write_len(&mut bytes, framed_chunks.len());
-        for chunk in framed_chunks {
-            bytes.write_all(chunk).unwrap();
-        }
-        bytes
-    }
+    /// Length of the magic at the start of every chunk header.
+    const CHUNK_MAGIC_LEN: usize = 4;
 
     fn frame_chunk(chunk_type: ChunkType, payload: &[u8]) -> Vec<u8> {
         let header = Header::new(chunk_type, payload);
@@ -149,7 +94,7 @@ mod tests {
     }
 
     fn read_encoded_chunks(data: &[u8]) -> Vec<(u8, Vec<u8>)> {
-        let chunks = read_store_envelope(data).expect("encoded store");
+        let chunks = Frame::decode_all(data).expect("encoded store");
         chunks
             .into_iter()
             .map(|chunk| {
@@ -169,17 +114,6 @@ mod tests {
                     StoreError::Encode(CodecError::DataFormatError(_))
                 )
         )
-    }
-
-    /// Offset of the first chunk header (the start of its magic) inside an
-    /// encoded store.
-    fn first_chunk_offset(bytes: &[u8]) -> usize {
-        let framed = frame_chunk(ChunkType::RootCommit, &[]);
-        let chunk_magic = &framed[..MAGIC.len()];
-        bytes
-            .windows(chunk_magic.len())
-            .position(|window| window == chunk_magic)
-            .expect("encoded store contains a chunk magic")
     }
 
     fn is_data_content_error(result: Result<Store, StoreError>) -> bool {
@@ -236,11 +170,27 @@ mod tests {
 
     #[test]
     fn store_decode_rejects_unsupported_version() {
-        let mut bytes = Vec::new();
-        bytes.write_all(MAGIC).unwrap();
-        commit_leb128::write_u32(&mut bytes, 999);
+        let bytes = Store::new().encode().unwrap();
+        let root_payload = read_encoded_chunks(&bytes)
+            .into_iter()
+            .next()
+            .expect("root chunk")
+            .1;
+        let mut pos = 0;
+        let version = commit_leb128::read_u32(&root_payload, &mut pos, "format version")
+            .expect("root payload starts with its format version");
+        assert_eq!(version, FORMAT_VERSION);
 
-        assert!(is_data_format_error(Store::decode_plain(&bytes)));
+        let mut payload = Vec::new();
+        commit_leb128::write_u32(&mut payload, 999);
+        payload.write_all(&root_payload[pos..]).unwrap();
+        let bytes = frame_chunk(ChunkType::RootCommit, &payload);
+
+        assert!(matches!(
+            Store::decode_plain(&bytes),
+            Err(StoreError::Encode(CodecError::DataFormatError(message)))
+                if message == "unsupported format version: 999"
+        ));
     }
 
     #[test]
@@ -248,30 +198,26 @@ mod tests {
         let mut chunk = frame_chunk(ChunkType::RootCommit, &[]);
         // Skip the chunk magic and checksum to replace the type tag.
         chunk[8] = 99;
-        let bytes = store_envelope(&[chunk]);
 
         assert!(matches!(
-            Store::decode_plain(&bytes),
+            Store::decode_plain(&chunk),
             Err(StoreError::Encode(CodecError::DataFormatError(message)))
                 if message == "unknown chunk type 99"
         ));
     }
 
     #[test]
-    fn store_decode_rejects_truncated_chunk_record() {
-        let mut bytes = Vec::new();
-        bytes.write_all(MAGIC).unwrap();
-        commit_leb128::write_u32(&mut bytes, FORMAT_VERSION);
-        commit_leb128::write_len(&mut bytes, 1);
-        bytes.write_all(&[0x47]).unwrap(); // partial chunk: not even a full magic
+    fn store_decode_rejects_truncated_chunk() {
+        let bytes = Store::new().encode().unwrap();
+        let truncated = &bytes[..bytes.len() - 1];
 
-        assert!(is_data_format_error(Store::decode_plain(&bytes)));
+        assert!(is_data_format_error(Store::decode_plain(truncated)));
     }
 
     #[test]
-    fn store_decode_rejects_trailing_bytes_after_chunks() {
+    fn store_decode_rejects_partial_chunk_after_chunks() {
         let mut bytes = Store::new().encode().unwrap();
-        bytes.push(0);
+        bytes.push(0x47); // partial chunk: not even a full magic
 
         assert!(is_data_format_error(Store::decode_plain(&bytes)));
     }
@@ -286,7 +232,7 @@ mod tests {
 
         let mut corrupted = bytes.clone();
         // Skip the 4-byte chunk magic to land on the stored checksum.
-        let checksum_byte = first_chunk_offset(&corrupted) + MAGIC.len();
+        let checksum_byte = CHUNK_MAGIC_LEN;
         corrupted[checksum_byte] ^= 0xFF;
 
         let err = Store::decode_plain(&corrupted).expect_err("checksum mismatch");
@@ -305,8 +251,7 @@ mod tests {
         );
 
         let mut corrupted = bytes.clone();
-        let magic_byte = first_chunk_offset(&corrupted);
-        corrupted[magic_byte] ^= 0xFF;
+        corrupted[0] ^= 0xFF;
 
         assert!(is_data_format_error(Store::decode_plain(&corrupted)));
     }
@@ -320,7 +265,7 @@ mod tests {
             .expect("root chunk")
             .1;
         let framed = frame_chunk(ChunkType::RootCommit, &root_payload);
-        let bytes = store_envelope(&[framed.clone(), framed]);
+        let bytes = [framed.clone(), framed].concat();
 
         assert!(is_data_format_error(Store::decode_plain(&bytes)));
     }
@@ -338,10 +283,11 @@ mod tests {
             |_| None,
         )
         .expect("commit with missing dependency");
-        let bytes = store_envelope(&[
+        let bytes = [
             frame_chunk(ChunkType::RootCommit, &root_chunk.1),
             frame_chunk(ChunkType::DataCommit, commit.payload()),
-        ]);
+        ]
+        .concat();
 
         assert!(is_data_content_error(Store::decode_plain(&bytes)));
     }
@@ -393,12 +339,7 @@ mod tests {
 
     #[test]
     fn store_decode_rejects_missing_root() {
-        let mut bytes = Vec::new();
-        bytes.write_all(MAGIC).unwrap();
-        commit_leb128::write_u32(&mut bytes, FORMAT_VERSION);
-        commit_leb128::write_len(&mut bytes, 0);
-
-        assert!(is_data_format_error(Store::decode_plain(&bytes)));
+        assert!(is_data_format_error(Store::decode_plain(&[])));
     }
 
     #[test]
@@ -409,6 +350,61 @@ mod tests {
     #[test]
     fn store_decode_rejects_truncated_input() {
         assert!(Store::decode_plain(b"GM").is_err());
-        assert!(Store::decode_plain(b"GMst").is_err());
+        assert!(Store::decode_plain(b"GMcm").is_err());
+    }
+
+    /// Every commit of `store`, each framed in its own buffer, as a peer
+    /// would receive them.
+    fn commit_buffers(store: &Store) -> Vec<Vec<u8>> {
+        let read = store.begin_read();
+        let commits = &read.data.commits;
+        std::iter::once(Frame::from(commits.root_commit()).encoded())
+            .chain(commits.iter_topological().map(|c| Frame::from(c).encoded()))
+            .collect()
+    }
+
+    fn two_commit_store(store: Store) -> Store {
+        let table = Path::from("T");
+        for value in [99_i32, 100_i32] {
+            let mut txn = store.begin_write();
+            txn.add(&table, vec![value]).expect("add row");
+            txn.commit().expect("commit");
+        }
+        store
+    }
+
+    #[rstest]
+    fn encoded_store_is_its_commits_back_to_back(#[from(int_store)] store: Store) {
+        let store = two_commit_store(store);
+
+        assert_eq!(store.encode().unwrap(), commit_buffers(&store).concat());
+    }
+
+    #[rstest]
+    fn store_loads_alike_from_one_buffer_or_one_per_commit(#[from(int_store)] store: Store) {
+        let store = two_commit_store(store);
+        let encoded = store.encode().unwrap();
+
+        let whole = Store::try_from_commit_bytes_plain([&encoded]).expect("one buffer");
+        let split =
+            Store::try_from_commit_bytes_plain(commit_buffers(&store)).expect("one per commit");
+
+        assert_eq!(whole.encode().unwrap(), encoded);
+        assert_eq!(split.encode().unwrap(), encoded);
+    }
+
+    #[rstest]
+    fn encoded_store_applies_onto_a_store_with_the_same_root(#[from(int_store)] store: Store) {
+        let store = two_commit_store(store);
+        let encoded = store.encode().unwrap();
+        let root_only = commit_buffers(&store).swap_remove(0);
+        let restored = Store::try_from_commit_bytes_plain([root_only]).expect("root");
+
+        restored
+            .prepare_commit_bytes([encoded.clone()])
+            .and_then(|batch| batch.apply_plain())
+            .expect("apply encoded store");
+
+        assert_eq!(restored.encode().unwrap(), encoded);
     }
 }

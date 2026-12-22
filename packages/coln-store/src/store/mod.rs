@@ -117,53 +117,52 @@ impl Store {
     /// Takes some bytes that _contain_ the root commits
     /// Attempt to create a [`Store`] out of it, and also the other commits left
     /// to be applied. Callers need to make a [`CommitBatch`] out of it, and apply
+    /// We cannot just apply the commits here because it might involve query
+    /// engine to derive new data
+    ///
+    /// Each buffer holds one or more framed commits back to back, so the
+    /// output of [`Self::encode`] and commits received one by one are read
+    /// alike. The returned data commits are decoded against the root's
+    /// schemas and have their dependencies checked.
     pub fn try_from_commits_bytes(
         bytes: impl IntoIterator<Item = impl AsRef<[u8]>>,
     ) -> Result<(Self, Vec<DataCommit>), StoreError> {
-        let chunks = bytes
-            .into_iter()
-            .map(|bytes| Frame::decode(bytes.as_ref()))
-            .collect::<Result<Vec<_>, _>>()?;
-        Self::try_from_chunks(chunks)
-    }
-
-    /// Create a store from the commit chunks. Return the store and all the data commits, checked.
-    pub(crate) fn try_from_chunks(
-        chunks: Vec<Frame>,
-    ) -> Result<(Self, Vec<DataCommit>), StoreError> {
-        let roots = chunks
-            .iter()
-            .filter(|chunk| chunk.is_root())
-            .collect::<Vec<_>>();
-        if roots.is_empty() {
-            return Err(
-                CodecError::DataFormatError("commit graph has no root commit".into()).into(),
-            );
+        let mut frames = Vec::new();
+        for bytes in bytes {
+            frames.extend(Frame::decode_all(bytes.as_ref())?);
         }
-        if roots.len() > 1 {
-            return Err(CodecError::DataFormatError(
-                "commit graph has multiple root commits".into(),
-            )
-            .into());
-        }
+        let (roots, frames): (Vec<_>, Vec<_>) = frames.into_iter().partition(Frame::is_root);
+        let root = match <[Frame; 1]>::try_from(roots) {
+            Ok([root]) => root,
+            Err(roots) if roots.is_empty() => {
+                return Err(
+                    CodecError::DataFormatError("commit graph has no root commit".into()).into(),
+                );
+            }
+            Err(_) => {
+                return Err(CodecError::DataFormatError(
+                    "commit graph has multiple root commits".into(),
+                )
+                .into());
+            }
+        };
 
-        let Chunk::Root(root_commit) = Chunk::from_frame((*roots[0]).clone(), |_| None)? else {
+        let Chunk::Root(root_commit) = Chunk::from_frame(root, |_| None)? else {
             unreachable!("root frames were selected above");
         };
         let root_payload = root_commit.root_payload();
         let mut store = Store::try_from_ir(&root_payload.ir, root_payload.coln_def)?;
 
-        let commits = chunks
+        let commits = frames
             .into_iter()
-            .filter(|chunk| !chunk.is_root())
-            .map(|chunk| {
-                match Chunk::from_frame(chunk, |path| {
+            .map(|frame| {
+                match Chunk::from_frame(frame, |path| {
                     store
                         .resolve_table(path)
                         .and_then(|oid| store.table_meta(oid))
                 })? {
                     Chunk::Data(commit) => Ok(commit),
-                    Chunk::Root(_) => unreachable!("root frames were filtered out"),
+                    Chunk::Root(_) => unreachable!("root frames were split off above"),
                 }
             })
             .collect::<Result<Vec<_>, StoreError>>()?;
@@ -177,9 +176,10 @@ impl Store {
     }
 }
 
+#[cfg(feature = "native")]
 impl Store {
     // To apply bytes to store, but without deriving new data
-    // mostly for testing purposes
+    // mostly for testing and repl
 
     /// Restores a store from commit bytes without running the query engine.
     /// Derived data and rule checks are skipped. Commits with missing dependencies
@@ -190,22 +190,6 @@ impl Store {
         let (mut store, commits) = Self::try_from_commits_bytes(bytes)?;
         store.apply_commits_plain(commits)?;
         Ok(store)
-    }
-
-    pub(crate) fn try_from_chunks_plain(chunks: Vec<Frame>) -> Result<Self, StoreError> {
-        let (mut store, commits) = Self::try_from_chunks(chunks)?;
-        store.apply_commits_plain(commits)?;
-        Ok(store)
-    }
-
-    /// Decodes and applies commit bytes without running the query engine.
-    /// Schema validation still applies. Commits with missing dependencies remain
-    /// pending and are retried on the next plain apply call.
-    pub fn apply_chunk_bytes_plain(
-        &mut self,
-        bytes: impl IntoIterator<Item = Vec<u8>>,
-    ) -> Result<(), StoreError> {
-        self.prepare_commit_bytes(bytes)?.apply_plain()
     }
 
     pub(crate) fn apply_commits_plain(

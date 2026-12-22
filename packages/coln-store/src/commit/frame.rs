@@ -25,17 +25,18 @@ impl Frame {
         Ok(Self::from_parts(header, payload))
     }
 
-    // Intended for network sync, where the transport hands us one framed chunk.
-    pub fn decode(data: &[u8]) -> Result<Self, CodecError> {
+    /// Reads every frame in `data`, which holds zero or more frames back to
+    /// back: one synced commit and a whole encoded store are both such
+    /// bytes. Each frame carries its own magic, checksum and length, so the
+    /// bytes need no outer envelope. Bytes left over after the last whole
+    /// frame are rejected as a truncated frame.
+    pub fn decode_all(data: &[u8]) -> Result<Vec<Self>, CodecError> {
         let mut pos = 0;
-        let chunk = Self::read_at(data, &mut pos)?;
-        if pos != data.len() {
-            return Err(CodecError::DataFormatError(format!(
-                "trailing bytes after chunk: {} bytes",
-                data.len() - pos
-            )));
+        let mut frames = Vec::new();
+        while pos < data.len() {
+            frames.push(Self::read_at(data, &mut pos)?);
         }
-        Ok(chunk)
+        Ok(frames)
     }
 
     pub fn is_root(&self) -> bool {

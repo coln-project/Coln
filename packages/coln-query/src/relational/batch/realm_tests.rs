@@ -102,7 +102,6 @@ fn views_match_incremental<R: JsonFlir>(rows: StoreDelta) -> Result<Vec<(String,
 }
 
 #[test]
-#[ignore = "the batch backend does not store the u32 row ids yet, see batch::values"]
 fn graph_views_match_incremental() -> Result<()> {
     let mut driver = Flir::<GraphRealm>::new();
     let [v0, v1, v2, _lonely] = [(); 4].map(|()| driver.insert(Vertex::new));
@@ -124,7 +123,6 @@ fn graph_views_match_incremental() -> Result<()> {
 }
 
 #[test]
-#[ignore = "the batch backend does not store the u32 row ids yet, see batch::values"]
 fn triangle_views_match_incremental() -> Result<()> {
     let mut driver = Flir::<TriangleRealm>::new();
     let [a, b, c, d] = [(); 4].map(|()| driver.insert(Vertex::new));
@@ -143,7 +141,6 @@ fn triangle_views_match_incremental() -> Result<()> {
 }
 
 #[test]
-#[ignore = "the batch backend does not store the u32 row ids yet, see batch::values"]
 fn transitive_closure_views_match_incremental() -> Result<()> {
     let mut driver = Flir::<TransitiveClosureRealm>::new();
     let [a, b, c, _lonely] = [(); 4].map(|()| driver.insert(Vertex::new));
@@ -162,7 +159,6 @@ fn transitive_closure_views_match_incremental() -> Result<()> {
 }
 
 #[test]
-#[ignore = "the batch backend does not store the u32 row ids yet, see batch::values"]
 fn bipartite_views_match_incremental() -> Result<()> {
     let mut driver = Flir::<BipartiteGraphRealm>::new();
     let [r0, r1, r2] = [(); 3].map(|()| driver.insert(Red::new));

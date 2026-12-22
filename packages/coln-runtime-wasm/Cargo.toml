@@ -4,9 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-coln-store = { path = "../coln-store", default-features = false, features = [
-  "wasm",
-] }
+coln-store = { path = "../coln-store", default-features = false }
 coln-flir-rs = { path = "../coln-flir-rs" }
 console_error_panic_hook = "0.1.7"
 hex = "0.4.3"

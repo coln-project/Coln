@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use std::cmp::Ordering;
+
 use coln_flir_rs::{
     engine::{
         delta::{ZRow, ZWeight},
@@ -80,6 +82,69 @@ impl<T> Op<T> {
     }
 }
 
+/// A maximal run of consecutive changes of the same kind to one table.
+///
+/// For example, the ops
+/// ```text
+///  add     x
+///  add     y
+///  remove  x
+///  add     x
+///  add     z
+/// ```
+/// split into
+/// ```text
+/// segment 1: Add [x, y]
+/// segment 2: Delete [x]
+/// segment 3: Add [x, z]
+/// ```
+///
+/// Segments must be applied in order, but the rows within one segment can be
+/// applied in any order. That lets a table apply a segment as a batch: it
+/// visits the rows once in index order and once in row-id order (see
+/// [`order_by`]) and writes each order with coalesced splices.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum OpSegment<T> {
+    Add(Vec<T>),
+    Delete(Vec<T>),
+}
+
+impl<T> OpSegment<T> {
+    /// Splits `zrows` into maximal runs of additions and deletions, keeping
+    /// their order.
+    ///
+    /// Panics on a weight other than `1` or `-1`.
+    pub(crate) fn from_zrows(zrows: impl IntoIterator<Item = ZRow<T>>) -> Vec<Self> {
+        let mut segments: Vec<Self> = Vec::new();
+        for zrow in zrows {
+            let add = match zrow.zweight() {
+                1 => true,
+                -1 => false,
+                w => unreachable!("got zweight {w}, expected 1 or -1"),
+            };
+            let tuple = zrow.into_tuple();
+            match segments.last_mut() {
+                Some(OpSegment::Add(rows)) if add => rows.push(tuple),
+                Some(OpSegment::Delete(rows)) if !add => rows.push(tuple),
+                _ if add => segments.push(OpSegment::Add(vec![tuple])),
+                _ => segments.push(OpSegment::Delete(vec![tuple])),
+            }
+        }
+        segments
+    }
+}
+
+/// A permutation of `rows` that visits them in `compare` order, leaving the
+/// rows themselves in place. Rows that already arrive in order (the common
+/// case for the row ids of one commit) skip the sort.
+pub(crate) fn order_by<T>(rows: &[T], mut compare: impl FnMut(&T, &T) -> Ordering) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    if !rows.is_sorted_by(|a, b| compare(a, b).is_le()) {
+        order.sort_unstable_by(|&a, &b| compare(&rows[a], &rows[b]));
+    }
+    order
+}
+
 impl<T: WithRowId> Op<T> {
     pub fn id(&self) -> T::RowId {
         self.tuple().row_id()
@@ -154,6 +219,28 @@ mod tests {
                 PublicScalarValue::I32(42),
             ]
         );
+    }
+
+    #[test]
+    fn from_zrows_splits_at_each_change_of_kind() {
+        let zrows = [(1, 'x'), (1, 'y'), (-1, 'x'), (1, 'x'), (1, 'z')]
+            .map(|(w, t)| ZRow::new_unchecked(w, t));
+        assert_eq!(
+            OpSegment::from_zrows(zrows),
+            vec![
+                OpSegment::Add(vec!['x', 'y']),
+                OpSegment::Delete(vec!['x']),
+                OpSegment::Add(vec!['x', 'z']),
+            ]
+        );
+        assert_eq!(OpSegment::<char>::from_zrows([]), vec![]);
+    }
+
+    #[test]
+    fn order_by_permutes_without_moving_rows() {
+        let rows = [30, 10, 20];
+        assert_eq!(order_by(&rows, Ord::cmp), vec![1, 2, 0]);
+        assert_eq!(order_by(&[1, 2, 3], Ord::cmp), vec![0, 1, 2]);
     }
 
     #[test]

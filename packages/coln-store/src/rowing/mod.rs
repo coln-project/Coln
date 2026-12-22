@@ -85,6 +85,11 @@ impl Rowing {
         self.pending_unions.push((table, rid1, rid2));
     }
 
+    #[cfg(test)]
+    pub(crate) fn pending_unions(&self) -> &[(TableOid, PackedRowId, PackedRowId)] {
+        &self.pending_unions
+    }
+
     // Apply all the staged unions and populate the displaced table. The displaced
     // table will then contain all the old rowids that need to be updated, which
     // can then be mapped to tables with `row_to_table`

@@ -10,6 +10,7 @@ use coln_flir_rs::engine::{
     packed::{PackedRowId, StoreScalarValue, StoreTuple},
     public::PublicRowId,
     schema_store::SchemaStore,
+    schema_table::ColnDef,
     table::{STReadTxn, SortedTable, StoreST},
 };
 use coln_flir_rs::{engine::tx::TxRowId, hash::CommitHash};
@@ -184,6 +185,17 @@ impl<'a> ReadView<'a> {
     /// The schema of every entity the store's IR declares, as of this view.
     pub fn schemas(&self) -> &'a SchemaStore {
         self.catalog.schemas()
+    }
+
+    /// The coln source the store's IR was compiled from, as recorded in the
+    /// root commit.
+    pub fn coln_def(&self) -> &'a ColnDef {
+        self.catalog.coln_def()
+    }
+
+    /// The store's IR, serialized as JSON.
+    pub fn json_ir(&self) -> String {
+        self.catalog.json_ir()
     }
 
     /// Read-only access to the id dictionary, for converting between public
