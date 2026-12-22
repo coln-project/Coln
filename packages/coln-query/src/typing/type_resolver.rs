@@ -406,39 +406,29 @@ impl RelExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         let relation_type = self
             .visit_expr(&expr.relation, ctx)
             .and_then(|expr_type| assert_type!(expr_type, ExprType::Relation))?;
-        // Each output column with the per-row expression to type, if any, and
-        // the column's type if the aggregate fixes it: a count is a `u64` (see
-        // `Aggregate::Count`) and a sum has its declared result type. Any other
-        // column takes its expression's type, which for an extremum is the
-        // type of what it yields.
+        // Each output column with the per-row expression to type, and the
+        // column's type if the aggregate fixes it: a sum has its declared
+        // result type. Any other column takes its expression's type, which for
+        // an extremum is the type of the component it yields.
         let columns = expr
             .group_by
             .iter()
-            .map(|(name, expr)| (name, Some(expr), None))
+            .map(|(name, expr)| (name, expr, None))
             .chain(
                 expr.aggregates
                     .iter()
                     .map(|(name, aggregate)| match aggregate {
-                        Aggregate::Count => (name, None, Some(ScalarType::U64)),
-                        Aggregate::Sum { argument, result } => {
-                            (name, Some(argument), Some(*result))
-                        }
-                        Aggregate::Extremum(extremum) => (name, Some(extremum.yielded()), None),
+                        Aggregate::Sum { argument, result } => (name, argument, Some(*result)),
+                        Aggregate::Extremum(extremum) => (name, extremum.yielded(), None),
                     }),
             );
         ctx.begin_tuple_context(relation_type);
         let relation_type = columns
             .map(|(name, expr, fixed)| {
-                let typed = expr
-                    .map(|expr| {
-                        self.visit_expr(expr, ctx)
-                            .and_then(|expr_type| assert_type!(expr_type, ExprType::Scalar))
-                    })
-                    .transpose()?;
-                let scalar_type = fixed
-                    .or(typed)
-                    .expect("Every column has an expression or a fixed type");
-                Ok((name, scalar_type))
+                let typed = self
+                    .visit_expr(expr, ctx)
+                    .and_then(|expr_type| assert_type!(expr_type, ExprType::Scalar))?;
+                Ok((name, fixed.unwrap_or(typed)))
             })
             .collect::<Result<RelationType, _>>()?;
         ctx.end_tuple_context();
@@ -485,7 +475,8 @@ impl StmtVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
 mod tests {
     use super::*;
     use crate::{
-        relational::catalog::SourceSchemas, relational::expr::ConstantExpr,
+        relational::catalog::SourceSchemas,
+        relational::expr::{ConstantExpr, Extremum},
         test_utils::table_schema,
     };
 
@@ -533,14 +524,20 @@ mod tests {
                     ("n".to_string(), Aggregate::count()),
                     ("s".to_string(), Aggregate::sum(var("c"), ScalarType::I64)),
                     ("l".to_string(), Aggregate::min(var("c"))),
-                    ("m".to_string(), Aggregate::arg_max(var("a"), var("b"))),
+                    (
+                        "m".to_string(),
+                        Aggregate::extremum(
+                            vec![(var("a"), Extremum::Max), (var("b"), Extremum::Max)],
+                            1,
+                        ),
+                    ),
                 ],
             )
             .expect("a well-formed aggregation"),
         );
         // The input's columns are gone: only the declared outputs remain. A
-        // count is a `u64`, a sum has its declared result type, a plain extremum
-        // the type of `by` and an arg extremum the type of its witness.
+        // count is a `u64`, a sum has its declared result type, and an extremum
+        // the type of the component it yields.
         assert_eq!(
             resolve(&aggregated).expect("a typeable aggregation"),
             relation_type(&[

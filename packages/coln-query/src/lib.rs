@@ -37,9 +37,9 @@ mod test {
             Runtime,
             expr::{
                 Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr,
-                ConstantExpr, DifferenceExpr, DistinctExpr, EquiJoinExpr, FixedPointIterExpr,
-                Multiplicity, OutputExpr, OutputKind, ProjectionExpr, RelExpr, SelectionExpr,
-                SinkId, SourceExpr, SourceId, UnionExpr,
+                ConstantExpr, DifferenceExpr, DistinctExpr, EquiJoinExpr, Extremum,
+                FixedPointIterExpr, Multiplicity, OutputExpr, OutputKind, ProjectionExpr, RelExpr,
+                SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
             },
             incremental::dbsp::{ZWeight, zset},
             relation::{TupleValue, ZRowInt},
@@ -2482,11 +2482,17 @@ mod test {
                 ("high".to_string(), Aggregate::max(var("price"))),
                 (
                     "cheapest".to_string(),
-                    Aggregate::arg_min(var("price"), var("item")),
+                    Aggregate::extremum(
+                        vec![(var("price"), Extremum::Min), (var("item"), Extremum::Min)],
+                        1,
+                    ),
                 ),
                 (
                     "priciest".to_string(),
-                    Aggregate::arg_max(var("price"), var("item")),
+                    Aggregate::extremum(
+                        vec![(var("price"), Extremum::Max), (var("item"), Extremum::Max)],
+                        1,
+                    ),
                 ),
             ],
         )?;
@@ -2496,7 +2502,7 @@ mod test {
         let sink = SinkId::from(AGGREGATED);
 
         // `x` and `z` tie for the cheapest item of shop `a`, and `x` is the
-        // least of the two. `z` is held twice, which counts for Count and Sum.
+        // least of the two. `z` is held twice, which counts for the count and the sum.
         rt.feed(
             &source,
             [
@@ -2534,6 +2540,51 @@ mod test {
             rt.output(&sink)?.view().to_zset(),
             zset! {
                 tuple!("b", 1_u64, -4_i64, -4_i64, -4_i64, "w", "w") => -1,
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn extrema_over_one_order_yield_the_values_of_one_best_row() -> anyhow::Result<()> {
+        // The least price first, and among those the greatest item. Both
+        // aggregates share the order, so they describe the same row.
+        let order = vec![(var("price"), Extremum::Min), (var("item"), Extremum::Max)];
+        let plan = aggregation_plan(
+            vec![("shop".to_string(), var("shop"))],
+            vec![
+                ("price".to_string(), Aggregate::extremum(order.clone(), 0)),
+                ("item".to_string(), Aggregate::extremum(order, 1)),
+            ],
+        )?;
+        let mut rt =
+            Pipeline::incremental().runtime(&mut TestProgram::new(plan, [sales_schema()]))?;
+        let source = SourceId::from(SALES);
+        let sink = SinkId::from(AGGREGATED);
+
+        // `x` and `z` tie on the least price, and `z` is the greater item.
+        rt.feed(
+            &source,
+            [
+                sale("a", "x", 3, 1),
+                sale("a", "y", 5, 1),
+                sale("a", "z", 3, 1),
+            ],
+        )?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! { tuple!("a", 3_i64, "z") => 1 }
+        );
+
+        // Retracting `z` leaves `x` as the best row.
+        rt.feed(&source, [sale("a", "z", 3, -1)])?;
+        rt.commit()?;
+        assert_eq!(
+            rt.output(&sink)?.view().to_zset(),
+            zset! {
+                tuple!("a", 3_i64, "z") => -1,
+                tuple!("a", 3_i64, "x") => 1,
             }
         );
         Ok(())
@@ -2580,7 +2631,7 @@ mod test {
         Ok(())
     }
 
-    /// Count and Sum only, so the backend takes its linear path.
+    /// Sums only (a count is one), so the backend takes its linear path.
     ///
     /// Besides the price, it sums two constants of the narrower integer types,
     /// to cover how a sum widens them: `2_u32` per row to a `u64` (`2n`) and

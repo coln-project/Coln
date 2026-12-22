@@ -168,25 +168,32 @@ impl TreePrinter<'_> {
     /// it evaluates per row.
     fn aggregate(&mut self, aggregate: &Aggregate) {
         let (aggregate_function, branches) = match aggregate {
-            Aggregate::Count => ("Count".to_string(), vec![]),
             Aggregate::Sum { argument, result } => (
                 format!("Sum ({result})"),
                 vec![("argument".to_string(), Node::from(argument))],
             ),
-            Aggregate::Extremum(extremum) => {
-                let direction = match extremum.direction {
-                    Extremum::Min => "Min",
-                    Extremum::Max => "Max",
-                };
-                let by = ("by".to_string(), Node::from(&extremum.by));
-                match &extremum.witness {
-                    None => (direction.to_string(), vec![by]),
-                    Some(witness) => (
-                        format!("Arg{direction}"),
-                        vec![by, ("witness".to_string(), Node::from(witness))],
-                    ),
-                }
-            }
+            // One branch per component of the order, most significant first,
+            // labelled by its direction. The yielded component says so.
+            Aggregate::Extremum(extremum) => (
+                "Extremum".to_string(),
+                extremum
+                    .order
+                    .iter()
+                    .enumerate()
+                    .map(|(position, (expr, direction))| {
+                        let direction = match direction {
+                            Extremum::Min => "min",
+                            Extremum::Max => "max",
+                        };
+                        let label = if position == extremum.yields {
+                            format!("{direction}, yielded")
+                        } else {
+                            direction.to_string()
+                        };
+                        (label, Node::from(expr))
+                    })
+                    .collect(),
+            ),
         };
         self.out.push_str(&aggregate_function);
         self.branches(branches);
@@ -726,10 +733,15 @@ ExprStmt
                 var("r"),
                 vec![("k".to_string(), var("k"))],
                 vec![
-                    ("n".to_string(), Aggregate::Count),
                     ("s".to_string(), Aggregate::sum(var("a"), ScalarType::U64)),
                     ("l".to_string(), Aggregate::min(var("d"))),
-                    ("m".to_string(), Aggregate::arg_min(var("b"), var("c"))),
+                    (
+                        "m".to_string(),
+                        Aggregate::extremum(
+                            vec![(var("b"), Extremum::Min), (var("c"), Extremum::Max)],
+                            1,
+                        ),
+                    ),
                 ],
             )
             .expect("a well-formed aggregation"),
@@ -741,14 +753,13 @@ ExprStmt
 └─ expr: Aggregate
    ├─ relation: Var r (unresolved)
    ├─ group(k): Var k (unresolved)
-   ├─ aggregate(n): Count
    ├─ aggregate(s): Sum (u64)
    │  └─ argument: Var a (unresolved)
-   ├─ aggregate(l): Min
-   │  └─ by: Var d (unresolved)
-   └─ aggregate(m): ArgMin
-      ├─ by: Var b (unresolved)
-      └─ witness: Var c (unresolved)"
+   ├─ aggregate(l): Extremum
+   │  └─ min, yielded: Var d (unresolved)
+   └─ aggregate(m): Extremum
+      ├─ min: Var b (unresolved)
+      └─ max, yielded: Var c (unresolved)"
         );
     }
 

@@ -5,7 +5,7 @@
 //! Lowers an [`AggregateExpr`] onto DBSP's aggregation operators.
 //!
 //! One `map_index` turns each row into its group's key and the values of all
-//! aggregate arguments. If every aggregate is a Count or a Sum, DBSP's
+//! aggregate arguments. If every aggregate is a Sum, DBSP's
 //! `aggregate_linear_postprocess` then keeps a running total per group (see
 //! [`aggregate_linearly`]). Otherwise, one [`Fold`] computes every aggregate
 //! of a group in a single pass over the group's rows (see
@@ -18,7 +18,7 @@
 //! e.g., after a [`DifferenceExpr`](crate::relational::expr::DifferenceExpr)
 //! whose right side is not contained in its left. Both paths judge a group by
 //! its count and its Sums' totals, each weighted and added up over the
-//! group's rows (see [`rows_of_group`]):
+//! group's rows (see [`group_has_row`]):
 //!
 //! - If the count is at least one, the group has an output row.
 //! - If the count and all totals are zero, the group has no output row, as if
@@ -133,8 +133,8 @@ fn aggregate_by_folding(indexed: &StreamWrapper, layouts: Vec<Layout>) -> Stream
         .filter(|(_group, aggregates)| !aggregates.data.is_empty())
 }
 
-/// [Aggregate::Count] and [Aggregate::Sum] are linear (see
-/// [`LinearAccumulator`] for what that means). So DBSP keeps one
+/// [Aggregate::Sum] is linear (see [`LinearAccumulator`] for what that means),
+/// and so is a count, which is a Sum of 1. So DBSP keeps one
 /// [`LinearAccumulator`] per group and updates it from a step's changes alone,
 /// without reading the group's other rows. Hence, an update costs time linear
 /// in the size of the change, as opposed to time linear in the size of the
@@ -172,18 +172,18 @@ fn evaluate<E: RowScalarEngine>(
 /// Where one aggregate finds its arguments in the row the fold sees. That row
 /// holds the arguments of all aggregates one after another, in the order of
 /// [`AggregateExpr::aggregates`] and [`Aggregate::exprs`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 enum Layout {
-    Count,
     Sum {
         at: usize,
         result: ScalarType,
     },
-    /// The arguments are `by` and, for an arg-extremum, `witness` right after.
+    /// The arguments are the order's components, one after another, starting
+    /// at `at`.
     Extremum {
-        direction: Extremum,
         at: usize,
-        len: usize,
+        directions: Vec<Extremum>,
+        yields: usize,
     },
 }
 
@@ -192,15 +192,18 @@ impl Layout {
         aggregates
             .scan(0, |at, aggregate| {
                 let layout = match aggregate {
-                    Aggregate::Count => Layout::Count,
                     Aggregate::Sum { result, .. } => Layout::Sum {
                         at: *at,
                         result: *result,
                     },
                     Aggregate::Extremum(extremum) => Layout::Extremum {
-                        direction: extremum.direction,
                         at: *at,
-                        len: aggregate.exprs().count(),
+                        directions: extremum
+                            .order
+                            .iter()
+                            .map(|(_, direction)| *direction)
+                            .collect(),
+                        yields: extremum.yields,
                     },
                 };
                 *at += aggregate.exprs().count();
@@ -209,15 +212,33 @@ impl Layout {
             .collect()
     }
 
-    /// Only [Aggregate::Count] and [Aggregate::Sum] are linear.
+    /// Only [Aggregate::Sum] is linear.
     fn is_linear(&self) -> bool {
-        matches!(self, Layout::Count | Layout::Sum { .. })
+        matches!(self, Layout::Sum { .. })
     }
+}
+
+/// How `candidate` compares to `best` in the lexicographic order whose
+/// components have `directions`: [`Ordering::Less`] if `candidate` is
+/// preferred. Both hold one value per component.
+fn compare(
+    directions: &[Extremum],
+    candidate: &[ScalarTypedValue],
+    best: &[ScalarTypedValue],
+) -> Ordering {
+    directions
+        .iter()
+        .zip(candidate.iter().zip(best))
+        .map(|(direction, (candidate, best))| match direction {
+            Extremum::Min => candidate.cmp(best),
+            Extremum::Max => best.cmp(candidate),
+        })
+        .find(|ordering| ordering.is_ne())
+        .unwrap_or(Ordering::Equal)
 }
 
 #[derive(
     Clone,
-    Default,
     Debug,
     Eq,
     PartialEq,
@@ -233,13 +254,10 @@ impl Layout {
 )]
 #[archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))]
 enum State {
-    /// A count needs no state of its own, see [`Accumulator::count`].
-    #[default]
-    Count,
     /// The total so far, added up wider than any argument type so that only
     /// the final sum has to fit its result type.
     Sum(i128),
-    /// The best `(by)` or `(by, witness)` seen so far.
+    /// The order's values of the best row seen so far.
     Extremum(Option<TupleValue>),
 }
 
@@ -263,9 +281,8 @@ enum State {
 )]
 #[archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))]
 struct Accumulator {
-    /// The weights of the group's rows, added up. Kept for every aggregation,
-    /// not only for one with a Count, to tell whether the group has an output
-    /// row (see [`rows_of_group`]).
+    /// The weights of the group's rows, added up, to tell whether the group has
+    /// an output row (see [`group_has_row`]).
     count: ZWeight,
     states: Vec<State>,
 }
@@ -275,7 +292,6 @@ impl Accumulator {
         let states = layouts
             .iter()
             .map(|layout| match layout {
-                Layout::Count => State::Count,
                 Layout::Sum { .. } => State::Sum(0),
                 Layout::Extremum { .. } => State::Extremum(None),
             })
@@ -292,15 +308,14 @@ impl Accumulator {
             .expect("A group's row count overflowed i64");
         for (layout, state) in layouts.iter().zip(&mut self.states) {
             match (layout, state) {
-                (Layout::Count, State::Count) => {}
                 (Layout::Sum { at, .. }, State::Sum(total)) => {
                     *total = to_i128(&arguments.data[*at])
                         .checked_mul(i128::from(weight))
                         .and_then(|summand| total.checked_add(summand))
                         .expect("A sum's running total overflowed i128");
                 }
-                (Layout::Extremum { direction, at, len }, State::Extremum(best)) => {
-                    let candidate = &arguments.data[*at..*at + *len];
+                (Layout::Extremum { at, directions, .. }, State::Extremum(best)) => {
+                    let candidate = &arguments.data[*at..*at + directions.len()];
                     // Null orders above every other value, so `max` would
                     // pick it and `min` skip it. How aggregates treat null is
                     // not decided yet, so we fail instead.
@@ -314,11 +329,7 @@ impl Accumulator {
                         continue;
                     }
                     let wins = best.as_ref().is_none_or(|best| {
-                        let ordering = candidate.cmp(best.data.as_slice());
-                        match direction {
-                            Extremum::Min => ordering == Ordering::Less,
-                            Extremum::Max => ordering == Ordering::Greater,
-                        }
+                        compare(directions, candidate, &best.data) == Ordering::Less
                     });
                     if wins {
                         *best = Some(TupleValue::new(candidate.to_vec()));
@@ -338,17 +349,16 @@ impl Accumulator {
             State::Sum(total) => Some(*total),
             _ => None,
         });
-        let count = rows_of_group(self.count, totals)?;
+        if !group_has_row(self.count, totals) {
+            return None;
+        }
         let values = layouts
             .iter()
             .zip(self.states)
             .map(|(layout, state)| match (layout, state) {
-                (Layout::Count, State::Count) => ScalarTypedValue::U64(count),
                 (Layout::Sum { result, .. }, State::Sum(total)) => narrow(total, *result),
-                // The yielded value is the witness if there is one and `by`
-                // otherwise, so it is the last argument either way.
-                (_, State::Extremum(best)) => best
-                    .and_then(|mut best| best.data.pop())
+                (Layout::Extremum { yields, .. }, State::Extremum(best)) => best
+                    .map(|mut best| best.data.swap_remove(*yields))
                     .expect("A group with a count of at least one has a positive weight"),
                 (layout, state) => {
                     unreachable!("State {state:?} was not built for layout {layout:?}")
@@ -358,15 +368,14 @@ impl Accumulator {
     }
 }
 
-/// The number of rows of a group, or `None` if the group has no output row,
-/// judged by the group's `count` and its Sums' `totals`. See "Inputs that are
-/// not bags" in the module docs.
-fn rows_of_group(count: ZWeight, mut totals: impl Iterator<Item = i128>) -> Option<u64> {
+/// Whether a group has an output row, judged by the group's `count` and its
+/// Sums' `totals`. See "Inputs that are not bags" in the module docs.
+fn group_has_row(count: ZWeight, mut totals: impl Iterator<Item = i128>) -> bool {
     const NOT_A_BAG: &str = "Aggregates are only defined on relations where every row \
                              occurs a positive number of times.";
     match count {
-        1.. => Some(count.unsigned_abs()),
-        0 if totals.all(|total| total == 0) => None,
+        1.. => true,
+        0 if totals.all(|total| total == 0) => false,
         0 => panic!(
             "An aggregation's input holds a group whose rows' weights add up to 0, \
              but whose sums do not. {NOT_A_BAG}"
@@ -386,10 +395,9 @@ fn rows_of_group(count: ZWeight, mut totals: impl Iterator<Item = i128>) -> Opti
 /// the weights of each row. It follows that `f` of a Z-set is the sum of `f`
 /// of each of its rows, multiplied by the row's weight. So `f` of a group can
 /// be kept up to date by adding `f` of each change, and a retraction, whose
-/// weight is negative, subtracts. Count (`f` of a row is 1) and Sum (`f` of a
-/// row is its argument) are linear. Min and Max are not: after retracting the
-/// minimum, the new minimum depends on the remaining rows, which the old
-/// minimum says nothing about.
+/// weight is negative, subtracts. Sum (`f` of a row is its argument) is linear.
+/// An extremum is not: after retracting the minimum, the new minimum depends on
+/// the remaining rows, which the old minimum says nothing about.
 ///
 /// DBSP multiplies each row's accumulator by the row's weight and adds them
 /// up per group. A group whose accumulator is zero has no output row. The
@@ -444,11 +452,12 @@ impl LinearAccumulator {
 
     /// The aggregates of a group, in order.
     fn finish(self, layouts: &[Layout]) -> TupleValue {
-        let count = rows_of_group(self.count, self.totals.iter().copied())
-            .expect("DBSP drops a group whose accumulator is zero");
+        assert!(
+            group_has_row(self.count, self.totals.iter().copied()),
+            "DBSP drops a group whose accumulator is zero"
+        );
         let mut totals = self.totals.into_iter();
         let values = layouts.iter().map(|layout| match layout {
-            Layout::Count => ScalarTypedValue::U64(count),
             Layout::Sum { result, .. } => {
                 narrow(totals.next().expect("One total per sum"), *result)
             }

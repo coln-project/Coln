@@ -285,18 +285,17 @@ impl Rewriter<'_> {
 
     fn aggregate(&mut self, aggregate: Aggregate) -> VisitorResult<Aggregate> {
         Ok(match aggregate {
-            Aggregate::Count => Aggregate::Count,
             Aggregate::Sum { argument, result } => Aggregate::Sum {
                 argument: self.child(argument)?,
                 result,
             },
             Aggregate::Extremum(extremum) => Aggregate::Extremum(ExtremumAggregate {
-                direction: extremum.direction,
-                by: self.child(extremum.by)?,
-                witness: extremum
-                    .witness
-                    .map(|witness| self.child(witness))
-                    .transpose()?,
+                order: extremum
+                    .order
+                    .into_iter()
+                    .map(|(expr, direction)| Ok((self.child(expr)?, direction)))
+                    .collect::<VisitorResult<_>>()?,
+                yields: extremum.yields,
             }),
         })
     }

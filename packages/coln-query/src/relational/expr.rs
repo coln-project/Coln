@@ -12,7 +12,10 @@
 
 use crate::{
     error::SyntaxError,
-    host::{expr::Expr, stmt::BlockStmt},
+    host::{
+        expr::{Expr, LiteralExpr},
+        stmt::BlockStmt,
+    },
     relational::{
         relation::{Tuple, TupleValue},
         schema::{EntityRef, TableSchema},
@@ -921,66 +924,76 @@ pub struct FixedPointIterExpr {
     pub step: BlockStmt,
 }
 
-/// Which end of an order an [`ExtremumAggregate`] selects.
+/// Whether one component of an [`ExtremumAggregate`]'s order prefers its least
+/// or its greatest value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Extremum {
     Min,
     Max,
 }
 
-/// `min`/`max` and their `argmin`/`argmax` generalisation: the group's
-/// least (or greatest) [`by`](Self::by), or given a [`witness`](Self::witness),
-/// what `witness` evaluates to on the row that attains the extremum.
+/// The best row of a group under a lexicographic order, and one of the values
+/// that row has in the order.
 ///
-/// **Ties.** If several rows attain the extremum of `by`, the extremum of their
-/// `witness`es wins, e.g., `argmin` yields the least witness among them. This
-/// keeps the result deterministic, independent of arrival order.
+/// **Order.** Two rows are compared by the first component of
+/// [`order`](Self::order). If they agree on it, the second component decides,
+/// and so on. A component with [`Extremum::Min`] prefers the lesser value and
+/// one with [`Extremum::Max`] the greater. The best row is the one that is
+/// preferred over every other row. The aggregate yields the component at
+/// [`yields`](Self::yields), evaluated on the best row.
 ///
-/// **Multiplicity** is irrelevant: a row held twice attains the extremum no
-/// more than a row held once.
+/// For example, [`min(x)`](Aggregate::min) is the order `[(x, Min)]`. The
+/// classic `argmin(x, w)`, which yields `w` of the row with the least `x` and
+/// breaks ties by the least `w`, is the order `[(x, Min), (w, Min)]` yielding
+/// component 1.
 ///
-/// **Null.** Neither `by` nor `witness` may evaluate to null, as how
-/// aggregates treat null is not decided yet.
+/// **Ties.** If several rows agree on every component, each of them is a best
+/// row. They yield the same value though, so the result is deterministic. To
+/// single out one row, order by enough components to tell the rows apart.
+///
+/// **Aggregates over the same order** agree on the best row. So they yield the
+/// components of one tuple, one that the best row actually has. Hence, an IR
+/// producer can find the best rows again with a semijoin of the relation with
+/// the aggregation's output on the group key and the order's values.
+///
+/// **Multiplicity** is irrelevant: a row held twice is not better than a row
+/// held once.
+///
+/// **Null.** No component may evaluate to null, as how aggregates treat null is
+/// not decided yet.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExtremumAggregate {
-    pub direction: Extremum,
-    /// Evaluated per row in the context of the aggregated relation and it
-    /// determines the order the extremum is taken in.
-    pub by: Expr,
-    /// Evaluated per row in the context of the aggregated relation and it
-    /// defines what the aggregate yields: If [`None`], the extremum of
-    /// [`by`](Self::by) itself is yielded (as for [`min`](Aggregate::min) and
-    /// [`max`](Aggregate::max)), and if `Some(expr)`, `expr` is evaluated
-    /// on the row attaining the extremum, the witnessing row, while respecting
-    /// the [tie breaker rule](ExtremumAggregate) (as for
-    /// [`argmin`](Aggregate::arg_min) and [`argmax`](Aggregate::arg_max)).
-    pub witness: Option<Expr>,
+    /// The order's components, most significant first. Each expression is
+    /// evaluated per row in the context of the aggregated relation.
+    ///
+    /// Invariant, checked by [`AggregateExpr::validate`]: there is at least one
+    /// component.
+    pub order: Vec<(Expr, Extremum)>,
+    /// The position in [`order`](Self::order) of the component the aggregate
+    /// yields.
+    ///
+    /// Invariant, checked by [`AggregateExpr::validate`]: it is a position of
+    /// the order.
+    pub yields: usize,
 }
 
 impl ExtremumAggregate {
-    /// The expression whose value the aggregate yields.
+    /// The expression whose value on the best row the aggregate yields.
     pub fn yielded(&self) -> &Expr {
-        self.witness.as_ref().unwrap_or(&self.by)
+        &self.order[self.yields].0
     }
 }
 
 /// One aggregate an [`AggregateExpr`] computes per group.
 ///
 /// The relational layer has bag semantics which is only relevant for
-/// [`Self::Count`] and [`Self::Sum`] (because they count a row as often as its
-/// multiplicity), while any extremum is unaffected by multiplicity.
+/// [`Self::Sum`] (because it counts a row as often as its multiplicity), while
+/// any extremum is unaffected by multiplicity.
 ///
 /// **Note**: For a set reading, as Datalog's `count` wants, it is the IR
 /// producer's responsibility to put a [`DistinctExpr`] beneath the aggregate.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Aggregate {
-    /// The number of rows in the group, each counted by its multiplicity.
-    /// Takes no argument: counting the distinct values of an expression is a
-    /// projection onto it and a [`DistinctExpr`] beneath this.
-    ///
-    /// The result is a `u64`. A group exists only if it has a row, so the
-    /// count is always at least one.
-    Count,
     /// The sum of `argument` over the group's rows, each weighted by its
     /// multiplicity. `argument` is evaluated per row in the context of the
     /// aggregated relation and has to be an integer.
@@ -998,60 +1011,56 @@ pub enum Aggregate {
 }
 
 impl Aggregate {
+    /// The number of rows in the group, each counted by its multiplicity: the
+    /// [sum](Self::Sum) of `1` over the group's rows, as a `u64`. A group
+    /// exists only if it has a row, so the count is always at least one.
+    ///
+    /// Counting the distinct values of an expression is a projection onto it
+    /// and a [`DistinctExpr`] beneath the aggregation.
     pub fn count() -> Self {
-        Self::Count
+        Self::sum(Expr::from(LiteralExpr::from(1_u64)), ScalarType::U64)
     }
 
     pub fn sum(argument: Expr, result: ScalarType) -> Self {
         Self::Sum { argument, result }
     }
 
+    /// The least value of `by` in the group.
     pub fn min(by: Expr) -> Self {
-        Self::extremum(Extremum::Min, by, None)
+        Self::extremum(vec![(by, Extremum::Min)], 0)
     }
 
+    /// The greatest value of `by` in the group.
     pub fn max(by: Expr) -> Self {
-        Self::extremum(Extremum::Max, by, None)
+        Self::extremum(vec![(by, Extremum::Max)], 0)
     }
 
-    /// `witness` on the row with the min `by`.
-    /// See [`ExtremumAggregate`] for the tie breaking rule.
-    pub fn arg_min(by: Expr, witness: Expr) -> Self {
-        Self::extremum(Extremum::Min, by, Some(witness))
-    }
-
-    /// `witness` on the row with the max `by`.
-    /// See [`ExtremumAggregate`] for the tie breaking rule.
-    pub fn arg_max(by: Expr, witness: Expr) -> Self {
-        Self::extremum(Extremum::Max, by, Some(witness))
-    }
-
-    fn extremum(direction: Extremum, by: Expr, witness: Option<Expr>) -> Self {
-        Self::Extremum(ExtremumAggregate {
-            direction,
-            by,
-            witness,
-        })
+    /// The component at `yields` of the group's best row under `order`, see
+    /// [`ExtremumAggregate`].
+    pub fn extremum(order: Vec<(Expr, Extremum)>, yields: usize) -> Self {
+        Self::Extremum(ExtremumAggregate { order, yields })
     }
 
     /// Every [`Expr`] the aggregate evaluates per row, in field order.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
-        let (first, second) = match self {
-            Aggregate::Count => (None, None),
-            Aggregate::Sum { argument, .. } => (Some(argument), None),
-            Aggregate::Extremum(extremum) => (Some(&extremum.by), extremum.witness.as_ref()),
+        let (argument, order) = match self {
+            Aggregate::Sum { argument, .. } => (Some(argument), &[][..]),
+            Aggregate::Extremum(extremum) => (None, extremum.order.as_slice()),
         };
-        first.into_iter().chain(second)
+        argument
+            .into_iter()
+            .chain(order.iter().map(|(expr, _)| expr))
     }
 
     /// The [`exprs`](Self::exprs) counterpart for rewriting passes.
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
-        let (first, second) = match self {
-            Aggregate::Count => (None, None),
-            Aggregate::Sum { argument, .. } => (Some(argument), None),
-            Aggregate::Extremum(extremum) => (Some(&mut extremum.by), extremum.witness.as_mut()),
+        let (argument, order) = match self {
+            Aggregate::Sum { argument, .. } => (Some(argument), &mut [][..]),
+            Aggregate::Extremum(extremum) => (None, extremum.order.as_mut_slice()),
         };
-        first.into_iter().chain(second)
+        argument
+            .into_iter()
+            .chain(order.iter_mut().map(|(expr, _)| expr))
     }
 }
 
@@ -1090,6 +1099,8 @@ pub struct AggregateExpr {
     /// 1. At least one aggregate
     /// 2. No output name declared twice, across both
     ///    [`group_by`](Self::group_by) and this to avoid column name clashes.
+    /// 3. Every [`ExtremumAggregate`] has at least one component in its order
+    ///    and yields one of them.
     pub aggregates: Vec<(String, Aggregate)>,
 }
 
@@ -1123,6 +1134,15 @@ impl AggregateExpr {
                  grouping with no aggregation is better expressed as a projection \
                  onto the group-by attributes followed by a distinct",
             ));
+        }
+        let malformed_extremum = self.aggregates.iter().find(|(_, aggregate)| {
+            matches!(aggregate, Aggregate::Extremum(extremum) if extremum.yields >= extremum.order.len())
+        });
+        if let Some((name, _)) = malformed_extremum {
+            return Err(SyntaxError::new(format!(
+                "Aggregate '{name}' has to yield a component of its order, \
+                 but its order has no component at the position it yields"
+            )));
         }
         let mut names = HashSet::with_capacity(self.group_by.len() + self.aggregates.len());
         let duplicate = self
@@ -1532,8 +1552,12 @@ mod tests {
 
     #[test]
     fn accepts_a_global_aggregation_without_group_by_attributes() {
-        AggregateExpr::new(var("r"), vec![], vec![("n".to_string(), Aggregate::Count)])
-            .expect("An empty group by aggregates over the whole relation at once");
+        AggregateExpr::new(
+            var("r"),
+            vec![],
+            vec![("n".to_string(), Aggregate::count())],
+        )
+        .expect("An empty group by aggregates over the whole relation at once");
     }
 
     #[test]
@@ -1552,7 +1576,7 @@ mod tests {
             var("r"),
             vec![],
             vec![
-                ("x".to_string(), Aggregate::Count),
+                ("x".to_string(), Aggregate::count()),
                 ("x".to_string(), Aggregate::sum(var("v"), ScalarType::I64)),
             ],
         );
@@ -1581,9 +1605,14 @@ mod tests {
             var("r"),
             vec![("k".to_string(), var("k"))],
             vec![
-                ("n".to_string(), Aggregate::Count),
                 ("s".to_string(), Aggregate::sum(var("a"), ScalarType::U64)),
-                ("m".to_string(), Aggregate::arg_max(var("b"), var("c"))),
+                (
+                    "m".to_string(),
+                    Aggregate::extremum(
+                        vec![(var("b"), Extremum::Max), (var("c"), Extremum::Min)],
+                        1,
+                    ),
+                ),
                 ("l".to_string(), Aggregate::min(var("d"))),
             ],
         )
@@ -1599,15 +1628,47 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_extremum_yields_its_order_and_an_arg_extremum_its_witness() {
+    fn a_count_is_a_sum_of_one_as_u64() {
+        assert_eq!(
+            Aggregate::count(),
+            Aggregate::sum(Expr::from(LiteralExpr::from(1_u64)), ScalarType::U64)
+        );
+    }
+
+    #[test]
+    fn an_extremum_yields_the_component_at_its_position() {
         let Aggregate::Extremum(plain) = Aggregate::min(var("x")) else {
             unreachable!()
         };
-        let Aggregate::Extremum(arg) = Aggregate::arg_min(var("x"), var("y")) else {
+        let Aggregate::Extremum(lexicographic) = Aggregate::extremum(
+            vec![(var("x"), Extremum::Min), (var("y"), Extremum::Max)],
+            1,
+        ) else {
             unreachable!()
         };
         assert_eq!(plain.yielded(), &var("x"));
-        assert_eq!(arg.yielded(), &var("y"));
+        assert_eq!(lexicographic.yielded(), &var("y"));
+    }
+
+    #[test]
+    fn rejects_an_extremum_that_yields_no_component_of_its_order() {
+        // An empty order has no component to yield, and neither has a position
+        // past the order's end.
+        let empty = AggregateExpr::new(
+            var("r"),
+            vec![],
+            vec![("m".to_string(), Aggregate::extremum(vec![], 0))],
+        );
+        let past_the_end = AggregateExpr::new(
+            var("r"),
+            vec![],
+            vec![(
+                "m".to_string(),
+                Aggregate::extremum(vec![(var("x"), Extremum::Min)], 1),
+            )],
+        );
+        assert!(empty.is_err());
+        assert!(past_the_end.is_err());
     }
 
     #[test]

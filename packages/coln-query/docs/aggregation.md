@@ -274,14 +274,28 @@ p      = cand − dom                                // dom ⊆ cand, so weights
 
 ### Specializations (pattern-matched on the condition)
 
-| Shape of the condition                                             | Lowering                                                                                |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| equi-key, strict `<`/`>` on one column (min/max, argmin with ties) | per-key `min`/`max` aggregate, then a semijoin of `cand` on (key, value)                |
-| equi-key, lexicographic total order                                | per-key argmin aggregate (one row)                                                      |
-| equi-key, 2-D product order                                        | per-group sort-and-sweep frontier operator (custom; check DBSP's group-transformer API) |
-| equi-key, anything else                                            | general self-join plus antijoin                                                         |
-| key reachable only through other relations                         | equi-joins through those relations, then the residual filter                            |
-| no equi part at all                                                | cross product (quadratic): warn, or use a range-join index for a single inequality      |
+| Shape of the (subsumption) condition                                            | Query IR                                                                    | Lowering                                                                                                                                |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| equi-key or no key, lexicographic order (one column: min/max, argmin with ties) | `AggregateExpr` + `EquiJoinExpr` (semijoin)                                 | per-key extremum over the order, then a semijoin of `cand` on (key, order values); no semijoin if the order covers every non-key column |
+| equi-key, product order (Pareto frontier)                                       | `SkylineExpr` (TBD); until then as below                                    | per-group frontier operator, sort-and-sweep in 2-D (DBSP's group transformers only run in the root circuit)                             |
+| equi-key, anything else                                                         | `EquiJoinExpr` + `SelectionExpr` + `DistinctExpr` + `DifferenceExpr`        | general self-join, residual filter, then difference                                                                                     |
+| key reachable only through other relations                                      | as above, with equi-joins through those relations                           | equi-joins through those relations, then the residual filter                                                                            |
+| no key, not lexicographic                                                       | as above, with a `ThetaJoinExpr` or `CartesianProductExpr` as the self-join | cross product (quadratic): warn, or use a range-join index for a single inequality                                                      |
+
+- **Two axes.** The rows combine how the key is formed (equated columns,
+  through other relations, or none) with the shape of the order. A
+  lexicographic order needs the key to be a function of the row, which an
+  empty key is: a global extremum is an `AggregateExpr` without group-by
+  attributes, at linear cost.
+- **Recursion is orthogonal.** If `p` is recursive, whichever lowering applies
+  sits inside the step of a `FixedPointIterExpr`, the `AggregateExpr` of the
+  first row included. If it is not, there is no fixed point.
+- **Why an aggregate only covers lexicographic orders.** An aggregate maps a
+  group to one row, so it can only compute a threshold, and the semijoin brings
+  back the rows that equal it. The survivors under a lexicographic order are
+  exactly the rows that equal one tuple, the best one. The survivors of a
+  Pareto frontier share no such tuple, so a frontier needs an operator that
+  maps a group to a set of rows.
 
 ### Operational notes
 
