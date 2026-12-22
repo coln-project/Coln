@@ -9,22 +9,18 @@ value: sig
   next : (x : A) -> B x
   nextedge : (x : A) -> E x (next x)
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := [] primarykey []
-    table root.B := [] primarykey []
-    table root.E := [] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey := root.B [] ⊢ root.A []
-    enforced root.E.foreignKey := root.E [] ⊢ root.A [] ∧ root.B []
-    monitored root.next := root.A [] ⊢ root.B []
-    monitored root.nextedge := root.A [] ⊢ root.E []
-  end
-end
+
+```flir
+(table 'root.A (ground (primarykey 0)) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground (primarykey 0)) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and ('root.A)))
+(table 'root.E (ground (primarykey 0)) ())
+(law 'root.E.foreignKey enforced () (and ('root.E)) (and ('root.A) ('root.B)))
+(law 'root.next monitored () (and ('root.A)) (and ('root.B)))
+(law 'root.nextedge monitored () (and ('root.A)) (and ('root.E)))
+```
 
 -- messages

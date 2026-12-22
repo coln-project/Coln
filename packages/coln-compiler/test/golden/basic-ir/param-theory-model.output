@@ -5,12 +5,14 @@ type: Theory
 value: sig
   X : Set
 end
+
 global entry named PointOf
 in mode: Conjunctive
 type: (M : Model) -> Theory
 value: M => sig
   point : M.X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -18,21 +20,20 @@ value: sig
   model : Model
   pointed : PointOf model
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.model.X := []
-    table root.pointed := [a.point : root.model.X] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.model.X.foreignKey := root.model.X [] ⊢ ⊤
-    enforced root.pointed.foreignKey a.point := root.pointed [
-      a.point ↦ a.point
-    ] ⊢ a.point ∈ root.model.X []
-    monitored root.pointed.total := ⊤ ⊢ root.pointed []
-  end
-end
+
+```flir
+(table 'root.model.X (ground) ())
+(law 'root.model.X.foreignKey enforced () (and ('root.model.X)) (and))
+(table 'root.pointed (ground (primarykey 0)) ((%a.point 'root.model.X)))
+(law
+ 'root.pointed.foreignKey
+ enforced
+ ((%a.point 'root.model.X))
+ (and ('root.pointed %a.point))
+ (and ('root.model.X (id %a.point))))
+(law 'root.pointed.total monitored () (and) (and ('root.pointed)))
+```
 
 -- messages

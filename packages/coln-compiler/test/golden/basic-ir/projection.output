@@ -6,6 +6,7 @@ value: X => sig
   first : X
   second : X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -14,32 +15,38 @@ value: sig
   E : X -> Set
   r : (p : Payload X) -> E p.second
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.E := [a : root.X]
-    table root.r := [
-      p.first : root.X,
-      p.second : root.X,
-      a : root.E
-    ] primarykey [p.first, p.second]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.E.foreignKey a := root.E [a ↦ a] ⊢ a ∈ root.X []
-    enforced root.r.foreignKey p.first p.second a := root.r [
-      p.first ↦ p.first,
-      p.second ↦ p.second,
-      a ↦ a
-    ] ⊢ p.first ∈ root.X [] ∧ p.second ∈ root.X [] ∧ a ∈ root.E [a ↦ p.second]
-    monitored root.r.total p.first p.second := p.first ∈ root.X [] ∧ p.second ∈ root.X [] ⊢ root.r [
-      p.first ↦ p.first,
-      p.second ↦ p.second
-    ]
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.E (ground) ((%a 'root.X)))
+(law
+ 'root.E.foreignKey
+ enforced
+ ((%a 'root.X))
+ (and ('root.E %a))
+ (and ('root.X (id %a))))
+(table
+ 'root.r
+ (ground (primarykey 2))
+ ((%p.first 'root.X) (%p.second 'root.X) (%a 'root.E)))
+(law
+ 'root.r.foreignKey
+ enforced
+ ((%p.first 'root.X) (%p.second 'root.X) (%a 'root.E))
+ (and ('root.r %p.first %p.second %a))
+ (and
+  ('root.X (id %p.first))
+  ('root.X (id %p.second))
+  ('root.E (id %a) %p.second)))
+(law
+ 'root.r.total
+ monitored
+ ((%p.first 'root.X) (%p.second 'root.X))
+ (and ('root.X (id %p.first)) ('root.X (id %p.second)))
+ (and ('root.r %p.first %p.second)))
+```
 
 -- messages

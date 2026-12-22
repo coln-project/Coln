@@ -3,12 +3,14 @@ global entry named SetAlias
 in mode: Conjunctive
 type: Theory
 value: Set
+
 global entry named Box
 in mode: Conjunctive
 type: (X : Set) -> Set
 value: X => sig
   value : X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -16,20 +18,19 @@ value: sig
   X : SetAlias
   boxed : Box X -> Set
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.boxed := [a.value : root.X]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.boxed.foreignKey a.value := root.boxed [
-      a.value ↦ a.value
-    ] ⊢ a.value ∈ root.X []
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.boxed (ground) ((%a.value 'root.X)))
+(law
+ 'root.boxed.foreignKey
+ enforced
+ ((%a.value 'root.X))
+ (and ('root.boxed %a.value))
+ (and ('root.X (id %a.value))))
+```
 
 -- messages

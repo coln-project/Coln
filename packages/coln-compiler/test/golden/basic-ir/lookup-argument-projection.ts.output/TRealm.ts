@@ -6,19 +6,19 @@ export function createRealm(runtime: typeof Runtime) {
       A: Runtime.MutableSet<Runtime.RowId<"root.A">>,
       B: (a: Runtime.RowId<"root.A">) => Runtime.MutableSet<Runtime.RowId<"root.B">>,
       E: (x: Runtime.RowId<"root.A">) => (a: Runtime.RowId<"root.B">) => Runtime.MutableSet<Runtime.RowId<"root.E">>,
-      next: (x: Runtime.RowId<"root.A">) => Runtime.MutableRef<Runtime.RowId<"root.B">>,
-      nextedge: (x: Runtime.RowId<"root.A">) => Runtime.MutableRef<Runtime.RowId<"root.E">>
+      next: (x: Runtime.RowId<"root.A">) => Runtime.Ref<Runtime.RowId<"root.B">>,
+      nextedge: (x: Runtime.RowId<"root.A">) => Runtime.Ref<Runtime.RowId<"root.E">>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.BaseSet(mbouncer, "root.A", [])),
+        A: (new runtime.InductiveViewSet(mbouncer, "root.A", [])),
         B: (a: Runtime.RowId<"root.A">) => {
-          return (new runtime.BaseSet(mbouncer, "root.B", [a]));
+          return (new runtime.InductiveViewSet(mbouncer, "root.B", [a]));
         },
         E: (x: Runtime.RowId<"root.A">) => {
           return (a: Runtime.RowId<"root.B">) => {
-            return (new runtime.BaseSet(mbouncer, "root.E", [x, a]));
+            return (new runtime.InductiveViewSet(mbouncer, "root.E", [x, a]));
           };
         },
         next: (x: Runtime.RowId<"root.A">) => {

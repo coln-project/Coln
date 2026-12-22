@@ -6,17 +6,17 @@ export function createRealm(runtime: typeof Runtime) {
       A: Runtime.MutableProp,
       B: Runtime.MutableProp,
       E: (a: null) => Runtime.MutableProp,
-      x: Runtime.MutableRef<null>,
-      next: (a: null) => Runtime.MutableRef<null>,
-      edge: Runtime.MutableRef<null>
+      x: Runtime.Ref<null>,
+      next: (a: null) => Runtime.Ref<null>,
+      edge: Runtime.Ref<null>
     };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        A: (new runtime.BaseProp(mbouncer, "root.A", [])),
-        B: (new runtime.BaseProp(mbouncer, "root.B", [])),
+        A: (new runtime.ViewProp(mbouncer, "root.A", [])),
+        B: (new runtime.ViewProp(mbouncer, "root.B", [])),
         E: (a: null) => {
-          return (new runtime.BaseProp(mbouncer, "root.E", []));
+          return (new runtime.ViewProp(mbouncer, "root.E", []));
         },
         x: (new runtime.ConstRef(null)),
         next: (a: null) => {

@@ -7,19 +7,20 @@ value: sig
   Y : Prop
   next : X -> Y
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.Y := [] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.Y.foreignKey := root.Y [] ⊢ ⊤
-    monitored root.next a := a ∈ root.X [] ⊢ root.Y []
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.Y (ground (primarykey 0)) ())
+(law 'root.Y.foreignKey enforced () (and ('root.Y)) (and))
+(law
+ 'root.next
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.Y)))
+```
 
 -- messages

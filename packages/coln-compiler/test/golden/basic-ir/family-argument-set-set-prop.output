@@ -7,23 +7,26 @@ value: sig
   B : A -> Set
   R : (a : A) -> B a -> Prop
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := []
-    table root.B := [a : root.A]
-    table root.R := [a : root.A, b : root.B] primarykey [a, b]
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey a := root.B [a ↦ a] ⊢ a ∈ root.A []
-    enforced root.R.foreignKey a b := root.R [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.A [] ∧ b ∈ root.B [a ↦ a]
-  end
-end
+
+```flir
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ((%a 'root.A)))
+(law
+ 'root.B.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.B %a))
+ (and ('root.A (id %a))))
+(table 'root.R (ground (primarykey 2)) ((%a 'root.A) (%b 'root.B)))
+(law
+ 'root.R.foreignKey
+ enforced
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.R %a %b))
+ (and ('root.A (id %a)) ('root.B (id %b) %a)))
+```
 
 -- messages

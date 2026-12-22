@@ -7,6 +7,7 @@ module Main (main) where
 import Coln.Common
 import Coln.Core
 import Coln.Diagnostics
+import Coln.FLIR qualified as FLIR
 import Coln.Frontend.Notation
 import Coln.Frontend.Parser
 import Coln.Top
@@ -14,15 +15,21 @@ import Control.Exception (evaluate, finally, onException)
 import Control.Monad (forM_)
 import Data.ByteString.Lazy qualified as LBS
 import Data.ByteString.Lazy.Char8 qualified as LBS8
+import Data.Functor (void)
 import Data.Functor.Contravariant (contramap)
-import Data.List (partition, sort)
+import Data.List (intersperse, partition, sort)
 import Data.Map.Ordered qualified as OMap
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as T
 import Data.Text.IO.Utf8 qualified as T
 import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Encoding qualified as TLE
 import FNotation
 import Prettyprinter
 import Prettyprinter.Render.Text
+import SExp.Datum
+import SExp.Deserialize
+import SExp.Reader qualified as SExp
 import System.Directory (createDirectoryIfMissing, doesFileExist, listDirectory, removePathForcibly)
 import System.FilePath (replaceExtension, takeBaseName, takeExtension, (</>))
 import System.IO
@@ -30,7 +37,7 @@ import System.IO.Temp (withSystemTempFile)
 import Test.Tasty (DependencyType (AllSucceed), TestTree, defaultMain, dependentTestGroup, testGroup, withResource)
 import Test.Tasty.ExpectedFailure (expectFail)
 import Test.Tasty.Golden (findByExtension, goldenVsFile, goldenVsString)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (Assertion, assertBool, assertFailure, testCase, (@?=))
 import Prelude hiding (lex, read)
 
 knownCrashingElaboratorTests :: [String]
@@ -71,14 +78,18 @@ prettyRealm ge (x, r) = do
   let ir = generateIr (lowerRealm ge r)
   vsep
     [ "realm named" <+> dpretty x
-    , "lowered:" <+> dpretty ir
+    , ""
+    , "```flir"
+    , vsep $ fmap pretty $ serMany ir
+    , "```"
     ]
 
 prettyDecls :: Globals -> DDoc
 prettyDecls ge =
   vsep $
-    (prettyEntry <$> OMap.assocs ge.definitions)
-      ++ (prettyRealm ge <$> OMap.assocs ge.realms)
+    intersperse "" $
+      (prettyEntry <$> OMap.assocs ge.definitions)
+        ++ (prettyRealm ge <$> OMap.assocs ge.realms)
 
 loadGlobals :: FilePath -> IO (Globals, Text)
 loadGlobals fp = do
@@ -95,17 +106,18 @@ loadGlobals fp = do
     pure (ge, msgs)
 
 elaborate :: FilePath -> IO LBS.ByteString
-elaborate fp = do
-  (ge, msgs) <- loadGlobals fp
-  pure $
-    render $
-      vsep
-        [ "-- elaborated"
-        , prettyDecls ge
-        , ""
-        , "-- messages"
-        , pretty $ msgs
-        ]
+elaborate fp = renderElaborated <$> loadGlobals fp
+
+renderElaborated :: (Globals, Text) -> LBS.ByteString
+renderElaborated (ge, msgs) =
+  render $
+    vsep
+      [ "-- elaborated"
+      , prettyDecls ge
+      , ""
+      , "-- messages"
+      , pretty $ msgs
+      ]
 
 generateTypeScript :: FilePath -> FilePath -> IO ()
 generateTypeScript fp outdir = do
@@ -134,10 +146,15 @@ elaboratorTests = do
 
 elaboratorGoldenTest :: FilePath -> TestTree
 elaboratorGoldenTest colnFile =
-  withResource (elaborate colnFile) (const $ pure ()) $ \getOutput ->
+  withResource (loadGlobals colnFile) (const $ pure ()) $ \getGlobals -> do
+    let getOutput = renderElaborated <$> getGlobals
     testGroup
       name
       [ goldenVsString "output" outputFile getOutput
+      , testCase "flir roundtrip" $ do
+          (ge, _) <- getGlobals
+          forM_ (OMap.assocs ge.realms) $ \(x, r) ->
+            flirRoundtrip (show (dpretty x)) (generateIr (lowerRealm ge r))
       , testCase "no unexpected errors" $ do
           output <- getOutput
           case filter (LBS.isPrefixOf "error[") (LBS8.lines output) of
@@ -147,6 +164,26 @@ elaboratorGoldenTest colnFile =
  where
   name = takeBaseName colnFile
   outputFile = replaceExtension colnFile ".output"
+
+{- | Check that printing the FLIR as text, reading it back, and deserializing
+gives back the original FLIR.
+-}
+flirRoundtrip :: String -> FLIR.Module -> Assertion
+flirRoundtrip realmName ir = do
+  let ds = serMany ir
+      src = TL.toStrict (renderLazy (layoutPretty defaultLayoutOptions (vsep (pretty <$> ds))))
+      f = newFile realmName src
+      ctx = "realm " <> realmName <> ":\n" <> T.unpack src <> "\n"
+      reportFailure :: (Code c) => String -> [Diagnostic c] -> Assertion
+      reportFailure what diags =
+        assertFailure $ ctx <> what <> ":\n" <> TL.unpack (renderLazy (layoutPretty defaultLayoutOptions (vsep (dpretty <$> diags))))
+  case SExp.parseData (T.encodeUtf8 src) of
+    Left e -> reportFailure "failed to read" [SExp.sexpDiagnostic f e]
+    Right parsed -> do
+      assertBool (ctx <> "read different data than were printed") (fmap void parsed == ds)
+      case runDeser (SExp.spanLocator f) (deserMany parsed) of
+        ([], Just ir') -> assertBool (ctx <> "deserialized to a different schema") (ir' == ir)
+        (diags, _) -> reportFailure "failed to deserialize" diags
 
 elaboratorFailingTest :: FilePath -> TestTree
 elaboratorFailingTest colnFile =

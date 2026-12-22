@@ -11,25 +11,21 @@ value: sig
   second : B -> C
   edge : (x : A) -> E (second (first x))
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := [] primarykey []
-    table root.B := [] primarykey []
-    table root.C := [] primarykey []
-    table root.E := [] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey := root.B [] ⊢ ⊤
-    enforced root.C.foreignKey := root.C [] ⊢ ⊤
-    enforced root.E.foreignKey := root.E [] ⊢ root.C []
-    monitored root.first := root.A [] ⊢ root.B []
-    monitored root.second := root.B [] ⊢ root.C []
-    monitored root.edge := root.A [] ⊢ root.E []
-  end
-end
+
+```flir
+(table 'root.A (ground (primarykey 0)) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground (primarykey 0)) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and))
+(table 'root.C (ground (primarykey 0)) ())
+(law 'root.C.foreignKey enforced () (and ('root.C)) (and))
+(table 'root.E (ground (primarykey 0)) ())
+(law 'root.E.foreignKey enforced () (and ('root.E)) (and ('root.C)))
+(law 'root.first monitored () (and ('root.A)) (and ('root.B)))
+(law 'root.second monitored () (and ('root.B)) (and ('root.C)))
+(law 'root.edge monitored () (and ('root.A)) (and ('root.E)))
+```
 
 -- messages

@@ -8,20 +8,26 @@ value: sig
   intFact : IntFact 19
   stringFact : StringFact "zombocom"
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.IntFact := [a : Int] primarykey [a]
-    table root.StringFact := [a : String] primarykey [a]
-  end
-  definitions
-  end
-  rules
-    enforced root.IntFact.foreignKey a := root.IntFact [a ↦ a] ⊢ ⊤
-    enforced root.StringFact.foreignKey a := root.StringFact [a ↦ a] ⊢ ⊤
-    monitored root.intFact := ⊤ ⊢ root.IntFact [a ↦ 19]
-    monitored root.stringFact := ⊤ ⊢ root.StringFact [a ↦ "zombocom"]
-  end
-end
+
+```flir
+(table 'root.IntFact (ground (primarykey 1)) ((%a int)))
+(law
+ 'root.IntFact.foreignKey
+ enforced
+ ((%a int))
+ (and ('root.IntFact %a))
+ (and))
+(table 'root.StringFact (ground (primarykey 1)) ((%a string)))
+(law
+ 'root.StringFact.foreignKey
+ enforced
+ ((%a string))
+ (and ('root.StringFact %a))
+ (and))
+(law 'root.intFact monitored () (and) (and ('root.IntFact 19)))
+(law 'root.stringFact monitored () (and) (and ('root.StringFact "zombocom")))
+```
 
 -- messages

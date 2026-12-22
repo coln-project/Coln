@@ -1,0 +1,14 @@
+[package]
+name = "coln-flir-rs-next"
+version = "0.1.0"
+edition = "2024"
+description = "The Rust implementation of the Coln first-order logic intermediate representation (FLIR), compatible with the Haskell coln-flir package."
+repository = "https://github.com/coln-project/Coln"
+license = "MIT OR Apache-2.0"
+
+exclude = ["/.gitignore"]
+
+[lib]
+
+[dependencies]
+thiserror.workspace = true

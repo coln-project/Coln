@@ -8,28 +8,40 @@ value: sig
   intEdge : IntEdge 19
   stringEdge : StringEdge "zombocom"
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.IntEdge := [a : Int]
-    table root.StringEdge := [a : String]
-    table root.intEdge := [a : root.IntEdge] primarykey []
-    table root.stringEdge := [a : root.StringEdge] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.IntEdge.foreignKey a := root.IntEdge [a ↦ a] ⊢ ⊤
-    enforced root.StringEdge.foreignKey a := root.StringEdge [a ↦ a] ⊢ ⊤
-    enforced root.intEdge.foreignKey a := root.intEdge [
-      a ↦ a
-    ] ⊢ a ∈ root.IntEdge [a ↦ 19]
-    monitored root.intEdge.total := ⊤ ⊢ root.intEdge []
-    enforced root.stringEdge.foreignKey a := root.stringEdge [
-      a ↦ a
-    ] ⊢ a ∈ root.StringEdge [a ↦ "zombocom"]
-    monitored root.stringEdge.total := ⊤ ⊢ root.stringEdge []
-  end
-end
+
+```flir
+(table 'root.IntEdge (ground) ((%a int)))
+(law
+ 'root.IntEdge.foreignKey
+ enforced
+ ((%a int))
+ (and ('root.IntEdge %a))
+ (and))
+(table 'root.StringEdge (ground) ((%a string)))
+(law
+ 'root.StringEdge.foreignKey
+ enforced
+ ((%a string))
+ (and ('root.StringEdge %a))
+ (and))
+(table 'root.intEdge (ground (primarykey 0)) ((%a 'root.IntEdge)))
+(law
+ 'root.intEdge.foreignKey
+ enforced
+ ((%a 'root.IntEdge))
+ (and ('root.intEdge %a))
+ (and ('root.IntEdge (id %a) 19)))
+(law 'root.intEdge.total monitored () (and) (and ('root.intEdge)))
+(table 'root.stringEdge (ground (primarykey 0)) ((%a 'root.StringEdge)))
+(law
+ 'root.stringEdge.foreignKey
+ enforced
+ ((%a 'root.StringEdge))
+ (and ('root.stringEdge %a))
+ (and ('root.StringEdge (id %a) "zombocom")))
+(law 'root.stringEdge.total monitored () (and) (and ('root.stringEdge)))
+```
 
 -- messages

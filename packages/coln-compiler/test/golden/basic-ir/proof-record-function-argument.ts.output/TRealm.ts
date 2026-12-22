@@ -14,14 +14,14 @@ export function createRealm(runtime: typeof Runtime) {
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        X: (new runtime.BaseSet(mbouncer, "root.X", [])),
+        X: (new runtime.InductiveViewSet(mbouncer, "root.X", [])),
         Accepted: (a: {
           first: Runtime.RowId<"root.X">,
           second: Runtime.RowId<"root.X">,
           proof: null,
           trailing: Runtime.RowId<"root.X">
         }) => {
-          return (new runtime.BaseProp(
+          return (new runtime.ViewProp(
             mbouncer,
             "root.Accepted",
             [a.first, a.second, a.trailing]

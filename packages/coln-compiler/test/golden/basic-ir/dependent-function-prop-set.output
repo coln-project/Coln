@@ -7,21 +7,22 @@ value: sig
   B : A -> Set
   f : (a : A) -> B a
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := [] primarykey []
-    table root.B := []
-    table root.f := [b : root.B] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey := root.B [] ⊢ root.A []
-    enforced root.f.foreignKey b := root.f [b ↦ b] ⊢ root.A [] ∧ b ∈ root.B []
-    monitored root.f.total := root.A [] ⊢ root.f []
-  end
-end
+
+```flir
+(table 'root.A (ground (primarykey 0)) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ())
+(law 'root.B.foreignKey enforced () (and ('root.B)) (and ('root.A)))
+(table 'root.f (ground (primarykey 0)) ((%b 'root.B)))
+(law
+ 'root.f.foreignKey
+ enforced
+ ((%b 'root.B))
+ (and ('root.f %b))
+ (and ('root.A) ('root.B (id %b))))
+(law 'root.f.total monitored () (and ('root.A)) (and ('root.f)))
+```
 
 -- messages

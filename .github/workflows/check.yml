@@ -87,14 +87,14 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
       - name: Formatting (.hs)
-        run: nix build .#format-hs
+        run: nix build --accept-flake-config .#format-hs
 
       - name: Formatting (.cabal)
-        run: nix build .#format-cabal
+        run: nix build --accept-flake-config .#format-cabal
 
       - name: Haskell Tests
         run: |
-          RUN_CHECKS=$(nix build .#haskell-tests --no-link --print-out-paths)
+          RUN_CHECKS=$(nix build --accept-flake-config .#haskell-tests --no-link --print-out-paths)
           $RUN_CHECKS
 
   end-to-end-tests:

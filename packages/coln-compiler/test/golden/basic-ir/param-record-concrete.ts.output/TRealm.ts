@@ -11,7 +11,11 @@ export function createRealm(runtime: typeof Runtime) {
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
         boxed: (a: { value: { name: string } }) => {
-          return (new runtime.BaseSet(mbouncer, "root.boxed", [a.value.name]));
+          return (new runtime.InductiveViewSet(
+            mbouncer,
+            "root.boxed",
+            [a.value.name]
+          ));
         }
       };
     }

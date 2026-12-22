@@ -4,7 +4,7 @@ export function createRealm(runtime: typeof Runtime) {
   return class TRealm {
     root: {
       Key: Runtime.MutableSet<Runtime.RowId<"root.Key">>,
-      f: (a: Runtime.RowId<"root.Key">) => Runtime.MutableRef<Runtime.RowId<"root.Key">>,
+      f: (a: Runtime.RowId<"root.Key">) => Runtime.Ref<Runtime.RowId<"root.Key">>,
       boxed: (a: {
         key: Runtime.RowId<"root.Key">,
         value: string
@@ -13,7 +13,7 @@ export function createRealm(runtime: typeof Runtime) {
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        Key: (new runtime.BaseSet(mbouncer, "root.Key", [])),
+        Key: (new runtime.InductiveViewSet(mbouncer, "root.Key", [])),
         f: (a: Runtime.RowId<"root.Key">) => {
           return (new runtime.BaseTableRef(
             mbouncer,
@@ -34,7 +34,7 @@ export function createRealm(runtime: typeof Runtime) {
           ));
         },
         boxed: (a: { key: Runtime.RowId<"root.Key">, value: string }) => {
-          return (new runtime.BaseSet(
+          return (new runtime.InductiveViewSet(
             mbouncer,
             "root.boxed",
             [a.key, a.value]

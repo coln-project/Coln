@@ -5,12 +5,14 @@ type: (X : Set) -> Set
 value: X => sig
   value : X
 end
+
 global entry named Nested
 in mode: Conjunctive
 type: (X : Set) -> Set
 value: X => sig
   inner : Box X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -18,20 +20,19 @@ value: sig
   X : Set
   nested : Nested X -> Set
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.nested := [a.inner.value : root.X]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.nested.foreignKey a.inner.value := root.nested [
-      a.inner.value ↦ a.inner.value
-    ] ⊢ a.inner.value ∈ root.X []
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.nested (ground) ((%a.inner.value 'root.X)))
+(law
+ 'root.nested.foreignKey
+ enforced
+ ((%a.inner.value 'root.X))
+ (and ('root.nested %a.inner.value))
+ (and ('root.X (id %a.inner.value))))
+```
 
 -- messages

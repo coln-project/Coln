@@ -14,6 +14,7 @@ module Coln.Common (
   module Data.Traversable,
   module Data.Text,
   module Prettyprinter,
+  module SExp.Datum,
   module Coln.Util.Bwd,
   module Coln.Util.Containers,
   module Coln.Util.Debug,
@@ -41,6 +42,7 @@ import Data.Void
 import Diagnostician
 import FNotation (Name (..))
 import Prettyprinter (Pretty (..), defaultLayoutOptions, layoutCompact, layoutPretty, (<+>))
+import SExp.Datum (Symbol (..))
 
 import Coln.Util.Bwd
 import Coln.Util.Containers

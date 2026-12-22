@@ -6,6 +6,7 @@
 module Coln.Core.Params where
 
 import Coln.Common
+import Coln.FLIR (PrimLiteral)
 import GHC.Generics (Generic)
 import Prettyprinter
 
@@ -153,15 +154,7 @@ data SCase :: Case -> Type where
 -- Literals
 --------------------------------------------------------------------------------
 
-data Literal
-  = LitInt Int
-  | LitString Text
-  deriving (Show, Eq)
-
-instance Pretty Literal where
-  pretty = \case
-    LitInt i -> pretty i
-    LitString t -> "\"" <> pretty t <> "\""
+type Literal = PrimLiteral
 
 data BuiltinTy
   = BuiltinInt
@@ -199,14 +192,8 @@ type RealmId = Name
 
 type Path = Bwd Name
 
-newtype TableName = TableName {name :: Text}
-  deriving (Eq, Ord, Show)
-
-instance DPretty TableName where
-  dpretty tn = pretty tn.name
-
-tableName :: Path -> TableName
-tableName = TableName . renderText . concatWith (surround dot) . fmap dpretty . toList
+manglePath :: Path -> Symbol
+manglePath = Symbol . renderText . concatWith (surround dot) . fmap dpretty . toList
 
 -- Mode
 --------------------------------------------------------------------------------

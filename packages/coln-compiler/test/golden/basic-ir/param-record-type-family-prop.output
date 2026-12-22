@@ -5,6 +5,7 @@ type: (X : Set) -> (P : X -> Prop) -> (x : X) -> Set
 value: X => P => x => sig
   proof : P x
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -13,22 +14,26 @@ value: sig
   P : X -> Prop
   evidence : (x : X) -> Evidence X P x -> Set
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.P := [a : root.X] primarykey [a]
-    table root.evidence := [x : root.X]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.P.foreignKey a := root.P [a ↦ a] ⊢ a ∈ root.X []
-    enforced root.evidence.foreignKey x := root.evidence [
-      x ↦ x
-    ] ⊢ x ∈ root.X [] ∧ root.P [a ↦ x]
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.P (ground (primarykey 1)) ((%a 'root.X)))
+(law
+ 'root.P.foreignKey
+ enforced
+ ((%a 'root.X))
+ (and ('root.P %a))
+ (and ('root.X (id %a))))
+(table 'root.evidence (ground) ((%x 'root.X)))
+(law
+ 'root.evidence.foreignKey
+ enforced
+ ((%x 'root.X))
+ (and ('root.evidence %x))
+ (and ('root.X (id %x)) ('root.P %x)))
+```
 
 -- messages

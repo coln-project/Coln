@@ -11,13 +11,13 @@ export function createRealm(runtime: typeof Runtime) {
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
       this.root = {
-        X: (new runtime.BaseSet(mbouncer, "root.X", [])),
-        P: (new runtime.BaseProp(mbouncer, "root.P", [])),
-        Q: (new runtime.BaseProp(mbouncer, "root.Q", [])),
+        X: (new runtime.InductiveViewSet(mbouncer, "root.X", [])),
+        P: (new runtime.ViewProp(mbouncer, "root.P", [])),
+        Q: (new runtime.ViewProp(mbouncer, "root.Q", [])),
         R: (a: Runtime.RowId<"root.X">) => {
           return (b: null) => {
             return (c: null) => {
-              return (new runtime.BaseProp(mbouncer, "root.R", [a]));
+              return (new runtime.ViewProp(mbouncer, "root.R", [a]));
             };
           };
         }

@@ -8,30 +8,40 @@ value: sig
   E : Int -> Set
   edge : (x : X) -> E (rank x)
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.rank := [a : root.X, b : Int] primarykey [a]
-    table root.E := [a : Int]
-    table root.edge := [x : root.X, a : root.E] primarykey [x]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.rank.foreignKey a b := root.rank [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.X []
-    monitored root.rank.total a := a ∈ root.X [] ⊢ root.rank [a ↦ a]
-    enforced root.E.foreignKey a := root.E [a ↦ a] ⊢ ⊤
-    enforced root.edge.foreignKey x a b := root.edge [
-      x ↦ x,
-      a ↦ a
-    ] ⊢ x ∈ root.X [] ∧ root.rank [a ↦ x, b ↦ b] ∧ a ∈ root.E [a ↦ b]
-    monitored root.edge.total x := x ∈ root.X [] ⊢ root.edge [x ↦ x]
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.rank (ground (primarykey 1)) ((%a 'root.X) (%b int)))
+(law
+ 'root.rank.foreignKey
+ enforced
+ ((%a 'root.X) (%b int))
+ (and ('root.rank %a %b))
+ (and ('root.X (id %a))))
+(law
+ 'root.rank.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.rank %a)))
+(table 'root.E (ground) ((%a int)))
+(law 'root.E.foreignKey enforced ((%a int)) (and ('root.E %a)) (and))
+(table 'root.edge (ground (primarykey 1)) ((%x 'root.X) (%a 'root.E)))
+(law
+ 'root.edge.foreignKey
+ enforced
+ ((%x 'root.X) (%a 'root.E) (%b int))
+ (and ('root.rank %x %b) ('root.edge %x %a))
+ (and ('root.X (id %x)) ('root.E (id %a) %b)))
+(law
+ 'root.edge.total
+ monitored
+ ((%x 'root.X))
+ (and ('root.X (id %x)))
+ (and ('root.edge %x)))
+```
 
 -- messages

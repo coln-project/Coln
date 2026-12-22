@@ -5,16 +5,12 @@ type: Theory
 value: sig
   V : Prop
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.V := [] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.V.foreignKey := root.V [] ⊢ ⊤
-  end
-end
+
+```flir
+(table 'root.V (ground (primarykey 0)) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+```
 
 -- messages

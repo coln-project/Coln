@@ -7,6 +7,7 @@ module Coln.Elaborator.Rules.Builtin where
 import Coln.Core
 import Coln.Core.Value qualified as V
 import Coln.Elaborator.Judgment
+import Coln.FLIR (PrimLiteral (..))
 
 formation :: BuiltinTy -> Typ N
 formation bt = Typ $ \_ -> do

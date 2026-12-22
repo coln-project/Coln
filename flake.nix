@@ -24,8 +24,10 @@
         };
 
         inherit (pkgs) colnHaskellPackages;
-        rustToolchain = pkgs.rust-bin.stable.latest.default.override {
-          extensions = [ "rust-src" "rust-analyzer" ];
+        # Use the same Rust version as CI (rust-toolchain.toml), plus the
+        # extra components and targets needed for development.
+        rustToolchain = (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml).override {
+          extensions = [ "rustfmt" "clippy" "rust-src" "rust-analyzer" ];
           targets = [ "wasm32-unknown-unknown" ];
         };
 
@@ -54,8 +56,11 @@
           fnotation = colnHaskellPackages.callPackage ./packages/fnotation {
             inherit diagnostician;
           };
+          coln-flir = colnHaskellPackages.callPackage ./packages/coln-flir {
+            inherit diagnostician;
+          };
           coln-compiler = colnHaskellPackages.callPackage ./packages/coln-compiler {
-            inherit diagnostician fnotation;
+            inherit diagnostician fnotation coln-flir;
           };
           coln-repl = colnHaskellPackages.callPackage ./packages/coln-repl {
             inherit coln-compiler diagnostician diagnostician-terminal fnotation;
@@ -138,6 +143,8 @@
 
           format-hs = nuShellCheck [pkgs.fourmolu] ./nix/checks/format-hs.nu;
           format-cabal = nuShellCheck [pkgs.haskellPackages.cabal-gild] ./nix/checks/format-cabal.nu;
+
+          flir-spec = pkgs.callPackage ./nix/flir-spec.nix { };
 
           manual = pkgs.stdenv.mkDerivation {
             name = "coln-manual";
@@ -228,6 +235,7 @@
             haskell-wasm.wasm32-wasi-ghc-9_14
             haskell.compiler.ghc912
             haskell.packages.ghc912.haskell-language-server
+            haskellPackages.lhs2tex
             haskellPackages.cabal-gild
             jq
             just

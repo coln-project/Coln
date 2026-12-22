@@ -6,6 +6,7 @@ value: X => sig
   left : X
   right : X
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -15,35 +16,40 @@ value: sig
   second : Pair X
   same : first = second
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.first := [a.left : root.X, a.right : root.X] primarykey []
-    table root.second := [a.left : root.X, a.right : root.X] primarykey []
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.first.foreignKey a.left a.right := root.first [
-      a.left ↦ a.left,
-      a.right ↦ a.right
-    ] ⊢ a.left ∈ root.X [] ∧ a.right ∈ root.X []
-    monitored root.first.total := ⊤ ⊢ root.first []
-    enforced root.second.foreignKey a.left a.right := root.second [
-      a.left ↦ a.left,
-      a.right ↦ a.right
-    ] ⊢ a.left ∈ root.X [] ∧ a.right ∈ root.X []
-    monitored root.second.total := ⊤ ⊢ root.second []
-    monitored root.same a.left a.right b.left b.right := root.first [
-      a.left ↦ a.left,
-      a.right ↦ a.right
-    ] ∧ root.second [
-      a.left ↦ b.left,
-      a.right ↦ b.right
-    ] ⊢ a.left = b.left ∧ a.right = b.right
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table
+ 'root.first
+ (ground (primarykey 0))
+ ((%a.left 'root.X) (%a.right 'root.X)))
+(law
+ 'root.first.foreignKey
+ enforced
+ ((%a.left 'root.X) (%a.right 'root.X))
+ (and ('root.first %a.left %a.right))
+ (and ('root.X (id %a.left)) ('root.X (id %a.right))))
+(law 'root.first.total monitored () (and) (and ('root.first)))
+(table
+ 'root.second
+ (ground (primarykey 0))
+ ((%a.left 'root.X) (%a.right 'root.X)))
+(law
+ 'root.second.foreignKey
+ enforced
+ ((%a.left 'root.X) (%a.right 'root.X))
+ (and ('root.second %a.left %a.right))
+ (and ('root.X (id %a.left)) ('root.X (id %a.right))))
+(law 'root.second.total monitored () (and) (and ('root.second)))
+(law
+ 'root.same
+ monitored
+ ((%a.left 'root.X) (%a.right 'root.X) (%b.left 'root.X) (%b.right 'root.X))
+ (and ('root.first %a.left %a.right) ('root.second %b.left %b.right))
+ (and (`=` 'root.X %a.left %b.left) (`=` 'root.X %a.right %b.right)))
+```
 
 -- messages

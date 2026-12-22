@@ -5,7 +5,7 @@ export function createRealm(runtime: typeof Runtime) {
     root: { V: Runtime.MutableProp };
 
     constructor(mbouncer: Runtime.ManagedBouncer) {
-      this.root = { V: (new runtime.BaseProp(mbouncer, "root.V", [])) };
+      this.root = { V: (new runtime.ViewProp(mbouncer, "root.V", [])) };
     }
   };
 }

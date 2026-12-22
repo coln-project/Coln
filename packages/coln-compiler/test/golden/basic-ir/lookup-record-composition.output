@@ -5,12 +5,14 @@ type: Set
 value: sig
   rank : Int
 end
+
 global entry named Payload
 in mode: Conjunctive
 type: Set
 value: sig
   name : String
 end
+
 global entry named T
 in mode: Conjunctive
 type: Theory
@@ -23,58 +25,80 @@ value: sig
   E : String -> Set
   edge : (x : X) -> E (payload (key x .rank) (slot x) .name)
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.key := [a : root.X, b.rank : Int] primarykey [a]
-    table root.PayloadAt := [a : Int]
-    table root.slot := [x : root.X, a : root.PayloadAt] primarykey [x]
-    table root.payload := [
-      rank : Int,
-      a : root.PayloadAt,
-      b.name : String
-    ] primarykey [rank, a]
-    table root.E := [a : String]
-    table root.edge := [x : root.X, a : root.E] primarykey [x]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.key.foreignKey a b.rank := root.key [
-      a ↦ a,
-      b.rank ↦ b.rank
-    ] ⊢ a ∈ root.X []
-    monitored root.key.total a := a ∈ root.X [] ⊢ root.key [a ↦ a]
-    enforced root.PayloadAt.foreignKey a := root.PayloadAt [a ↦ a] ⊢ ⊤
-    enforced root.slot.foreignKey x a b.rank := root.slot [
-      x ↦ x,
-      a ↦ a
-    ] ⊢ x ∈ root.X [] ∧ root.key [a ↦ x, b.rank ↦ b.rank] ∧ a ∈ root.PayloadAt [
-      a ↦ b.rank
-    ]
-    monitored root.slot.total x := x ∈ root.X [] ⊢ root.slot [x ↦ x]
-    enforced root.payload.foreignKey rank a b.name := root.payload [
-      rank ↦ rank,
-      a ↦ a,
-      b.name ↦ b.name
-    ] ⊢ a ∈ root.PayloadAt [a ↦ rank]
-    monitored root.payload.total rank a := a ∈ root.PayloadAt [
-      a ↦ rank
-    ] ⊢ root.payload [rank ↦ rank, a ↦ a]
-    enforced root.E.foreignKey a := root.E [a ↦ a] ⊢ ⊤
-    enforced root.edge.foreignKey x a b.name c.rank d := root.edge [
-      x ↦ x,
-      a ↦ a
-    ] ⊢ x ∈ root.X [] ∧ root.key [a ↦ x, b.rank ↦ c.rank] ∧ root.slot [
-      x ↦ x,
-      a ↦ d
-    ] ∧ root.payload [rank ↦ c.rank, a ↦ d, b.name ↦ b.name] ∧ a ∈ root.E [
-      a ↦ b.name
-    ]
-    monitored root.edge.total x := x ∈ root.X [] ⊢ root.edge [x ↦ x]
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.key (ground (primarykey 1)) ((%a 'root.X) (%b.rank int)))
+(law
+ 'root.key.foreignKey
+ enforced
+ ((%a 'root.X) (%b.rank int))
+ (and ('root.key %a %b.rank))
+ (and ('root.X (id %a))))
+(law
+ 'root.key.total
+ monitored
+ ((%a 'root.X))
+ (and ('root.X (id %a)))
+ (and ('root.key %a)))
+(table 'root.PayloadAt (ground) ((%a int)))
+(law
+ 'root.PayloadAt.foreignKey
+ enforced
+ ((%a int))
+ (and ('root.PayloadAt %a))
+ (and))
+(table 'root.slot (ground (primarykey 1)) ((%x 'root.X) (%a 'root.PayloadAt)))
+(law
+ 'root.slot.foreignKey
+ enforced
+ ((%x 'root.X) (%a 'root.PayloadAt) (%b.rank int))
+ (and ('root.key %x %b.rank) ('root.slot %x %a))
+ (and ('root.X (id %x)) ('root.PayloadAt (id %a) %b.rank)))
+(law
+ 'root.slot.total
+ monitored
+ ((%x 'root.X))
+ (and ('root.X (id %x)))
+ (and ('root.slot %x)))
+(table
+ 'root.payload
+ (ground (primarykey 2))
+ ((%rank int) (%a 'root.PayloadAt) (%b.name string)))
+(law
+ 'root.payload.foreignKey
+ enforced
+ ((%rank int) (%a 'root.PayloadAt) (%b.name string))
+ (and ('root.payload %rank %a %b.name))
+ (and ('root.PayloadAt (id %a) %rank)))
+(law
+ 'root.payload.total
+ monitored
+ ((%rank int) (%a 'root.PayloadAt))
+ (and ('root.PayloadAt (id %a) %rank))
+ (and ('root.payload %rank %a)))
+(table 'root.E (ground) ((%a string)))
+(law 'root.E.foreignKey enforced ((%a string)) (and ('root.E %a)) (and))
+(table 'root.edge (ground (primarykey 1)) ((%x 'root.X) (%a 'root.E)))
+(law
+ 'root.edge.foreignKey
+ enforced
+ ((%x 'root.X) (%a 'root.E) (%b.name string) (%c.rank int) (%d 'root.PayloadAt))
+ (and
+  ('root.key %x %c.rank)
+  ('root.slot %x %d)
+  ('root.payload %c.rank %d %b.name)
+  ('root.edge %x %a))
+ (and ('root.X (id %x)) ('root.E (id %a) %b.name)))
+(law
+ 'root.edge.total
+ monitored
+ ((%x 'root.X))
+ (and ('root.X (id %x)))
+ (and ('root.edge %x)))
+```
 
 -- messages

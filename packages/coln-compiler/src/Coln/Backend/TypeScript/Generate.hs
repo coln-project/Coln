@@ -17,6 +17,8 @@ import Coln.MIR.Params
 import Coln.SIR.Realm qualified as SIR
 import Coln.SIR.Syntax qualified as SIR
 
+import Coln.FLIR (PrimLiteral (..), PrimType (..), ValType (..))
+
 mangle :: Name -> TS.Id
 mangle = TS.Id . mangleToDoc
 
@@ -43,24 +45,24 @@ refInterface dty ty = case dty of
   Base -> runtimeTy "MutableRef" [ty]
   View -> runtimeTy "Ref" [ty]
 
-tnString :: TableName -> TS.El
-tnString = TS.String . pretty . (.name)
+tnString :: Symbol -> TS.El
+tnString = TS.String . pretty . (.content)
 
-rowId :: TableName -> TS.Ty
+rowId :: Symbol -> TS.Ty
 rowId x = runtimeTy "RowId" [TS.Singleton $ tnString x]
 
 class GenTy a where
   genTy :: a -> TS.Ty
 
-instance GenTy BuiltinTy where
+instance GenTy PrimType where
   genTy = \case
-    BuiltinInt -> TS.TyConst "number" []
-    BuiltinString -> TS.TyConst "string" []
+    PrimInt -> TS.TyConst "number" []
+    PrimString -> TS.TyConst "string" []
 
-instance GenTy SIR.ScalarType where
+instance GenTy ValType where
   genTy = \case
-    SIR.RowId tn -> rowId tn
-    SIR.BuiltinTy ty -> genTy ty
+    RowID tn -> rowId tn
+    Prim ty -> genTy ty
 
 instance GenTy SIR.Shape where
   genTy = \case
@@ -93,7 +95,7 @@ emptyParams :: FlatParams
 emptyParams = FlatParams BwdNil 0
 
 class Reconstructable a b | a -> b, b -> a where
-  atIndex :: a -> Int -> SIR.ScalarType -> b
+  atIndex :: a -> Int -> ValType -> b
   cons :: [(TS.Id, b)] -> b
   unstored :: b
 
@@ -101,8 +103,8 @@ instance Reconstructable TS.Id TS.El where
   atIndex res i = do
     let t = TS.Index (TS.Var res) i
     \case
-      SIR.BuiltinTy _ -> t
-      SIR.RowId tn ->
+      Prim _ -> t
+      RowID tn ->
         TS.New
           (runtime "RowId")
           [ TS.Object
@@ -171,13 +173,18 @@ emptyTSEnv = TSEnv BwdNil Set.empty
 class GenEl a where
   genEl :: TSEnv -> a -> TS.El
 
-createTSArgs :: TSEnv -> TableName -> [SIR.El Set] -> [(TS.El, SIR.Shape)]
+tableAt :: SIR.Realm -> Symbol -> SIR.Table
+tableAt r x = case elemAt r.generators x of
+  SIR.GenTable t -> t
+  _ -> panic "expected table"
+
+createTSArgs :: TSEnv -> Symbol -> [SIR.El Set] -> [(TS.El, SIR.Shape)]
 createTSArgs e tn cols = do
   let tsCols = genEl e . (Value,) <$> cols
-  let colShapes = snd <$> (elemAt e.realm.entities tn).columns
+  let colShapes = snd <$> (tableAt e.realm tn).columns
   zip tsCols colShapes
 
-rowIdSet :: TSEnv -> TableName -> [SIR.El Set] -> DefinitionType -> SUniverse Set Theory -> TS.El
+rowIdSet :: TSEnv -> Symbol -> [SIR.El Set] -> DefinitionType -> SUniverse Set Theory -> TS.El
 rowIdSet env tn cols dty u = do
   let className = case (dty, u) of
         (Base, SPropU) -> "BaseProp"
@@ -191,7 +198,7 @@ rowIdSet env tn cols dty u = do
     , TS.List $ snd $ flattenParams $ createTSArgs env tn cols
     ]
 
-projSet :: TSEnv -> TableName -> [SIR.El Set] -> SIR.Shape -> SUniverse Set Theory -> TS.El
+projSet :: TSEnv -> Symbol -> [SIR.El Set] -> SIR.Shape -> SUniverse Set Theory -> TS.El
 projSet env tn cols retShape u = case u of
   SPropU ->
     TS.New
@@ -215,7 +222,7 @@ projSet env tn cols retShape u = case u of
           ]
       ]
 
-baseTableRef :: TSEnv -> TableName -> [SIR.El Set] -> SIR.Shape -> TS.El
+baseTableRef :: TSEnv -> Symbol -> [SIR.El Set] -> SIR.Shape -> TS.El
 baseTableRef env tn cols retShape = do
   let (n, tsParams) = flattenParams $ createTSArgs env tn cols
   let adapter = constructAdapter env retShape
@@ -231,7 +238,7 @@ baseTableRef env tn cols retShape = do
         ]
     ]
 
-viewRef :: TSEnv -> TableName -> [SIR.El Set] -> SIR.Shape -> TS.El
+viewRef :: TSEnv -> Symbol -> [SIR.El Set] -> SIR.Shape -> TS.El
 viewRef env tn cols retShape = do
   let (n, tsParams) = flattenParams $ createTSArgs env tn cols
   let adapter = constructAdapter env retShape
@@ -264,7 +271,7 @@ instance GenEl (DefinitionType, SIR.El Theory) where
             SIR.Abs _ body -> genEl (e{tsLocals = e.tsLocals :> TS.Var x}) (dty, body)
             SIR.AbsConst body -> genEl e (dty, body)
       TS.Lam (TS.Binding x (genTy dom.shape)) (TS.Block [] (Just tsBody))
-    SIR.Cons fields -> TS.Object $ [(mangle x, genEl e (dty, t)) | (x, t) <- toList fields]
+    SIR.Bundle fields -> TS.Object $ [(mangle x, genEl e (dty, t)) | (x, t) <- toList fields]
 
 wrapConstRef :: AccessType -> TS.El -> TS.El
 wrapConstRef (Reference _) t = TS.New (runtime "ConstRef") [t]
@@ -279,7 +286,7 @@ instance GenEl (AccessType, SIR.El Set) where
         Value -> TS.MethodCall ref "value" []
         Reference _ -> ref
     SIR.Proj t x -> wrapConstRef access $ TS.Proj (genEl e (Value, t)) (mangle x)
-    SIR.Cons fields -> wrapConstRef access $ TS.Object [(mangle x, genEl e (Value, t')) | (x, t') <- toList fields]
+    SIR.Bundle fields -> wrapConstRef access $ TS.Object [(mangle x, genEl e (Value, t')) | (x, t') <- toList fields]
     SIR.Lit l -> wrapConstRef access $ TS.Lit l
     SIR.Erased -> wrapConstRef access $ TS.Null
 
@@ -288,13 +295,7 @@ genRealmConstructor r = do
   let args = [TS.Binding "mbouncer" (runtimeTy "ManagedBouncer" [])]
   let env = emptyTSEnv r (TS.Var "mbouncer")
   let auxillaryAssignments = [TS.Assign (TS.QId ["this"] (mangle x)) (genEl env (View, v)) | (x, (v, _)) <- OMap.assocs $ r.auxillaries]
-  let body =
-        TS.Block
-          ( [ TS.Assign (TS.QId ["this"] "root") (genEl env (Base, r.root))
-            ]
-              ++ auxillaryAssignments
-          )
-          Nothing
+  let body = TS.Block auxillaryAssignments Nothing
   TS.Constructor args body
 
 genRealmClass :: Name -> SIR.Realm -> TS.Class
@@ -303,7 +304,7 @@ genRealmClass x r =
     (mangle x)
     Nothing
     Nothing
-    (TS.Binding "root" (genTy (Base, r.rootType)) : [TS.Binding (mangle x) (genTy (View, ty)) | (x, (_, ty)) <- OMap.assocs r.auxillaries])
+    [TS.Binding (mangle x) (genTy (View, ty)) | (x, (_, ty)) <- OMap.assocs r.auxillaries]
     (genRealmConstructor r)
 
 genRealmFactory :: Name -> SIR.Realm -> TS.FunctionDef

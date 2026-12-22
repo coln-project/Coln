@@ -1,0 +1,968 @@
+(law
+ '`\`󿳅`
+ monitored
+ ((%ca string) (%x 'a) (%.x 'z.//xx) (%𣸅 int) (%/ string))
+ (and ('y %.x) (`=` int (#AA== -3) %/))
+ (and ('`󼀁M` (id %𣸅) -3 (#AgE= 2) 1)))
+(table '`-/xyz` cons ((%.bbx-- 'xxbb) (%/zacya '`#-\u00012\u001d\u0010`)))
+(table
+ '`\`:󻌄􏂦`
+ (ground (primarykey 0))
+ ((%`󰂖` string) (%`o\u0019\u001fY=` string) (%bazy-y string)))
+(table
+ 'xb
+ (ground (primarykey -6))
+ ((%/x/--y string) (%/yy int) (%a '`.\r)\u0002`) (%`\u0016OO垅's` '`<?𠏏𨍽`)))
+(table 'b. view ((%y 'a) (%..b.- string) (%`L'\u001dYt` string) (%`` string)))
+(table '`` (ground (primarykey 0)) ((%ya/ int)))
+(rule
+ 'acxaz
+ ()
+ (and
+  ('`U\u001c` 0)
+  (`=` string (#AAIC 3) (#AQ== 1))
+  ('ca. (id (#Ag== 2)) -2 (#AQEC 1) -1))
+ ('`CA\u001fO=` (id ".") (#AgY= 4) "-x.c" (#BAcEBwAI -2)))
+(rule
+ '`誳믞y곴`
+ ((%//y '``))
+ (and ('xx (id "by") (#AgA= -1)) ('c (id (# 0)) %//y (#AgAA 2)))
+ ('. %//y %//y "󰭎𩟳\u0018/f\u001b" (# 6) (#BQgCBwMB 3) "\u0000(m"))
+(table '`` (union '`-yyay`) ((%`` 'x/-) (%`-.y` '/bzz.)))
+(law
+ 'o
+ monitored
+ ((%`􀃽궩[\u001e$G` int)
+  (%`6` '`J{㖪\u00173`)
+  (%`0p􊎆\u0000\u0012)` int)
+  (%`` int)
+  (%`-zbbbx` '`=v텬I\u00199`)
+  (%ab./- string))
+ (and (`=` int %`6` "z") (`=` 'cxz -2 3) (`=` int %ab./- (#AQIA 1)))
+ (and))
+(table '`-y-ycy` cons ((%cabb string) (%`` string)))
+(rule
+ '`|c\u00100`
+ ()
+ (and ('yzy -3 "x.." 0) ('`` (id -2)))
+ ('z-a/ (id (#AwADAA== 0)) (#BQcFCAgF 2) (#Ag== 0)))
+(table '`󹓩t쪖` (union) ((%xaab '`􈱾k>`)))
+(law
+ '/
+ monitored
+ ((%cb 'yc.x) (%/ string) (%`G\u0019\`b` int) (%c '`\u0014Vp􏫏x5`))
+ (and
+  ('zc (id (# 1)) "c-c" "-.b" %`G\u0019\`b`)
+  ('`t𒉰󲵣` (id %cb) (#AgA= 2) (#Ag== -3))
+  ('`a>` (id (#AAI= 2)) (#AQE= -1) "J󽿔l" 2))
+ (and ('`` (id %cb) -3 %/) ('zc (id (#AgI= -1)) (#AgEB 0))))
+(rule
+ '``
+ ((%a string) (%`(y\u0007;J` string) (%`0琚\`缑\u001a` '.) (%`` string))
+ (and)
+ ('`X ;t\u0001N` (id %``) (# -1) (#CAcHBAI= -3) 6 %a -2))
+(rule
+ '`\u0019\u0003Q`
+ ((%`u~` '`"Ee`))
+ (and ('phb (id -1) 0 (# 0) %`u~`) ('x (id %`u~`) (#AAE= 3) -2 -1))
+ ('y-bz %`u~` "󳋲a/9I\u000f" (#BQcAAwA= -3) 0 (#AA== -3)))
+(law
+ '`􋣍qrV\u0007`
+ monitored
+ ((%`` '`\u00112=`))
+ (and
+  ('`` (id (#AAIA 1)) "cx" (#AQ== 1))
+  ('`-` (id "xa"))
+  ('. (id %``) %`` (#AAAB -3)))
+ (and (`=` 'a %`` 2) ('y (id "󿫎f.") (#AQAA 3) %``)))
+(law
+ '`\u0010`
+ monitored
+ ((%a麔 '`\nt-`) (%`KQf"8` int) (%`7 𐜥` string))
+ (and)
+ (and (`=` string (#AQI= -1) 0) (`=` string %`KQf"8` 0) ('`6b` %a麔)))
+(law
+ '`3􊭨𢗿`
+ enforced
+ ((%`` int) (%xa- int))
+ (and (`=` int "z" 1) ('/x (id %xa-) (# 1)) ('`` (id "/") (#AAA= 2) (#Ag== -3)))
+ (and))
+(table
+ 'xyc-a
+ (ground (primarykey 5))
+ ((%y '𘓠) (%`\u001b` string) (%`?` string) (%/x 'bx)))
+(table '`\u000b` cons ((%bcaz/ '`---`) (%`􋷒\u000b` 'x/a-/a) (%yz/- int)))
+(rule '.yybz () (and) ('`bB\t` (id (#AAY= 2)) 0 (#BQcA 6)))
+(table
+ '𬄧
+ cons
+ ((%b-b.cx string)
+  (%y '`o􉙇\u0010B^𑐝`)
+  (%`n󻏧` 'cc)
+  (%`tz[` int)
+  (%W 'cazb-b)
+  (%`-/c` string)))
+(table 'R (ground) ((%y 'b//)))
+(rule '`*-W` ((%`-z` int) (%bc-//b string)) (and) ('`~\u001d\u0000` (id 4)))
+(table
+ 'zbxcb
+ view
+ ((%a/zz/ 'b.xz)
+  (%`-az` int)
+  (%`a󾢜Y*󱠪j` int)
+  (%yacc. int)
+  (%xy./yy '``)
+  (%`` int)))
+(law
+ '`\u0004m\u001f!4ᒝ`
+ enforced
+ ((%`-` '`\u0013𰁰\u0000`) (%b string))
+ (and ('`0x` (id %`-`)) ('/x- (id %`-`) (# 2) %b))
+ (and))
+(rule
+ 'xya
+ ((%`` 'zx.) (%xc '/) (%`;` string) (%byzab. '`齘;\u0017`))
+ (and)
+ ('`]` (id (#BAc= -2)) (#Bw== 3) (# -1) %xc "xxxz" -5))
+(table 'qcj (union '`\u0016`) ((%c int) (%//aya int) (%𫝉a string)))
+(law
+ '`#𠌍蕌/\f`
+ enforced
+ ()
+ (and ('`\b` (id (#AQIB 1)) (#AQ== 2) "bc-" "/bz") ('`-.x` (id (#Ag== 3))))
+ (and ('xz) ('xz (id "") (#Ag== -3))))
+(law
+ 'yc
+ monitored
+ ((%ax 'x.y)
+  (%yzcz '`\u0012v `)
+  (%`􍏶17` int)
+  (%. string)
+  (%..y/xy int)
+  (%zy/ '𭯍H))
+ (and ('`3\u001e` %`􍏶17` %zy/) (`=` int %..y/xy %.))
+ (and))
+(law
+ '`R\u0012`
+ monitored
+ ((%///yy string) (%`7}` '`\u0019`) (%`` int))
+ (and (`=` string "xa" (#AAA= 0)) ('k (id "b") 3 "z-x"))
+ (and (`=` '`p\u001d` %///yy %`7}`)))
+(law
+ '/.ca
+ monitored
+ ((%b. 'za-.z) (%c-x '`􃨮𦘵𩆶u`) (%`Jr6󸼛` 'z-yya) (%cF int) (%`` int))
+ (and (`=` string "b" %`Jr6󸼛`) ('/c (#AA== 0) -2))
+ (and (`=` string %`Jr6󸼛` (#Ag== 1))))
+(law
+ 'xz
+ enforced
+ ((%/-a/xy '𧤵)
+  (%cbb 'zcz)
+  (%`t\u0014` 'c)
+  (%c 'c.y-)
+  (%a string)
+  (%`𬲪` string))
+ (and ('`xx|`) ('`` (id "") "zxx") (`=` '/ %c "bz"))
+ (and ('`%` (id "")) (`=` 'b/c (#AgA= 0) %`t\u0014`) (`=` string (# 0) %cbb)))
+(rule
+ '`h8𥐧'p󻎼`
+ ((%/zayx '``)
+  (%`䗷􉒞𪪉\u001c` 'cxb)
+  (%a '`#󴜍2h6`)
+  (%`+𘛡\u000f(𤊕%` string)
+  (%`𓱁􇍪\f󾇬` string)
+  (%cx/ '`E\u0005(D`))
+ (and (`=` '𱓞u (#AAE= -1) "\u001f0􌃂") (`=` '`A􋫙` "𠭌󺑷\u0017" 3))
+ ('`` (id (#CAEH 2)) %/zayx))
+(rule
+ 'cxa
+ ()
+ (and ('.e (id (# 1)) (#Ag== 0)))
+ ('cyc./ (id 5) 6 "" "6T[7䠏\u0012" "m⥏\u0016" 1 (#BAUFAQ== 4)))
+(law
+ '`iL1&o&`
+ enforced
+ ((%.ccxba string)
+  (%`-yca` '`\u0016\u0007􍃧9􆉘n`)
+  (%`Xz,\`` int)
+  (%/zb.bc string))
+ (and ('`󻁼` (#AQ== 2) %.ccxba "/"))
+ (and (`=` int (# 3) %.ccxba) (`=` '`H\u0001|` %`-yca` (#AQIA 1))))
+(law
+ 'ccx
+ enforced
+ ((%axy- string))
+ (and ('`` (id (#AgI= -1))))
+ (and (`=` 'x.z 3 (#AgEA 0))))
+(table
+ 'c-
+ (union '`\u000eiGA\u0006`)
+ ((%`𐙌,oif` int)
+  (%`𦇖젝` '``)
+  (%zxyy int)
+  (%x/z.y '``)
+  (%`N7!c\t` string)
+  (%`` string)))
+(law
+ 'c.
+ enforced
+ ((%bx. string) (%`-cy` '𲄞AAY) (%`\u0005` int))
+ (and (`=` '.z "/.c" %`-cy`) ('f (id %`-cy`)) ('`󵦓=` (id (#Ag== -3)) "x/-"))
+ (and
+  ('/ (id (#AAEA -2)) %`-cy`)
+  ('`𒊦+\n` (id "s") "c" (#AQA= -2) -1)
+  ('`\u000b` (id (#AQA= -3)) (#AgEA 2) -1 (#AAIB -1))))
+(law
+ '/-yc
+ enforced
+ ((%zcxy int) (%b/b.cb string) (%`\u0005\u000f2\r` 'bz./) (%`-z.` 'a//))
+ (and ('/b (id -3) "b" %zcxy))
+ (and ('`` (id %b/b.cb)) (`=` int %`\u0005\u000f2\r` %`\u0005\u000f2\r`)))
+(law
+ '`􍏋􂅤j𢅸`
+ enforced
+ ((%PNi𬗊y '𪡘) (%.x-y/ int) (%`󺦳W'` string) (%`%Ί` int) (%`0+` '`􏤤>\u0016H`))
+ (and)
+ (and))
+(table
+ '.
+ view
+ ((%an05 int)
+  (%`B􏇜` int)
+  (%//c '`􂰦󼤿\u001a𫀴\u0016`)
+  (%c-c int)
+  (%`𨛌􄾍3vq󱨦` int)
+  (%ycyzz- 'cc.yb)))
+(law
+ 'y/.-
+ enforced
+ ((%`` int))
+ (and ('x (id -1)) ('cz (id %``) -3 (# 1) -1) ('`􎈴` (id (#Ag== 2))))
+ (and))
+(law
+ '`\u0010-< \u0015`
+ enforced
+ ((%𨠢eA int) (%`𰣲6c􄙴r` '`-yy.`) (%bxy string) (%`-bc/.y` 'a/))
+ (and ('`x\u001e\u0012` -1 %bxy "ya") ('`\u0018` "ab") (`=` int -3 %`-bc/.y`))
+ (and
+  (`=` int (#AQA= -1) "嫿")
+  (`=` 'I %`𰣲6c􄙴r` %`-bc/.y`)
+  (`=` string (# 0) "\u0004\u0006")))
+(rule
+ 'oT
+ ((%`-` int) (%雥 'z) (%. int) (%`\\"N\u001b\u001c` int))
+ (and
+  ('yx (id (#AQIA 3)) 0 %.)
+  ('x/x (id %`-`) (#Ag== 2))
+  ('𗼜 (id (#AQI= 0)) %`\\"N\u001b\u001c`))
+ ('.a (id %.) %`\\"N\u001b\u001c` 4 (#AwYABQU= 0) %. %`\\"N\u001b\u001c` %`-`))
+(rule
+ '`--`
+ ((%`D{j9` 'y/.)
+  (%`` '.yxbc/)
+  (%`􍠛` string)
+  (%`?\u0015` string)
+  (%`\u0017𗺿^` int)
+  (%`7,#` int))
+ (and ('`􆕥` (id %`D{j9`)) ('`\u001c\`` (id -2) (# 0)))
+ ('cxz-b))
+(law
+ '`K旻𫍨+`
+ enforced
+ ((%`>M$` '`W\r\u0013`))
+ (and ('/z- (id %`>M$`) (#AAI= 1) (#AAI= 3)))
+ (and
+  ('b- (id (#AQEC -3)) -2 (#AgIC 0) (#AAA= -2))
+  ('`` (id (#AAI= 2)) %`>M$` (# -3))
+  ('J (id (#AgA= 0)) (# -2) %`>M$` (#AQA= 1))))
+(law
+ 'b/zb-
+ monitored
+ ((%ya string) (%`\u0015\u0001*A\u00035` '甊) (%z/byz '`􏪌`))
+ (and (`=` 'zz "q\u0003󳡝" (# 3)))
+ (and ('b (id -3) 0 %z/byz) ('a)))
+(law
+ 'zb/
+ monitored
+ ((%`7J>` int) (%. '`\u000e312󰯩`) (%`\u0005𗆕` string))
+ (and)
+ (and ('`@` (id %`7J>`) "" (#AAEA 3))))
+(table
+ '.x/yb
+ (ground)
+ ((%`􍘘􃖜Xn퉢|` int)
+  (%`*1\u0018` '`\u0019\u001c𱻅2_`)
+  (%A int)
+  (%`-a` 'axzcza)
+  (%Q '`\u0017\u001f]j`)))
+(law
+ '.
+ monitored
+ ((%`\u0006` int) (%H '`-.-/c`) (%x./zb string) (%x./.x '`􌌁\u001e\u001e`))
+ (and)
+ (and))
+(law '.xy enforced () (and ('.yx (#AAAA -2) (# -2)) ('`s𧨗=` (id -2))) (and))
+(table 'xz cons ((%`字^\\\u0011` int) (%`\u0017\u0002K` int)))
+(rule
+ 'aa.c-x
+ ((%/ int) (%`􉓦􄚠` '/.bcya) (%봽Mh '.a.))
+ (and)
+ ('xb (id (#AA== 6)) "bcc/"))
+(law
+ '`\\\f􂦵􊂝𠘺`
+ enforced
+ ((%zy '𓦉벙G)
+  (%`P\u0017_𢢹` int)
+  (%`󱶦` string)
+  (%.z. string)
+  (%`V!f􀉬k` 'c.)
+  (%bz./ string))
+ (and (`=` string (#AA== -1) 0) ('`-b` (id %.z.)))
+ (and ('ac (id %`V!f􀉬k`) %`P\u0017_𢢹` -1) ('. (#AQI= -1) 3 %`󱶦`)))
+(law
+ '`\u001a\u0004􉐖袓k4`
+ monitored
+ ((%/cx/y 'b//) (%`-` string) (%`-yabxb` '`>\u001a!𥢇`) (%zxy-x- '//y) (%.c 'y))
+ (and)
+ (and))
+(rule
+ 'c
+ ((%a 'a-/y-y) (%`󾕢|􄉑􀈑󿈦` int) (%A string) (%y-b 'zV) (%`3*\`8-𓠧` 'c//-))
+ (and ('`\u001d` (id (#AgI= -2)) (#AA== 0)) (`=` 'y (#AQ== -3) -3))
+ ('`%` (id %`󾕢|􄉑􀈑󿈦`) "x-" (#AggF 2) %a (# -1) (#AAMH 6) 6))
+(table '/zxa/ view ())
+(table
+ '`|`
+ (ground (primarykey 0))
+ ((%`🆣N-F` '`-#𢪸\f`) (%`` string) (%. string)))
+(law
+ '`\u001e왭`
+ enforced
+ ((%`;` '``) (%a-ax int) (%`\u0003𰐐` string) (%`\u001f( V𫇽\r` string))
+ (and (`=` int %`;` (#AQI= 1)) (`=` string 0 %`\u0003𰐐`) ('cx %`;`))
+ (and (`=` string (#AgI= -1) %`;`) (`=` '.a %`\u0003𰐐` "aa.")))
+(rule
+ 'ab
+ ((%zczz int) (%`\u000f𪞻\u0015` int) (%`t=A` '`䏕󱙩kj𧒢쭀`) (%`yu(` 'bcxz))
+ (and (`=` int %`t=A` %`yu(`) (`=` 'axa "z.c" (#Ag== -2)))
+ ('bzay (id %zczz) "b" "" 5 %`\u000f𪞻\u0015` (#AwIHBAU= 1)))
+(law
+ 'a..-az
+ enforced
+ ((%`\`|` '.xx) (%`9\u0012􎇹\u0004` 'a) (%. '`󼌜M`))
+ (and)
+ (and (`=` 'z/a (#AAAB -2) -3)))
+(table 'zzax (union 'zyzca '`\u001f\u001d:\u0010.\u0002`) ((%`􁛹𓋊` int)))
+(law
+ '/bazxx
+ monitored
+ ((%cx- string) (%/z/. int) (%b//b int))
+ (and (`=` '`-z` "a" "z") ('`` %/z/. "a/x" (#AAI= -3)) (`=` 'b (#AQE= 3) 1))
+ (and (`=` 'y -2 %b//b) ('x.. (id %/z/.) "ayx")))
+(table '`w)` view ((%b int) (%`Lg\`pg` '`z4󼤪m`) (%bb '`\u0011-a`)))
+(law
+ '`:𣗰,𒁌t⸛`
+ monitored
+ ((%xzcb '`~k0􋔹`) (%zazc '`\u0004𩮘<"􆬩􄮼`))
+ (and
+  (`=` '`-yx` %xzcb ".yz")
+  (`=` string (#AAA= 2) %zazc)
+  (`=` string %xzcb (#AAIB 2)))
+ (and))
+(law
+ '`\u001c􂞭`
+ enforced
+ ((%`j\u0001\u0002@` '``) (%`&󶟛u^` int) (%`󻁃j` int))
+ (and
+  (`=` int (#AQE= 2) %`j\u0001\u0002@`)
+  (`=` '.cc 1 (#AQA= -3))
+  ('`􃞻` 0 0 (#AQEC 3)))
+ (and
+  ('`􌝮\u001b` (id %`j\u0001\u0002@`))
+  ('`^\u000fC` (id (#AgIB -1)) %`j\u0001\u0002@` %`&󶟛u^`)
+  (`=` string (#AQIB 1) %`󻁃j`)))
+(law
+ '/zc
+ monitored
+ ()
+ (and ('c 3 (# 3) (#AA== -3)) ('c (id (#AQ== 0))))
+ (and (`=` '`` "bc" (#AgA= -1)) (`=` int "s" 3) ('zx (id "ac"))))
+(rule
+ '`𐶄\u000b\u001f`
+ ((%`F5󼦒\u0000]b` int)
+  (%z string)
+  (%`}U[\u000euB` '`g$耄\f&`)
+  (%zxz '`핽\u001c|b\r󲩥`))
+ (and (`=` string %zxz 2) (`=` int "-.c" 3))
+ ('cz/ "z.c" (#Ag== 2) %`}U[\u000euB`))
+(rule
+ 'a.//-
+ ((%`S)3vZ` int) (%`\u0003` string))
+ (and (`=` '`` %`S)3vZ` (#AQ== -1)))
+ ('zya
+  (id %`\u0003`)
+  %`\u0003`
+  %`\u0003`
+  %`S)3vZ`
+  %`S)3vZ`
+  (#BAcC 1)
+  (#CAAI 4)))
+(table
+ 'zyzc
+ (ground (primarykey 0))
+ ((%`󰋠G?` int) (%`{H\u000bgQ!` string) (%cxay '`-zcy`)))
+(rule
+ 'ﶚ
+ ((%`4틼,` '`䢲jH;`) (%`𣛏\\` string) (%yzcy/b int) (%.c 'y/-z))
+ (and (`=` string 1 "z"))
+ ('bx- (id 0) "xzxzxx" (#BwIH 4) (#AQAIBgAF -2) %.c))
+(law
+ 'y/bya-
+ monitored
+ ((%`􋪂𥷟o` '`\u0017m>`) (%`􏛏\t` string) (%쾁ql 'O))
+ (and
+  (`=` '`x%U` %`􋪂𥷟o` "#P")
+  ('xx- (id %`􏛏\t`) (# -2) (#AQ== -2) "")
+  ('`􃕩` (id 0)))
+ (and
+  ('fW (id (#AAEB 2)) %쾁ql -1)
+  ('. (id %쾁ql) (# 3))
+  ('a (id %`􏛏\t`) %쾁ql %쾁ql 2)))
+(law
+ '`\u000e`
+ enforced
+ ((%.cax string)
+  (%c 'xxz-.x)
+  (%`-.aycb` int)
+  (%`􌆯R\u001dC` string)
+  (%`u\u0019\u001a` string)
+  (%bcyb int))
+ (and ('`𢲉󸎭A` (id "") -2) ('`\u0001\u001a` -1 (#AAEB -2) "x"))
+ (and ('`􇼰` "/" %`􌆯R\u001dC` (#AA== 3))))
+(table
+ '//
+ (union '`%󰃆S󻳽}e`)
+ ((%`op[Q\u0018C` string)
+  (%a𣍜.P '`-b`)
+  (%.-.x '`y]󼫵rA\u0005`)
+  (%`` int)
+  (%`􂏂󾧜\u000eq` int)))
+(rule
+ '`x%𧼬`
+ ((%`􀞙󲘔\u0005j󳚈` int) (%`-.-z` '`LWcw,`) (%`C􏳌` '`lt􄖥\u0005S`) (%P 'c.))
+ (and (`=` string %`-.-z` (#AgEB 3)) ('`\u001dpY` (id 0) 0))
+ ('xyz (id (#Aw== -1)) %`C􏳌` -3))
+(rule
+ '`䇔\b`
+ ((%`#PV` int) (%/b. int) (%x-ca 'a-/-))
+ (and)
+ ('bb (id "~ⵅuu") %x-ca %x-ca (#AQYCAw== -4) (#AgY= -3)))
+(table '//z view ((%`􏣃` '`8\t0󳃖`) (%axxz 'y)))
+(table '`` view ((%`z𥇓\u001e𘈀=` int) (%`` '`"["`)))
+(table '`燠'􈍞p` view ((%` 𧏟스` int) (%cbc/ '`󰇥)\u0016`)))
+(rule
+ 'y
+ ((%`(&X?` int) (%ya 'u7) (%c string) (%F string))
+ (and ('`` (id "䉁󱘤") %`(&X?`) (`=` '/ (# 1) (#AA== 1)))
+ ('`$𨓃E` (#AAIBBw== -4) %ya %`(&X?` (#BAUACAMI 5) -2 (# 6)))
+(rule
+ 'aa/x
+ ((%.b. string) (%LIq㧿 'z/-z) (%i𤵪鋞rW int))
+ (and (`=` 'a %i𤵪鋞rW 1))
+ ('`-//x/y` (id "x.")))
+(table
+ '/ccz
+ view
+ ((%`-` string)
+  (%yc string)
+  (%.aay '`𐗡"`)
+  (%yababy 'yz-)
+  (%`` int)
+  (%`/\u0017` string)))
+(table '`\u0002` cons ())
+(table '`5<􆾼a\r9` (ground) ((%ybxz/ 'a.zzx/)))
+(table
+ '`𥜉\u001e'\u0016,`
+ view
+ ((%`-c` string) (%y string) (%c 'a..) (%`0d𔘿` string)))
+(table
+ 'd
+ (union)
+ ((%yb/cc string)
+  (%`` string)
+  (%`\u0019􃃌\u0001𭸶󿻈A` '`\u0019\u0006/F`)
+  (%c int)
+  (%`􈌩+U` int)))
+(table
+ '`\u001e[,yC`
+ view
+ ((%`$z` '/𰉺)
+  (%z- string)
+  (%`\u000f\u0014c\u0018F` string)
+  (%`6{z` int)
+  (%`-` int)))
+(rule
+ 'bxc.z
+ ((%`􏖼\u0016󿔙` 'aa) (%x int) (%`# d0` '``) (%xyyx- string))
+ (and ('b (id (# 0)) (#AQIB 3)))
+ ('/yy (id 3) (#AQUH -1) 5 -5))
+(table
+ '`r􈣿`
+ view
+ ((%c- string) (%zx '`\u001f\u0019`) (%`--xb/c` 'z/-a) (%P '/b)))
+(rule
+ '``
+ ((%`􁮋` '`^V􎊂L`)
+  (%y-./ 'I)
+  (%bc. '/c)
+  (%`Rs\u001apb` '`I^`)
+  (%xc.xc int)
+  (%acx string))
+ (and ('xb- (id "") %y-./))
+ ('bx (id -5)))
+(rule
+ '``
+ ((%`` 'azc-a) (%𦍧V𫜲 '`𘏇\u0016`) (%a- '``))
+ (and ('``))
+ ('bz/ "xa.zc" "x[\u0014\u0019"))
+(table
+ 'b
+ (union)
+ ((%v int) (%c.bcc/ int) (%.xz string) (%.yc-b int) (%`􉷐` int)))
+(law 'yyz enforced ((%c-b int) (%.-zy 'x) (%`c􈜃\u0015` '.a/y)) (and) (and))
+(rule
+ 'x..b.z
+ ((%/-xyay '`􈋆`) (%`ု` '`𭀁\u0015𫐫\u000fw:`))
+ (and)
+ ('/ %/-xyay 6 (#AwgC 0) (#AQE= 5)))
+(table '`\u000b` view ((%`􍌥U󹂢\u001bxa` string) (%`厬_E𐃘` string) (%`` 'b)))
+(law
+ 'ab
+ monitored
+ ((%`\u0016)𠠮-\u000eU` '/a)
+  (%a '`-yc/-.`)
+  (%`𫅧9\u0015㍻?` int)
+  (%c int)
+  (%`w}􋾰` int))
+ (and)
+ (and))
+(table
+ 'cc.-yy
+ (union '`v𗍹󰄬\`K`)
+ ((%`@𨇵)뛓1` '`\r`) (%y// string) (%cca/ int) (%`|` 'cy) (%// 'R) (%`\r` int)))
+(law 'Ss enforced () (and) (and ('`欂,h` (id -2) "b" (#AgE= -2) (#Ag== 0))))
+(law '/y/a enforced () (and) (and (`=` int (#AQ== -3) "-/b")))
+(table
+ '/.-x
+ (union '`;` '`r-󿃧`)
+ ((%` ` '`0G`) (%`zKS\u001fb?` 'xxz) (%/ string) (%/c 'bzyc-) (%yyxzb int)))
+(law
+ 'ay/
+ monitored
+ ((%z/- int) (%cxz/ string) (%`!𰒭x]\u0000` int) (%`m\u0015ꨚ(` '`\u0011Ev2`))
+ (and)
+ (and (`=` '`-` %`!𰒭x]\u0000` %z/-) ('C (id %cxz/) "." "uP" "Ks󱮥")))
+(law
+ 'aca
+ monitored
+ ((%a/b-a '``))
+ (and (`=` '`-` %a/b-a 3) (`=` int %a/b-a (#AgIC -1)))
+ (and ('`𐧻\bB` (id "𗀭y") 2) (`=` '`5􋖏` 2 (#Ag== 1))))
+(rule 'ay () (and) ('`-c` "󱮲j<h" (#AAgCAQ== 2) 3))
+(rule
+ '`\u001ct`
+ ((%`\u000b+X􎓟` string) (%.zbbc. '`\u0007(`) (%c-ayb 'c-a))
+ (and (`=` '𘪴G "R󸫒" -3))
+ ('xc-/ (id -1) 0 %c-ayb %.zbbc. "yc" (# 1) %c-ayb))
+(law
+ '``
+ enforced
+ ((%`?𥌚` 'abxcc) (%.-zxz 'EZ) (%cy 'a.zcb))
+ (and ('. (id "") "" "𑊁C") (`=` '付c諹 (#Ag== 0) -1) (`=` '.x. (# 2) %`?𥌚`))
+ (and ('`` (id "R") "|" %`?𥌚` (#AQIC 3)) ('/-- -1) ('`\u0010U+` %`?𥌚` -3)))
+(table '`]` (ground (primarykey 5)) ((%`􆇂U1y􉉉􅲷` '`f>u\u0017`) (%ѽ5 string)))
+(law
+ '.b
+ monitored
+ ((%//-b string) (%/a- int) (%`#5\u0000` '𞀾𨭕))
+ (and ('`` (id %//-b) (#AgEB 1)))
+ (and))
+(table '`-/` (ground) ((%x-./. '/) (%b int) (%i 'zc) (%o '`j􌴔𠐇_\u000f`)))
+(law
+ '`-z`
+ enforced
+ ((%`\f"隉\\)\b` string)
+  (%`O\u0013om󰏥󳿢` '`𖹮\u0017𡉄𑰽`)
+  (%`-s @` int)
+  (%`\u0011` '`;K唧^𗉗\u000b`)
+  (%`\u0016*𢺍𡕘,` 'ayax))
+ (and
+  (`=` int %`\f"隉\\)\b` (#Ag== -3))
+  ('c. (id (#AQ== -2)) %`-s @` (# 2) (#AgE= -2)))
+ (and (`=` string %`\f"隉\\)\b` %`\u0011`)))
+(rule
+ '`5\f`
+ ((%a-.ba- 'y) (%`` int) (%`-a-` '`Qd􋃢`))
+ (and
+  ('𠋃G (id "b/") %a-.ba-)
+  (`=` 'a %`-a-` %`-a-`)
+  (`=` '`-c` (#AQ== 0) %a-.ba-))
+ ('zzc/ (id (# 5))))
+(table '`:Y􍠚` view ((%zb- 'xb) (%`` int) (%ab 'c-zcac)))
+(table '`\u0011:L\u0004A` (union '.--b 'bxz '//) ((%by string) (%cba int)))
+(rule
+ '`\u0007뵫H󾛉<L`
+ ((%z/y/ string) (%`\u001f}󿅯䘞` int) (%`󵄐` string) (%acbyy 'zx))
+ (and (`=` 'yb -1 %acbyy))
+ ('`-R𡭻` (#AQE= -6) -4 %`\u001f}󿅯䘞` (#AQ== -3) -5 %acbyy))
+(table '`` cons ((%`V\u00141\u0019` 'a/)))
+(rule
+ 'ycb-z
+ ((%`5􉠘󷕯>` int) (%𥏀ff 'y/zy.))
+ (and
+  ('y/ (id %`5􉠘󷕯>`) (#AQEC -1) (#AQIC -2) %`5􉠘󷕯>`)
+  ('`-b` "ayc" -3 %`5􉠘󷕯>`)
+  (`=` int (#AQ== 0) (#AgI= 1)))
+ ('bczbz (id %`5􉠘󷕯>`) %𥏀ff))
+(law
+ '//b/.y
+ enforced
+ ((%z '//.cxc)
+  (%bz/-yy string)
+  (%`` 'y)
+  (%`%H􈊯S4C` string)
+  (%byzzc. int)
+  (%a/.yyz string))
+ (and (`=` 'yc. (# 2) (# -3)) ('x %bz/-yy (#AQ== 2)) ('x (id (#Ag== 3)) (# -2)))
+ (and))
+(rule
+ '/y
+ ((%`-.-c-` '`n_iS\u0014 `)
+  (%`\u0002\u0006\u001d=` int)
+  (%`\u00048\u0006,􆂝D` 'c)
+  (%zb.-/c int)
+  (%`:` 'l))
+ (and
+  (`=` int %`-.-c-` (# 0))
+  ('`-` (id %`\u0002\u0006\u001d=`) (#AQIC 1) "􂸯#"))
+ ('`-/z` (id (# 2)) "ay.xz-" %`-.-c-` "zyb/" %`\u00048\u0006,􆂝D`))
+(table
+ 'yz-.
+ (ground (primarykey 0))
+ ((%`{𢳣􏟎w\u0005󾠳` '`𝄛pk\u0004`)
+  (%.y..y '`\u0006`)
+  (%A4ylV string)
+  (%`-\u0013𠡈\f` '``)
+  (%`` 'xx)
+  (%`)𫱄[hY巪` 'yyy/a)))
+(rule
+ '`e4E󸜭􋣇U`
+ ((%za-bx/ int) (%`` '/a) (%`&!` int) (%`\t]` string))
+ (and
+  (`=` int %`&!` (#AQE= 2))
+  ('`-}\u001d` (id %`&!`) -3 (#AQIB -1) (#AAIC 1))
+  (`=` int "\u001a{\u001c" %``))
+ ('zy-/b. (#Bw== -2)))
+(table '`-` view ((%`!h&p` '``) (%`􉪶􌇚\u0014i𬮛𤋯` int) (%/c '`𦀸`)))
+(rule
+ '``
+ ((%b/z string) (%`𮮈9󶆛G` '`􉹯\u001a\fe\n`))
+ (and (`=` int "-" %b/z))
+ ('.c--x (id "_\u0013\u000f\u0017m") %b/z (#Bg== 6) %`𮮈9󶆛G` %`𮮈9󶆛G` %`𮮈9󶆛G` -2))
+(rule
+ '`勽\u0012\u0013S`
+ ((%`-z.a` int) (%`` 'bx-x))
+ (and (`=` '`` 2 (#Ag== -2)))
+ ('`鋾]>\u000e\b` (id %`-z.a`) 3 0 %`-z.a` (#Ag== -4) (# -3)))
+(table 'x/za. (ground (primarykey -4)) ((%y-c '``) (%`G呻ள\u0014\rV` string)))
+(law
+ 'x//
+ monitored
+ ((%`x\u0005g󲟊` '`l𑇝𥎐F`) (%`󵑛v\n)\f!` string) (%`󴋨\u0016𠦯S􀏋#` '``))
+ (and ('`-𬶳` (id %`x\u0005g󲟊`)) ('`` (id (#AA== 0))))
+ (and ('/b (id "/") %`󵑛v\n)\f!` (# -1))))
+(table
+ '`<%`
+ cons
+ ((%cc-b string) (%zc int) (%zxb string) (%wO '`--`) (%u string) (%奧 '/xz/)))
+(law
+ '.c/bcc
+ enforced
+ ()
+ (and ('`\u0017󷭠E`) (`=` string (#AgAA 1) (#AQIB 3)) (`=` string (#AgE= 2) "_"))
+ (and ('`` (id (#AAE= -1)) (#AQ== -2) (#AA== 2) "ac")))
+(law
+ '`o>􄺠>`
+ enforced
+ ((%`?𫌰t𥻄` 'bxyyy) (%`6` '``) (%`\u0001m\u0003G{d` '`􂴕\u001c􅸫`) (%by '.xy.))
+ (and ('xyb (id %`6`) %`?𫌰t𥻄`) (`=` int %by -3))
+ (and
+  ('`-ac` (id %`6`) %`?𫌰t𥻄` -2)
+  (`=` 'y (# -3) (#AgAB 1))
+  (`=` string (# -1) (#Ag== 0))))
+(law
+ '`)𧵧g4𱛧(`
+ enforced
+ ((%𦆚 '`f-󼭣`))
+ (and)
+ (and ('y𤉰 (id %𦆚) "") (`=` string (# 1) %𦆚)))
+(law
+ 'zxybxz
+ enforced
+ ((%`\u001a\u001c󰁳y` int))
+ (and ('`` (id 3)) ('zya (id "/") -1) (`=` string (#AAAA -1) 3))
+ (and
+  (`=` int (#AAEC 0) (#AQ== -1))
+  (`=` '`􅺳` (#AAA= -1) %`\u001a\u001c󰁳y`)
+  (`=` 'z/c (#Ag== 2) "zz")))
+(table '`Xy𛆯⪌` (ground (primarykey -6)) ())
+(table '`r\bk` (ground) ())
+(table
+ '`7`
+ (union '`` 'y/cx '`𓎎|` '`\u0003`)
+ ((%`\u001cL\u000fla` '`?V\u001c\u0014`)
+  (%`𠴜p𢜍:` int)
+  (%`-` './z)
+  (%zx.cbz '`􅛍+%\u0014&`)
+  (%c-cz/ 'xyz-by)))
+(rule
+ '`-/c.`
+ ((%c//cc string) (%𤽴c.O int) (%`AY\u0002n󷠔` 'ybxzzx))
+ (and (`=` string (#AAA= -3) (#AAA= -2)))
+ ('.a.y
+  (id %𤽴c.O)
+  0
+  (#BAE= -3)
+  %`AY\u0002n󷠔`
+  (#Bw== -2)
+  (#AAQHCAII -2)
+  (#AQcC 2)))
+(rule
+ '`Z=`
+ ((%`\u0005k󾅇<\u001f` int))
+ (and)
+ ('c (id (#BAEABwIE 4)) (#AwUBCA== -5) ">\u001at\""))
+(rule
+ '`x􀫝淙p`
+ ((%`B􀯾D[:,` string))
+ (and ('y (id %`B􀯾D[:,`) %`B􀯾D[:,`))
+ ('`0y` -5 "z" ".a.c" %`B􀯾D[:,`))
+(rule
+ 'x
+ ((%瓬 'yyc)
+  (%c '.a)
+  (%b.b/y- '.aby)
+  (%`` int)
+  (%.x.xyc int)
+  (%.-a. '`<\u0016n줠`))
+ (and (`=` int (#AQ== -1) %c) (`=` string (#AAE= -1) %c))
+ ('`\u0014lf` (#BAMAAw== 0) -4))
+(table '`` cons ((%`-c` '`-`) (%`` int)))
+(law
+ 'cxxycz
+ enforced
+ ((%y 'cb-xc)
+  (%ccyac '`r\u0004k𫉺\n\u001c`)
+  (%`\u001ct` 'x/zcb)
+  (%`s6G"󹇿E` '`V𝜇q󸕣w`)
+  (%𩐞7𮂑z string)
+  (%zy.y '``))
+ (and ('e (id %`\u001ct`) "xcy" %y) (`=` int %`\u001ct` (#Ag== 3)))
+ (and ('`\u001e` (id (#AAA= 1)) %𩐞7𮂑z %y) (`=` '`` %𩐞7𮂑z %`s6G"󹇿E`)))
+(rule
+ '`􉠳\f\u001c@`
+ ((%`聻₣T` string) (%yy-xaz int))
+ (and (`=` string (#AAE= 0) -2) ('灜𓻟W (id (#AA== 3)) 3))
+ ('bzb (id (#BggCAQE= -2)) (#BA== -3) (# 3) (#AA== 5) 1))
+(table 'c (ground (primarykey -3)) ())
+(rule
+ 'yz/
+ ((%`` string))
+ (and (`=` '/y 1 %``))
+ ('`-/y//` (id %``) (#Aw== 6) 6 "@𣽴"))
+(law
+ '`𑈪󻑧`
+ enforced
+ ((%`K♺4\u0004\u0006a` int)
+  (%`` '`-`)
+  (%x 'cyyyz)
+  (%`=󰑙H` int)
+  (%`󽜁qgX` '`X\ry\u0004𫃢Y`))
+ (and (`=` '`X\u0003` (#AgEA -3) (#AAAB 1)) ('a (#AA== -3) (#AQ== 0)))
+ (and
+  ('`-` (#AQIC 3) (# -3))
+  ('`;2` (id -1) "ba" "𓌏$" %`󽜁qgX`)
+  ('..y (id (#Ag== -3)) -2)))
+(rule
+ 'W𢱯
+ ((%y- string) (%`\u0003󿐺h꾕\u001d` '𮛼) (%yycc '/b/) (%/ca-z int))
+ (and ('`\u000bI돹` (id %/ca-z) %`\u0003󿐺h꾕\u001d` (#Ag== 0)))
+ ('`\f` (id (# -3)) %yycc))
+(rule
+ '.x..x-
+ ((%bcca. string)
+  (%xaxy.- '`\u0007`)
+  (%`-xy/` int)
+  (%`\u0019` '`g\u0017P"`)
+  (%z string)
+  (%`󻭤.\u0013𪼈\u0001\u0000` '`\u0014\n\u0007y\u0014`))
+ (and (`=` 'c "-z" (#AAIB -3)) (`=` int "yx" %`󻭤.\u0013𪼈\u0001\u0000`))
+ ('`` (id (#BgUEBAIG 4))))
+(table
+ 'cyycac
+ (union)
+ ((%c/./. 'xyzy) (%c.xzbc string) (%axz '`-z`) (%y int) (%acxx string)))
+(rule
+ 'xzc/c
+ ((%b/y '/) (%釹0d𦁔- 'xxy) (%bbxcc. string))
+ (and)
+ ('`\u0006\n𮲷~` (id (#AAICAg== 0)) %釹0d𦁔- (#BwgGBQE= -4) (#BQIH 1)))
+(law
+ 'xc/-
+ enforced
+ ((%/y '`ID\u0016𦞩`) (%`𑐑aWn3?` 'ax.czb) (%/ string) (%bx.xc '`-cac.`))
+ (and (`=` string "癄" %/y))
+ (and
+  ('c (id "") (#AA== 0) %bx.xc (#AQI= 3))
+  (`=` string (#AgI= -3) %bx.xc)
+  (`=` '.b. (#Ag== 1) (# 0))))
+(table
+ '`\u001c&`
+ (ground (primarykey 2))
+ ((%`􂓚bl` string) (%`` int) (%𱀬 int) (%cxzy-. '/)))
+(rule
+ 'b-
+ ()
+ (and
+  ('x-. (id (# 1)) (#AQ== 3))
+  ('`/\u001a` (id 1) (#AQ== -1) (#AQEC 2) (#AA== -2)))
+ ('`-by-` (id (#BAUHBAg= -1)) (#BgYD 6) "㠿" (# -4)))
+(law
+ '`&`
+ enforced
+ ((%b-cbc- '``) (%𥳬 string) (%`I\u0001` int) (%`᧥5󴾼󾎕` int) (%`3^\\` 'b))
+ (and
+  (`=` '`` "J" %`3^\\`)
+  ('zc (id -1) %`I\u0001` (#AAA= 1))
+  (`=` string (#AQE= -3) -3))
+ (and ('`-` (id "@") (#AAEC 1) 2 (#AQAA -3))))
+(rule
+ 'xxabz
+ ((%c. 'a) (%`&𦝃f ` string))
+ (and (`=` string %`&𦝃f ` (#AQIA -3)) ('`0` (#AQ== -2) -3))
+ ('`` (id %c.) (#AgUIAgM= -4) "[𝡽𘱉"))
+(rule '.-b-xb ((%`{` 'a)) (and) ('`` "􃽴늅,"))
+(table
+ '/
+ (union 'ax- 'cczx 'M '`𥘸Z8\u0017` 'xac- '`\u0007`)
+ ((%byz- '..a) (%`;^T` string)))
+(rule
+ '/
+ ((%a/.x.y int) (%za int) (%bx int) (%a 'xabx))
+ (and)
+ ('`H>` %bx %za ".c.-" %za %bx))
+(table
+ 'Dly
+ view
+ ((%`V\b>=\u000f` string) (%c int) (%`:b\\Vh` string) (%`-yx` int)))
+(rule
+ 'b.z-./
+ ((%cyxay int)
+  (%`` string)
+  (%`kv@)􄯈` int)
+  (%axaa- '`-xz`)
+  (%`lG|𠚢⌋\u0005` string))
+ (and)
+ ('K𭎢H (id (#CAQ= -3)) (#BgYIAgcG 5) %`lG|𠚢⌋\u0005`))
+(law
+ '`QTFA~`
+ monitored
+ ((%`\u000f\u0011𰽓` string)
+  (%`p/\u0016󲸬` string)
+  (%Pr刘d '`\u0017>\u0004`)
+  (%D '/bb-/))
+ (and)
+ (and ('`V\u0014` (id (#AA== 0)) (# 0))))
+(table
+ '`\u0005\u0012g$?`
+ cons
+ ((%byb/ '`=\u0013;𪹓f\u0001`) (%/zzb 'c/) (%`+` 'z/) (%Ꝡ𨠣𬰓 int)))
+(table './z- view ((%`\t*𬝡𤵚d􉘡` int) (%/b-- 'y.xa) (%`` string)))
+(table
+ '/../
+ view
+ ((%a-y '𧃇𐖩H) (%/by 'x-y) (%/ '`(nb몉󺱇$`) (%ab-- '`໐i\u001b`) (%`tH2(` string)))
+(table '`R󰪁4s0u` cons ())
+(table '`0䄻2\n~` (union '`㈳󷤧w𗿗` 'zb '`h􉙄\u0012` '`,` 'bby 't) ((%x int)))
+(law
+ 'cxx
+ monitored
+ ((%`\u001a󽕹` string) (%y-/ab '`􌬚\u0013h\u0011\u001d`) (%a. int))
+ (and)
+ (and ('`\u0012` (id %y-/ab) (# -2) "") (`=` int %`\u001a󽕹` %`\u001a󽕹`)))
+(table
+ '.
+ (union '. '`􂷶B` '`v_\t`)
+ ((%`Z\u001f0(# ` '`\u001f𫍯P"󾽡󳍽`)
+  (%ac string)
+  (%`` int)
+  (%`-a` '`ᤠg㢁`)
+  (%`*󺃖8` string)))
+(rule
+ 'z
+ ((%/y..xz int) (%`\u0012` '𐛜J) (%n string) (%`` 'a/b))
+ (and ('yz (id (#AQEB 1))))
+ ('// (#BQ== 5)))
+(law
+ 'a.z/
+ enforced
+ ((%`j2Fs:` 'aab.x)
+  (%`󷺞\u001eU\u001d` string)
+  (%`*&"𢬪󷫩` '`𡹩nK󱦠\u0013`)
+  (%`` string)
+  (%///xb int))
+ (and ('caz (id "b") (#AAIB 3) (#AgA= 0)))
+ (and))
+(law
+ '`󳁣S\t`
+ monitored
+ ((%`)H` int))
+ (and
+  ('/ (id %`)H`) %`)H` %`)H` (# 3))
+  ('. (id %`)H`))
+  ('baz (id %`)H`) %`)H` %`)H` %`)H`))
+ (and (`=` '`4` (#AAE= -3) %`)H`) (`=` 'cy %`)H` "z-") ('yx (id %`)H`) -2)))
+(table 'bayyz (union '`` '`\n󼞦V𮤂` '`pa\u001eeD󲺑` '`󿬙󴶳` '`姍Z󳋻`) ())
+(rule 'z () (and) ('b (id 4) 2 -3))
+(table
+ '`"`
+ cons
+ ((%z/a 'z/-x-)
+  (%z int)
+  (%z- string)
+  (%y/.zx- int)
+  (%zzcza '`c\u0003寠M\u000bQ`)
+  (%xb-.c string)))
+(rule
+ 'bxa/c/
+ ((%`\fY=(v\u001c` '`⧾J`) (%c/- 'ab) (%cx string) (%xbbzz 'by))
+ (and
+  (`=` string "/y" (#AgI= 0))
+  ('`r󼬿h` (id %xbbzz) "󾣰𬐢O" "")
+  (`=` 'yy %cx (#AgAB 2)))
+ ('..y (id (#AwQFBQEC 2)) (#BQYA 4)))
+(law
+ '`𨦁b\f,Y`
+ monitored
+ ((%cb.cxx '`䢜􄍌B`)
+  (%z int)
+  (%z.cy 'zab/)
+  (%o int)
+  (%`j􀗩\u0017` 'za)
+  (%`` int))
+ (and
+  (`=` '`􈥵\u001f` "\u0007" -1)
+  (`=` string %z %z.cy)
+  (`=` 'jx %o %`j􀗩\u0017`))
+ (and (`=` '`` (#AQ== 3) %cb.cxx)))

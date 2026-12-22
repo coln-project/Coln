@@ -7,28 +7,38 @@ value: sig
   count : V -> Int
   label : V -> String
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.V := []
-    table root.count := [a : root.V, b : Int] primarykey [a]
-    table root.label := [a : root.V, b : String] primarykey [a]
-  end
-  definitions
-  end
-  rules
-    enforced root.V.foreignKey := root.V [] ⊢ ⊤
-    enforced root.count.foreignKey a b := root.count [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.V []
-    monitored root.count.total a := a ∈ root.V [] ⊢ root.count [a ↦ a]
-    enforced root.label.foreignKey a b := root.label [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.V []
-    monitored root.label.total a := a ∈ root.V [] ⊢ root.label [a ↦ a]
-  end
-end
+
+```flir
+(table 'root.V (ground) ())
+(law 'root.V.foreignKey enforced () (and ('root.V)) (and))
+(table 'root.count (ground (primarykey 1)) ((%a 'root.V) (%b int)))
+(law
+ 'root.count.foreignKey
+ enforced
+ ((%a 'root.V) (%b int))
+ (and ('root.count %a %b))
+ (and ('root.V (id %a))))
+(law
+ 'root.count.total
+ monitored
+ ((%a 'root.V))
+ (and ('root.V (id %a)))
+ (and ('root.count %a)))
+(table 'root.label (ground (primarykey 1)) ((%a 'root.V) (%b string)))
+(law
+ 'root.label.foreignKey
+ enforced
+ ((%a 'root.V) (%b string))
+ (and ('root.label %a %b))
+ (and ('root.V (id %a))))
+(law
+ 'root.label.total
+ monitored
+ ((%a 'root.V))
+ (and ('root.V (id %a)))
+ (and ('root.label %a)))
+```
 
 -- messages

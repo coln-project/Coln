@@ -8,33 +8,39 @@ value: sig
   C : (a : A) -> B a -> Set
   f : (a : A) -> (b : B a) -> C a b
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.A := []
-    table root.B := [a : root.A]
-    table root.C := [a : root.A, b : root.B]
-    table root.f := [a : root.A, b : root.B, c : root.C] primarykey [a, b]
-  end
-  definitions
-  end
-  rules
-    enforced root.A.foreignKey := root.A [] ⊢ ⊤
-    enforced root.B.foreignKey a := root.B [a ↦ a] ⊢ a ∈ root.A []
-    enforced root.C.foreignKey a b := root.C [
-      a ↦ a,
-      b ↦ b
-    ] ⊢ a ∈ root.A [] ∧ b ∈ root.B [a ↦ a]
-    enforced root.f.foreignKey a b c := root.f [
-      a ↦ a,
-      b ↦ b,
-      c ↦ c
-    ] ⊢ a ∈ root.A [] ∧ b ∈ root.B [a ↦ a] ∧ c ∈ root.C [a ↦ a, b ↦ b]
-    monitored root.f.total a b := a ∈ root.A [] ∧ b ∈ root.B [a ↦ a] ⊢ root.f [
-      a ↦ a,
-      b ↦ b
-    ]
-  end
-end
+
+```flir
+(table 'root.A (ground) ())
+(law 'root.A.foreignKey enforced () (and ('root.A)) (and))
+(table 'root.B (ground) ((%a 'root.A)))
+(law
+ 'root.B.foreignKey
+ enforced
+ ((%a 'root.A))
+ (and ('root.B %a))
+ (and ('root.A (id %a))))
+(table 'root.C (ground) ((%a 'root.A) (%b 'root.B)))
+(law
+ 'root.C.foreignKey
+ enforced
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.C %a %b))
+ (and ('root.A (id %a)) ('root.B (id %b) %a)))
+(table 'root.f (ground (primarykey 2)) ((%a 'root.A) (%b 'root.B) (%c 'root.C)))
+(law
+ 'root.f.foreignKey
+ enforced
+ ((%a 'root.A) (%b 'root.B) (%c 'root.C))
+ (and ('root.f %a %b %c))
+ (and ('root.A (id %a)) ('root.B (id %b) %a) ('root.C (id %c) %a %b)))
+(law
+ 'root.f.total
+ monitored
+ ((%a 'root.A) (%b 'root.B))
+ (and ('root.A (id %a)) ('root.B (id %b) %a))
+ (and ('root.f %a %b)))
+```
 
 -- messages

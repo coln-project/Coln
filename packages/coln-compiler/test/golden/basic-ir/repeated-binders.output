@@ -6,21 +6,19 @@ value: sig
   X : Set
   Pair : (x : X) -> (x : X) -> Set
 end
+
 realm named TRealm
-lowered: flatrealm
-  entities
-    table root.X := []
-    table root.Pair := [x : root.X, x/a : root.X]
-  end
-  definitions
-  end
-  rules
-    enforced root.X.foreignKey := root.X [] ⊢ ⊤
-    enforced root.Pair.foreignKey x x/a := root.Pair [
-      x ↦ x,
-      x/a ↦ x/a
-    ] ⊢ x ∈ root.X [] ∧ x/a ∈ root.X []
-  end
-end
+
+```flir
+(table 'root.X (ground) ())
+(law 'root.X.foreignKey enforced () (and ('root.X)) (and))
+(table 'root.Pair (ground) ((%x 'root.X) (%x/a 'root.X)))
+(law
+ 'root.Pair.foreignKey
+ enforced
+ ((%x 'root.X) (%x/a 'root.X))
+ (and ('root.Pair %x %x/a))
+ (and ('root.X (id %x)) ('root.X (id %x/a))))
+```
 
 -- messages
