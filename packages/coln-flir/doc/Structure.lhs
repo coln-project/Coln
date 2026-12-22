@@ -1,7 +1,7 @@
 In this section, we give an overview of the basic abstract syntax trees that make up FLIR. To get a sense of the whole picture, we begin with schemas, which depend on everything else and logically should go \emph{last}, and then we procede in dependency order after that.
 
-\subsection{Schemas} \label{sec:schemas}
-%include ../src/Coln/FLIR/Schema.lhs
+\subsection{Modules} \label{sec:modules}
+%include ../src/Coln/FLIR/Module.lhs
 
 \subsection{Types} \label{sec:types}
 %include ../src/Coln/FLIR/ValType.lhs

@@ -21,12 +21,12 @@
 //! through Rust and back.
 //!
 //! ```
-//! use coln_flir_rs_next::{flir::Schema, read_flir, print_flir};
+//! use coln_flir_rs_next::{flir::Module, read_flir, print_flir};
 //!
 //! let src = "(table 'root.V (ground) ())\n(table 'root.E (ground) ((%a 'root.V) (%b 'root.V)))";
-//! let schema: Schema = read_flir(src).unwrap();
-//! assert_eq!(schema.declarations.len(), 2);
-//! assert_eq!(print_flir(&schema), src);
+//! let module: Module = read_flir(src).unwrap();
+//! assert_eq!(module.declarations.len(), 2);
+//! assert_eq!(print_flir(&module), src);
 //! ```
 
 mod base64;
@@ -50,14 +50,11 @@ pub enum ReadError {
     Deser(#[from] DeserError<Span>),
 }
 
-/// Read FLIR (for example a [`Schema`](flir::Schema)) from its textual
-/// representation.
 pub fn read_flir<T: FromData>(src: &str) -> Result<T, ReadError> {
     let data = reader::read_data(src)?;
     Ok(T::from_data(&data)?)
 }
 
-/// Read a bunch of FLIR from its textual representation
 pub fn read_many_flir<T: FromDatum>(src: &str) -> Result<Vec<T>, ReadError> {
     let data = reader::read_data(src)?;
     Ok(data
@@ -66,14 +63,10 @@ pub fn read_many_flir<T: FromDatum>(src: &str) -> Result<Vec<T>, ReadError> {
         .collect::<Result<Vec<T>, DeserError<Span>>>()?)
 }
 
-/// Print FLIR (for example a [`Schema`](flir::Schema)) as text, in the same
-/// way as the Haskell implementation.
 pub fn print_flir<T: ToData>(x: &T) -> String {
     printer::print_data(&x.to_data())
 }
 
-/// Print FLIR (for example a [`Schema`](flir::Schema)) as text, in the same
-/// way as the Haskell implementation.
 pub fn print_many_flir<T: ToDatum>(xs: &[T]) -> String {
     printer::print_data(&xs.iter().map(|x| x.to_datum()).collect::<Vec<_>>())
 }

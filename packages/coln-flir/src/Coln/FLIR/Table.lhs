@@ -36,7 +36,7 @@ instance Serialize TableVariant where
 \noindent To declare a table, we simply give its variant and a list of columns. Note that the list of columns is a |Bindings|. This may seem a little odd but corresponds to seeing a table as a predicate; one can see the columns of the table as the arguments to the predicate. 
 
 \begin{code}
-data Table = Table
+data TableSpec = TableSpec
   {  variant  :: TableVariant
   ,  columns  :: Bindings
   }
@@ -44,7 +44,7 @@ data Table = Table
 \end{code}
 
 \begin{code}
-instance SerializeMany Table where
+instance SerializeMany TableSpec where
   serMany t = [ser t.variant, ser t.columns]
 \end{code}
 
@@ -72,9 +72,9 @@ instance Deserialize TableVariant where
         , ("union", \args -> Union <$> collect (deser <$> args))
         ]
 
-instance DeserializeMany Table where
+instance DeserializeMany TableSpec where
   deserMany = \case
-    [v, cs] -> Table <$> deser v <*> deser cs
+    [v, cs] -> TableSpec <$> deser v <*> deser cs
     xs -> wrongLength Nothing "elements in a table declaration" 2 xs
 \end{code}
 }

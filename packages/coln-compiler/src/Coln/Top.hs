@@ -51,8 +51,8 @@ render = renderStrict . layoutPretty defaultLayoutOptions
 generateTs :: Name -> SIR.Realm -> Text
 generateTs x = render . asm . genRealmModule x
 
-generateIr :: SIR.Realm -> FLIR.Schema
+generateIr :: SIR.Realm -> FLIR.Module
 generateIr = sirToFLIR
 
-irPretty :: FLIR.Schema -> Text
+irPretty :: FLIR.Module -> Text
 irPretty = render . vsep . fmap pretty . serMany

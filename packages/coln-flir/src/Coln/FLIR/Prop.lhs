@@ -10,7 +10,7 @@ import SExp.Deserialize
 \end{code}
 }
 
-Before we can talk about rules (\S\ref{sec:rules}) and laws (\S\ref{sec:laws}), we must give their basic building blocks: propositions. A \defcase{proposition} is a conjunction of \defcase{clauses}, each of which is either \begin{itemize}
+Before we can talk about rules (\S\ref{sec:rules}) and laws (\S\ref{sec:laws}), we must give their basic building blocks: propositions. A \defcase{conjunction} represents the conjunction of a list of \defcase{propositions}, each of which is either \begin{itemize}
   \item \defcase{atomic}, which is asserts an \emph{atom}, 
   \item \defcase{equality}, which asserts an \emph{equation}.
 \end{itemize}
@@ -31,10 +31,10 @@ data Equation = Equation
   }
   deriving (Eq, Show)
 
-data Clause = Atomic Atom | Equality Equation
+data Prop = Atomic Atom | Equality Equation
   deriving (Eq, Show)
 
-data Prop = Prop { clauses :: [Clause] }
+data Conjunction = Conjunction { props :: [Prop] }
   deriving (Eq, Show)
 \end{code}
 
@@ -50,13 +50,13 @@ instance SerializeInEnv Atom where
 instance SerializeInEnv Equation where
   serIn e eq = compound_ [kw "=", ser eq.atType, serIn e eq.lhs, serIn e eq.rhs]
 
-instance SerializeInEnv Clause where
+instance SerializeInEnv Prop where
   serIn e = \case
     Atomic a -> serIn e a
     Equality eq -> serIn e eq
 
-instance SerializeInEnv Prop where
-  serIn e p = compound_ $ kw "and" : fmap (serIn e) p.clauses
+instance SerializeInEnv Conjunction where
+  serIn e p = compound_ $ kw "and" : fmap (serIn e) p.props
 \end{code}
 
 \ignore{
@@ -81,13 +81,13 @@ instance DeserializeInEnv Equation where
     [t, l, r] -> Equation <$> deser t <*> deserIn e l <*> deserIn e r
     args -> wrongLength (Just (loc d)) "arguments to `=`" 3 args
 
-instance DeserializeInEnv Clause where
+instance DeserializeInEnv Prop where
   deserIn e d = case d of
     DCompound (DSimple (DKeyword "=") _ : _) _ -> Equality <$> deserIn e d
     DCompound (DSimple (DSymbol _) _ : _) _ -> Atomic <$> deserIn e d
     _ -> unexpected "a clause (an atom or an equation)" d
 
-instance DeserializeInEnv Prop where
-  deserIn e d = headed "and" d \args -> Prop <$> collect (deserIn e <$> args)
+instance DeserializeInEnv Conjunction where
+  deserIn e d = headed "and" d \args -> Conjunction <$> collect (deserIn e <$> args)
 \end{code}
 }

@@ -168,7 +168,7 @@ elaboratorGoldenTest colnFile =
 {- | Check that printing the FLIR as text, reading it back, and deserializing
 gives back the original FLIR.
 -}
-flirRoundtrip :: String -> FLIR.Schema -> Assertion
+flirRoundtrip :: String -> FLIR.Module -> Assertion
 flirRoundtrip realmName ir = do
   let ds = serMany ir
       src = TL.toStrict (renderLazy (layoutPretty defaultLayoutOptions (vsep (pretty <$> ds))))

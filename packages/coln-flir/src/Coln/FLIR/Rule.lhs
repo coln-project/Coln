@@ -17,7 +17,7 @@ A \defcase{rule} consists of a \defcase{context}, which gives types to a list of
 \begin{code}
 data Rule = Rule
   {  context     ::  Bindings
-  ,  antecedent  ::  Prop
+  ,  antecedent  ::  Conjunction
   ,  consequent  ::  Atom
   }
   deriving (Eq, Show)

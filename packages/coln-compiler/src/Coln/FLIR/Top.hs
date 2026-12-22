@@ -10,5 +10,5 @@ import Coln.SIR.Realm qualified as SIR
 
 import Data.Map.Ordered qualified as OMap
 
-sirToFLIR :: SIR.Realm -> FLIR.Schema
-sirToFLIR r = FLIR.Schema $ OMap.assocs $ fmap flattenGenerator r.generators
+sirToFLIR :: SIR.Realm -> FLIR.Module
+sirToFLIR r = FLIR.Module $ OMap.assocs $ fmap flattenGenerator r.generators

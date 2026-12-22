@@ -16,10 +16,10 @@ library
   exposed-modules:
     Coln.FLIR
     Coln.FLIR.Law
+    Coln.FLIR.Module
     Coln.FLIR.Prop
     Coln.FLIR.Query
     Coln.FLIR.Rule
-    Coln.FLIR.Schema
     Coln.FLIR.Table
     Coln.FLIR.Term
     Coln.FLIR.ValType

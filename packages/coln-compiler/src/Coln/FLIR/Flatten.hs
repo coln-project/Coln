@@ -38,25 +38,25 @@ concatTerms vs = toList $ go vs BwdNil
   go (Bundle d : rest) vs' = go rest (go (toList d.values) vs')
   go (Erased : rest) vs' = go rest vs'
 
-type PropBuilder = DList V.Clause
+type ConjBuilder = DList V.Prop
 
-single :: V.Clause -> PropBuilder
+single :: V.Prop -> ConjBuilder
 single = DList.singleton
 
-buildProp :: PropBuilder -> V.Prop
-buildProp = V.Prop . DList.toList
+buildConj :: ConjBuilder -> V.Conjunction
+buildConj = V.Conjunction . DList.toList
 
 data AuxilaryVars = AuxilaryVars
   { vars :: Bwd V.Binding
   , numVars :: Int
-  , props :: PropBuilder
+  , props :: ConjBuilder
   , usedRoots :: Set.Set Name
   }
 
 newtype FlatM a = FlatM {unFlatM :: State AuxilaryVars a}
   deriving (Functor, Applicative, Monad, MonadState AuxilaryVars)
 
-runFlatM :: FlatM a -> (a, [V.Binding], PropBuilder)
+runFlatM :: FlatM a -> (a, [V.Binding], ConjBuilder)
 runFlatM action = do
   let (x, aux) = runState action.unFlatM (AuxilaryVars BwdNil 0 mempty Set.empty)
   (x, toList aux.vars, aux.props)
@@ -97,7 +97,7 @@ absName :: S.Abs a -> Maybe Name
 absName (S.Abs mx _) = mx
 absName (S.AbsConst _) = Nothing
 
-assert :: PropBuilder -> FlatM ()
+assert :: ConjBuilder -> FlatM ()
 assert ps = modify (\aux -> aux{props = aux.props <> ps})
 
 class Flatten a b | a -> b where
@@ -124,7 +124,7 @@ instance Flatten (S.El Set) Terms where
     S.Lit l -> pure $ Scalar $ V.LitPrim l
     S.Erased -> pure Erased
 
-equate :: S.Shape -> Terms -> Terms -> PropBuilder
+equate :: S.Shape -> Terms -> Terms -> ConjBuilder
 equate (S.Scalar ty) v0 v1 = single $ V.Equality $ V.Equation ty (getScalar v0) (getScalar v1)
 equate (S.Tuple fs) v0 v1 =
   mconcat [equate t (proj v0 x) (proj v1 x) | (x, t) <- toList fs]
@@ -136,7 +136,7 @@ instance Flatten S.Atom V.Atom where
     argvs <- traverse (flatten l) args
     pure (V.Atom tn mv (concatTerms argvs))
 
-instance Flatten S.Prop PropBuilder where
+instance Flatten S.Prop ConjBuilder where
   flatten l = \case
     S.PAtom a -> single . V.Atomic <$> flatten l a
     S.PAnd ps -> mconcat <$> traverse (flatten l) (toList ps.values)
@@ -145,7 +145,7 @@ instance Flatten S.Prop PropBuilder where
       v1 <- flatten l t1
       pure $ equate sh v0 v1
 
-instance Flatten [S.Prop] PropBuilder where
+instance Flatten [S.Prop] ConjBuilder where
   flatten l ps = mconcat <$> mapM (flatten l) ps
 
 flattenColumn :: Path -> S.Shape -> [V.Binding]
@@ -168,9 +168,9 @@ flattenTableVariant shapes = \case
   S.Cons -> V.Cons
   S.Union variants -> V.Union (toList variants)
 
-flattenTable :: S.Table -> V.Table
+flattenTable :: S.Table -> V.TableSpec
 flattenTable t =
-  V.Table
+  V.TableSpec
     { V.variant = flattenTableVariant (snd <$> t.columns) t.tableVariant
     , V.columns = flattenColumns t.columns
     }
@@ -192,8 +192,8 @@ flattenLaw r = do
   V.Law
     { V.variant = r.ruleVariant
     , V.context = vars
-    , V.antecedent = buildProp ruleAnte
-    , V.consequent = buildProp ruleCons
+    , V.antecedent = buildConj ruleAnte
+    , V.consequent = buildConj ruleCons
     }
 
 flattenRule :: S.Rule -> V.Rule
@@ -205,7 +205,7 @@ flattenRule r = do
         pure (ante, cons)
   V.Rule
     { V.context = vars
-    , V.antecedent = buildProp (ps <> ante)
+    , V.antecedent = buildConj (ps <> ante)
     , V.consequent = cons
     }
 

@@ -15,7 +15,7 @@ A \defcase{query} is essentially just half of a law or rule. It consists of a co
 \begin{code}
 data Query = Query
   { context :: Bindings
-  , predicate :: Prop
+  , predicate :: Conjunction
   }
   deriving (Eq, Show)
 \end{code}

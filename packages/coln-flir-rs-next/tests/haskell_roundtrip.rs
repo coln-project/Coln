@@ -16,7 +16,7 @@
 
 use coln_flir_rs_next::datum::{Datum, ToData, ToDatum};
 use coln_flir_rs_next::deserialize::{FromData, FromDatum};
-use coln_flir_rs_next::flir::{Query, Schema};
+use coln_flir_rs_next::flir::{Module, Query};
 use coln_flir_rs_next::printer::print_data;
 use coln_flir_rs_next::reader::read_data;
 use coln_flir_rs_next::{print_flir, print_many_flir, read_flir, read_many_flir};
@@ -67,11 +67,11 @@ fn golden_flir_blocks() -> Vec<(PathBuf, String)> {
     blocks
 }
 
-/// Check that `src` reads as a schema that prints back as `src`, and that the
-/// schema survives conversion to data and back.
-fn check_schema(what: &str, src: &str) {
-    let schema: Schema = read_flir(src).unwrap_or_else(|e| panic!("{what}: {e}"));
-    let printed = print_flir(&schema);
+/// Check that `src` reads as a module that prints back as `src`, and that the
+/// module survives conversion to data and back.
+fn check_module(what: &str, src: &str) {
+    let module: Module = read_flir(src).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let printed = print_flir(&module);
     if printed != src {
         let line = printed
             .lines()
@@ -94,12 +94,12 @@ fn check_schema(what: &str, src: &str) {
                 .join("\n"),
         );
     }
-    let data = schema.to_data();
-    assert_eq!(Schema::from_data(&data).as_ref(), Ok(&schema), "{what}");
+    let data = module.to_data();
+    assert_eq!(Module::from_data(&data).as_ref(), Ok(&module), "{what}");
 }
 
 /// Check that `src` reads as a bunch of queries that prints back as `src`, and
-/// that the schema survives conversion to data and back.
+/// that the queries survive conversion to data and back.
 fn check_queries(what: &str, src: &str) {
     let queries: Vec<Query> = read_many_flir(src).unwrap_or_else(|e| panic!("{what}: {e}"));
     let printed = print_many_flir(&queries);
@@ -143,14 +143,14 @@ fn compiler_golden_flir_roundtrips() {
         blocks.len()
     );
     for (file, block) in &blocks {
-        check_schema(&file.display().to_string(), block);
+        check_module(&file.display().to_string(), block);
     }
 }
 
 #[test]
-fn schema_corpus_roundtrips() {
-    let src = corpus("corpus-schema.flir");
-    check_schema("corpus-schema.flir", &src);
+fn module_corpus_roundtrips() {
+    let src = corpus("corpus-module.flir");
+    check_module("corpus-module.flir", &src);
 }
 
 #[test]

@@ -195,15 +195,15 @@ pub struct Equation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Clause {
+pub enum Prop {
     Atomic(Atom),
     Equality(Equation),
 }
 
 /// A conjunction of clauses
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Prop {
-    pub clauses: Vec<Clause>,
+pub struct Conjunction {
+    pub props: Vec<Prop>,
 }
 
 impl ToDatumIn for Atom {
@@ -270,44 +270,44 @@ impl FromDatumIn for Equation {
     }
 }
 
-impl ToDatumIn for Clause {
+impl ToDatumIn for Prop {
     fn to_datum_in(&self, env: &Env) -> Datum {
         match self {
-            Clause::Atomic(a) => a.to_datum_in(env),
-            Clause::Equality(e) => e.to_datum_in(env),
+            Prop::Atomic(a) => a.to_datum_in(env),
+            Prop::Equality(e) => e.to_datum_in(env),
         }
     }
 }
 
-impl FromDatumIn for Clause {
+impl FromDatumIn for Prop {
     fn from_datum_in<L: Clone>(env: &Env, d: &Datum<L>) -> Result<Self, L> {
         match d {
-            _ if is_headed_by(d, "=") => Ok(Clause::Equality(Equation::from_datum_in(env, d)?)),
+            _ if is_headed_by(d, "=") => Ok(Prop::Equality(Equation::from_datum_in(env, d)?)),
             Datum::Compound(xs, _)
                 if matches!(xs.first(), Some(Datum::Simple(SimpleDatum::Symbol(_), _))) =>
             {
-                Ok(Clause::Atomic(Atom::from_datum_in(env, d)?))
+                Ok(Prop::Atomic(Atom::from_datum_in(env, d)?))
             }
             _ => unexpected("a clause (an atom or an equation)", d),
         }
     }
 }
 
-impl ToDatumIn for Prop {
+impl ToDatumIn for Conjunction {
     fn to_datum_in(&self, env: &Env) -> Datum {
         let mut xs = vec![kw("and")];
-        xs.extend(self.clauses.iter().map(|c| c.to_datum_in(env)));
+        xs.extend(self.props.iter().map(|c| c.to_datum_in(env)));
         compound(xs)
     }
 }
 
-impl FromDatumIn for Prop {
+impl FromDatumIn for Conjunction {
     fn from_datum_in<L: Clone>(env: &Env, d: &Datum<L>) -> Result<Self, L> {
         let (_, args) = headed(d, &["and"])?;
-        Ok(Prop {
-            clauses: args
+        Ok(Conjunction {
+            props: args
                 .iter()
-                .map(|c| Clause::from_datum_in(env, c))
+                .map(|c| Prop::from_datum_in(env, c))
                 .collect::<Result<_, L>>()?,
         })
     }
@@ -319,7 +319,7 @@ impl FromDatumIn for Prop {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Rule {
     pub context: Bindings,
-    pub antecedent: Prop,
+    pub antecedent: Conjunction,
     pub consequent: Atom,
 }
 
@@ -342,7 +342,7 @@ impl FromData for Rule {
         let context = Bindings::from_datum(c)?;
         let env = bindings_to_env(&context);
         Ok(Rule {
-            antecedent: Prop::from_datum_in(&env, a)?,
+            antecedent: Conjunction::from_datum_in(&env, a)?,
             consequent: Atom::from_datum_in(&env, k)?,
             context,
         })
@@ -361,8 +361,8 @@ pub enum LawVariant {
 pub struct Law {
     pub variant: LawVariant,
     pub context: Bindings,
-    pub antecedent: Prop,
-    pub consequent: Prop,
+    pub antecedent: Conjunction,
+    pub consequent: Conjunction,
 }
 
 impl ToDatum for LawVariant {
@@ -405,8 +405,8 @@ impl FromData for Law {
         let env = bindings_to_env(&context);
         Ok(Law {
             variant,
-            antecedent: Prop::from_datum_in(&env, a)?,
-            consequent: Prop::from_datum_in(&env, k)?,
+            antecedent: Conjunction::from_datum_in(&env, a)?,
+            consequent: Conjunction::from_datum_in(&env, k)?,
             context,
         })
     }
@@ -430,7 +430,7 @@ pub enum TableVariant {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Table {
+pub struct TableSpec {
     pub variant: TableVariant,
     pub columns: Bindings,
 }
@@ -489,37 +489,37 @@ impl FromDatum for TableVariant {
     }
 }
 
-impl ToData for Table {
+impl ToData for TableSpec {
     fn to_data(&self) -> Vec<Datum> {
         vec![self.variant.to_datum(), self.columns.to_datum()]
     }
 }
 
-impl FromData for Table {
+impl FromData for TableSpec {
     fn from_data<L: Clone>(ds: &[Datum<L>]) -> Result<Self, L> {
         let [v, cs] = ds else {
             return wrong_length(None, "elements in a table declaration", 2, ds);
         };
-        Ok(Table {
+        Ok(TableSpec {
             variant: TableVariant::from_datum(v)?,
             columns: Bindings::from_datum(cs)?,
         })
     }
 }
 
-// Schemas
+// Modules
 //------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DeclarationBody {
-    Table(Table),
+    Table(TableSpec),
     Rule(Rule),
     Law(Law),
 }
 
 /// A list of named declarations
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
-pub struct Schema {
+pub struct Module {
     pub declarations: Vec<(Symbol, DeclarationBody)>,
 }
 
@@ -541,7 +541,7 @@ fn decl_from_datum<L: Clone>(d: &Datum<L>) -> Result<(Symbol, DeclarationBody), 
     };
     let name = de::symbol(x)?;
     let body = match k {
-        "table" => Table::from_data(body).map(DeclarationBody::Table),
+        "table" => TableSpec::from_data(body).map(DeclarationBody::Table),
         "rule" => Rule::from_data(body).map(DeclarationBody::Rule),
         _ => Law::from_data(body).map(DeclarationBody::Law),
     }
@@ -549,7 +549,7 @@ fn decl_from_datum<L: Clone>(d: &Datum<L>) -> Result<(Symbol, DeclarationBody), 
     Ok((name, body))
 }
 
-impl ToData for Schema {
+impl ToData for Module {
     fn to_data(&self) -> Vec<Datum> {
         self.declarations
             .iter()
@@ -558,9 +558,9 @@ impl ToData for Schema {
     }
 }
 
-impl FromData for Schema {
+impl FromData for Module {
     fn from_data<L: Clone>(ds: &[Datum<L>]) -> Result<Self, L> {
-        Ok(Schema {
+        Ok(Module {
             declarations: ds.iter().map(decl_from_datum).collect::<Result<_, L>>()?,
         })
     }
@@ -572,7 +572,7 @@ impl FromData for Schema {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Query {
     pub context: Bindings,
-    pub predicate: Prop,
+    pub predicate: Conjunction,
 }
 
 impl ToDatum for Query {
@@ -592,7 +592,7 @@ impl FromDatum for Query {
             [c, p] => {
                 let context = Bindings::from_datum(c)?;
                 let e = bindings_to_env(&context);
-                let predicate = Prop::from_datum_in(&e, p)?;
+                let predicate = Conjunction::from_datum_in(&e, p)?;
                 Ok(Query { context, predicate })
             }
             args => wrong_length(Some(d), "body of `query`", 2, args),

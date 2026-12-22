@@ -53,33 +53,33 @@ main =
           , testProperty "LawVariant" $ roundtrip @LawVariant
           , testProperty "Term" $ forAllShrink genScoped shrinkScoped \(Scoped bs t) ->
               roundtripIn bs (t :: Term)
-          , testProperty "Prop" $ forAllShrink genScoped shrinkScoped \(Scoped bs p) ->
-              roundtripIn bs (p :: Prop)
+          , testProperty "Conjunction" $ forAllShrink genScoped shrinkScoped \(Scoped bs p) ->
+              roundtripIn bs (p :: Conjunction)
           , testProperty "Atom" $ forAllShrink genScoped shrinkScoped \(Scoped bs a) ->
               roundtripIn bs (a :: Atom)
-          , testProperty "Table" $ roundtripMany @Table
+          , testProperty "TableSpec" $ roundtripMany @TableSpec
           , testProperty "Rule" $ roundtripMany @Rule
           , testProperty "Law" $ roundtripMany @Law
-          , testProperty "Schema" $ roundtripMany @Schema
-          , testProperty "Query" $ roundtripMany @Schema
+          , testProperty "Module" $ roundtripMany @Module
+          , testProperty "Query" $ roundtripMany @Module
           ]
       , localOption (QuickCheckTests 2000) $
           testGroup
             "ser . deser = Just, on mutated data"
-            [ testProperty "Schema" $
-                forAll (arbitrary @Schema >>= mutateMany . serMany) \ds ->
-                  canonical (deserMany ds :: Deser () Schema) serMany ds
+            [ testProperty "Module" $
+                forAll (arbitrary @Module >>= mutateMany . serMany) \ds ->
+                  canonical (deserMany ds :: Deser () Module) serMany ds
             , testProperty "Binding" $
                 forAll (arbitrary @Binding >>= mutate . ser) \d ->
                   canonical (deser d :: Deser () Binding) ser d
             , testProperty "TableVariant" $
                 forAll (arbitrary @TableVariant >>= mutate . ser) \d ->
                   canonical (deser d :: Deser () TableVariant) ser d
-            , testProperty "Prop" $
-                forAll genScoped \(Scoped bs (p :: Prop)) -> do
+            , testProperty "Conjunction" $
+                forAll genScoped \(Scoped bs (p :: Conjunction)) -> do
                   let e = bindingsToEnv bs
                   forAll (mutate (serIn e p)) \d ->
-                    canonical (deserIn e d :: Deser () Prop) (serIn e) d
+                    canonical (deserIn e d :: Deser () Conjunction) (serIn e) d
             ]
       , testGroup
           "reader"
@@ -100,13 +100,13 @@ main =
                     | d <- concatMap subdata parsed
                     , Just sl <- [spanLocator f (loc d)]
                     ]
-          , testProperty "Schema through text" \(Layout w) (schema :: Schema) -> do
-              let src = printData w (serMany schema)
+          , testProperty "Module through text" \(Layout w) (mod :: Module) -> do
+              let src = printData w (serMany mod)
                   f = newFile "test" src
               counterexample (T.unpack src) case parseText src of
                 Left e -> counterexample (show e) False
                 Right ds -> case runDeser (spanLocator f) (deserMany ds) of
-                  ([], Just schema') -> schema' === schema
+                  ([], Just mod') -> mod' === mod
                   (diags, _) -> counterexample (render diags) False
           , testCase "extreme integers" do
               parseText "-9223372036854775808 9223372036854775807 -0"
@@ -154,10 +154,10 @@ main =
           ]
       , testGroup
           "corpus (read by the coln-flir-rs-next tests)"
-          [ goldenVsString "schema" "test/golden/corpus-schema.flir" $
+          [ goldenVsString "module" "test/golden/corpus-module.flir" $
               pure $
                 corpusFile $
-                  serMany schemaCorpus
+                  serMany moduleCorpus
           , goldenVsString "data" "test/golden/corpus-data.sexp" $
               pure $
                 corpusFile dataCorpus
@@ -165,9 +165,9 @@ main =
               pure $
                 corpusFile $
                   ser <$> queryCorpus
-          , testCase "schema corpus roundtrips" $
-              case runDeser noLocation (deserMany (serMany schemaCorpus)) of
-                ([], Just s) -> s == schemaCorpus @? "different schema"
+          , testCase "module corpus roundtrips" $
+              case runDeser noLocation (deserMany (serMany moduleCorpus)) of
+                ([], Just s) -> s == moduleCorpus @? "different module"
                 (diags, _) -> assertFailure (render diags)
           , testCase "query corpus roundtrips" $
               case runDeser noLocation (traverse deser (ser <$> queryCorpus)) of
@@ -198,7 +198,7 @@ main =
                 located1 (compoundL [kwL "primarykey", intL 1, intL 2])
           , testCase "errors in independent declarations are all reported" $ do
               let decl x = compoundL [kwL "table", symL x, kwL "bogus", compoundL []]
-                  (diags, r) = runDeser testLocator (deserMany @Schema (located [decl "a", decl "b"]))
+                  (diags, r) = runDeser testLocator (deserMany @Module (located [decl "a", decl "b"]))
               assertBool "should fail" (null r)
               length diags @?= 2
           ]
@@ -247,9 +247,9 @@ canonical m s d = case runDeser noLocation m of
 the Rust implementation (coln-flir-rs-next) can check that it reads and prints it
 identically. Regenerate with @cabal test coln-flir --test-options=--accept@.
 -}
-schemaCorpus :: Schema
-schemaCorpus =
-  Schema $ concatMap (.declarations) $ unGen (vectorOf 60 (arbitrary @Schema)) (mkQCGen 2026) 20
+moduleCorpus :: Module
+moduleCorpus =
+  Module $ concatMap (.declarations) $ unGen (vectorOf 60 (arbitrary @Module)) (mkQCGen 2026) 20
 
 dataCorpus :: Data ()
 dataCorpus = unGen (vectorOf 300 arbitrary) (mkQCGen 2027) 30
@@ -402,9 +402,9 @@ instance Arbitrary TableVariant where
 instance Arbitrary LawVariant where
   arbitrary = elements [Enforced, Monitored]
 
-instance Arbitrary Table where
+instance Arbitrary TableSpec where
   -- Columns are never referred to by name, so they may have duplicate names.
-  arbitrary = Table <$> arbitrary <*> arbitrary
+  arbitrary = TableSpec <$> arbitrary <*> arbitrary
 
 -- | Bindings with distinct names, so that variables are unambiguous.
 genContext :: Gen Bindings
@@ -425,11 +425,11 @@ instance GenIn Atom where
 instance GenIn Equation where
   genIn n = Equation <$> arbitrary <*> genIn n <*> genIn n
 
-instance GenIn Clause where
+instance GenIn Prop where
   genIn n = oneof [Atomic <$> genIn n, Equality <$> genIn n]
 
-instance GenIn Prop where
-  genIn n = Prop <$> scale (`div` 2) (listOf (genIn n))
+instance GenIn Conjunction where
+  genIn n = Conjunction <$> scale (`div` 2) (listOf (genIn n))
 
 data Scoped a = Scoped Bindings a
   deriving (Show)
@@ -456,8 +456,8 @@ instance Arbitrary DeclarationBody where
   arbitrary =
     oneof [DeclareTable <$> arbitrary, DeclareRule <$> arbitrary, DeclareLaw <$> arbitrary]
 
-instance Arbitrary Schema where
-  arbitrary = Schema <$> scale (`div` 3) arbitrary
+instance Arbitrary Module where
+  arbitrary = Module <$> scale (`div` 3) arbitrary
 
 instance Arbitrary Query where
   arbitrary = do

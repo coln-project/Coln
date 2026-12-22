@@ -20,8 +20,8 @@ Unlike a rule, the consequent of a law is an arbitrary proposition, not just an 
 data Law = Law
   {  variant     ::  LawVariant
   ,  context     ::  Bindings
-  ,  antecedent  ::  Prop
-  ,  consequent  ::  Prop
+  ,  antecedent  ::  Conjunction
+  ,  consequent  ::  Conjunction
   }
   deriving (Eq, Show)
   
