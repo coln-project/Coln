@@ -56,8 +56,11 @@
           fnotation = colnHaskellPackages.callPackage ./packages/fnotation {
             inherit diagnostician;
           };
+          coln-flir = colnHaskellPackages.callPackage ./packages/coln-flir {
+            inherit diagnostician;
+          };
           coln-compiler = colnHaskellPackages.callPackage ./packages/coln-compiler {
-            inherit diagnostician fnotation;
+            inherit diagnostician fnotation coln-flir;
           };
           coln-repl = colnHaskellPackages.callPackage ./packages/coln-repl {
             inherit coln-compiler diagnostician diagnostician-terminal fnotation;
