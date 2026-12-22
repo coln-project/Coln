@@ -14,10 +14,6 @@ common warnings
 library
   import: warnings
   exposed-modules:
-    SExp.Printer
-    SExp.Reader
-    SExp.Datum
-    SExp.Deserialize
     Coln.FLIR
     Coln.FLIR.Law
     Coln.FLIR.Prop
@@ -26,6 +22,10 @@ library
     Coln.FLIR.Table
     Coln.FLIR.Term
     Coln.FLIR.ValType
+    SExp.Datum
+    SExp.Deserialize
+    SExp.Printer
+    SExp.Reader
 
   default-extensions:
     BlockArguments
@@ -60,14 +60,14 @@ library
     -Wno-orphans
 
   build-depends:
-                base ^>=4.21.1.0,
-                base64,
-                bytestring,
-                diagnostician,
-                flatparse,
-                prettyprinter,
-                text,
-                vector
+    base ^>=4.21.1.0,
+    base64,
+    bytestring,
+    diagnostician,
+    flatparse,
+    prettyprinter,
+    text,
+    vector,
 
   hs-source-dirs: src
   default-language: GHC2024
@@ -84,17 +84,18 @@ test-suite coln-flir-test
     BlockArguments
     OverloadedRecordDot
     OverloadedStrings
+
   ghc-options: -Wno-orphans
   build-depends:
-                base ^>=4.21.1.0,
-                bytestring,
-                coln-flir,
-                diagnostician,
-                flatparse,
-                prettyprinter,
-                QuickCheck,
-                tasty,
-                tasty-golden,
-                tasty-hunit,
-                tasty-quickcheck,
-                text
+    QuickCheck,
+    base ^>=4.21.1.0,
+    bytestring,
+    coln-flir,
+    diagnostician,
+    flatparse,
+    prettyprinter,
+    tasty,
+    tasty-golden,
+    tasty-hunit,
+    tasty-quickcheck,
+    text,

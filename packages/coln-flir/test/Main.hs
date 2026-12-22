@@ -6,38 +6,38 @@ module Main (main) where
 
 import Coln.FLIR
 import Data.ByteString qualified as BS
-import Data.List (nubBy)
+import Data.ByteString.Lazy qualified as LBS
 import Data.Function (on)
+import Data.Functor (void)
+import Data.IORef (newIORef, readIORef)
+import Data.List (nubBy)
 import Data.Text (Text)
 import Data.Text qualified as T
-import Diagnostician
-import Data.Functor (void)
-import FlatParse.Basic qualified as FP
-import Data.IORef (newIORef, readIORef)
 import Data.Text.Encoding (encodeUtf8)
-import Prettyprinter
-  ( Doc
-  , LayoutOptions (..)
-  , PageWidth (..)
-  , SimpleDocStream
-  , defaultLayoutOptions
-  , layoutCompact
-  , layoutPretty
-  , pretty
-  , vsep
-  )
+import Diagnostician
+import FlatParse.Basic qualified as FP
+import Prettyprinter (
+  Doc,
+  LayoutOptions (..),
+  PageWidth (..),
+  SimpleDocStream,
+  defaultLayoutOptions,
+  layoutCompact,
+  layoutPretty,
+  pretty,
+  vsep,
+ )
 import Prettyprinter.Render.Text (renderStrict)
 import SExp.Datum
 import SExp.Deserialize
 import SExp.Printer ()
 import SExp.Reader
-import Test.Tasty
-import Test.Tasty.HUnit
 import Test.QuickCheck.Gen (unGen)
 import Test.QuickCheck.Random (mkQCGen)
+import Test.Tasty
 import Test.Tasty.Golden (goldenVsString)
+import Test.Tasty.HUnit
 import Test.Tasty.QuickCheck
-import Data.ByteString.Lazy qualified as LBS
 
 main :: IO ()
 main =
@@ -154,9 +154,12 @@ main =
       , testGroup
           "corpus (read by the coln-flir-rs-next tests)"
           [ goldenVsString "schema" "test/golden/corpus-schema.flir" $
-              pure $ corpusFile $ serMany schemaCorpus
+              pure $
+                corpusFile $
+                  serMany schemaCorpus
           , goldenVsString "data" "test/golden/corpus-data.sexp" $
-              pure $ corpusFile dataCorpus
+              pure $
+                corpusFile dataCorpus
           , testCase "schema corpus roundtrips" $
               case runDeser noLocation (deserMany (serMany schemaCorpus)) of
                 ([], Just s) -> s == schemaCorpus @? "different schema"
@@ -276,9 +279,10 @@ stripped :: Either e (Data l) -> Either e (Data ())
 stripped = fmap (fmap void)
 
 subdata :: Datum l -> [Datum l]
-subdata d = d : case d of
-  DCompound xs _ -> concatMap subdata xs
-  DSimple _ _ -> []
+subdata d =
+  d : case d of
+    DCompound xs _ -> concatMap subdata xs
+    DSimple _ _ -> []
 
 assertReads :: Either SExpError (Data FP.Span) -> [SimpleDatum] -> Assertion
 assertReads r expected = stripped r @?= Right ((`DSimple` ()) <$> expected)
@@ -336,8 +340,9 @@ testFile = newFile "test" (T.replicate 100 "x")
 testLocator :: Int -> Maybe SourceLoc
 testLocator i = Just (SourceLoc testFile (Span i i))
 
--- | Check that deserialization fails with exactly one diagnostic of the given
--- code, located at the datum with the given pre-order index.
+{- | Check that deserialization fails with exactly one diagnostic of the given
+code, located at the datum with the given pre-order index.
+-}
 expectError :: DeserCode -> Int -> (d -> Deser Int a) -> d -> Assertion
 expectError c i m d = case runDeser testLocator (m d) of
   ([diag], Nothing) -> do
@@ -469,7 +474,8 @@ instance Arbitrary (Datum ()) where
       | otherwise =
           frequency
             [ (1, simple)
-            , ( 2
+            ,
+              ( 2
               , do
                   -- split the size among the children, to keep the tree small
                   k <- chooseInt (0, min 8 n)

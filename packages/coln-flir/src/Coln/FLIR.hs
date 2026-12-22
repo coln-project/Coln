@@ -2,15 +2,15 @@
 --
 -- SPDX-License-Identifier: Apache-2.0 OR MIT
 
-module Coln.FLIR
-  ( module Coln.FLIR.Law
-  , module Coln.FLIR.Prop
-  , module Coln.FLIR.Rule
-  , module Coln.FLIR.Schema
-  , module Coln.FLIR.Table
-  , module Coln.FLIR.Term
-  , module Coln.FLIR.ValType
-  )
+module Coln.FLIR (
+  module Coln.FLIR.Law,
+  module Coln.FLIR.Prop,
+  module Coln.FLIR.Rule,
+  module Coln.FLIR.Schema,
+  module Coln.FLIR.Table,
+  module Coln.FLIR.Term,
+  module Coln.FLIR.ValType,
+)
 where
 
 import Coln.FLIR.Law

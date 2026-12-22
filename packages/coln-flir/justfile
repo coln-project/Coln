@@ -1,3 +1,5 @@
+import '../../build-support/haskell.just'
+
 [working-directory: 'doc']
 lhs2tex:
     lhs2TeX --poly spec.lhs -o spec.tex

@@ -14,7 +14,7 @@ check package:
 fix package:
     just -f packages/{{ package }}/justfile fix
 
-check-haskell: (check "coln-compiler") (check "coln-cli") (check "coln-repl") (check "coln-ls") (check "fnotation") (check "diagnostician")
+check-haskell: (check "coln-compiler") (check "coln-flir") (check "coln-cli") (check "coln-repl") (check "coln-ls") (check "fnotation") (check "diagnostician")
 
 check-rust: (check "coln-store") (check "coln-query") (check "coln-batch") (check "coln-flir-rs") (check "coln-flir-rs-next") (check "coln-bouncer")
 
@@ -25,7 +25,7 @@ check-licenses:
 
 check-all: check-haskell check-rust check-typescript
 
-fix-haskell: (fix "coln-compiler") (fix "coln-cli") (fix "coln-repl") (fix "coln-ls") (fix "fnotation") (fix "diagnostician")
+fix-haskell: (fix "coln-flir") (fix "coln-compiler") (fix "coln-cli") (fix "coln-repl") (fix "coln-ls") (fix "fnotation") (fix "diagnostician")
 
 fix-rust: (fix "coln-store") (fix "coln-query") (fix "coln-batch") (fix "coln-flir-rs") (fix "coln-bouncer")
 
