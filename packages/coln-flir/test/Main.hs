@@ -163,7 +163,8 @@ main =
                 corpusFile dataCorpus
           , goldenVsString "queries" "test/golden/corpus-queries.flir" $
               pure $
-                corpusFile $ ser <$> queryCorpus
+                corpusFile $
+                  ser <$> queryCorpus
           , testCase "schema corpus roundtrips" $
               case runDeser noLocation (deserMany (serMany schemaCorpus)) of
                 ([], Just s) -> s == schemaCorpus @? "different schema"

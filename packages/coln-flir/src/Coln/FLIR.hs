@@ -16,8 +16,8 @@ where
 
 import Coln.FLIR.Law
 import Coln.FLIR.Prop
-import Coln.FLIR.Rule
 import Coln.FLIR.Query
+import Coln.FLIR.Rule
 import Coln.FLIR.Schema
 import Coln.FLIR.Table
 import Coln.FLIR.Term
