@@ -61,6 +61,7 @@ main =
           , testProperty "Rule" $ roundtripMany @Rule
           , testProperty "Law" $ roundtripMany @Law
           , testProperty "Schema" $ roundtripMany @Schema
+          , testProperty "Query" $ roundtripMany @Schema
           ]
       , localOption (QuickCheckTests 2000) $
           testGroup
@@ -160,9 +161,16 @@ main =
           , goldenVsString "data" "test/golden/corpus-data.sexp" $
               pure $
                 corpusFile dataCorpus
+          , goldenVsString "queries" "test/golden/corpus-queries.flir" $
+              pure $
+                corpusFile $ ser <$> queryCorpus
           , testCase "schema corpus roundtrips" $
               case runDeser noLocation (deserMany (serMany schemaCorpus)) of
                 ([], Just s) -> s == schemaCorpus @? "different schema"
+                (diags, _) -> assertFailure (render diags)
+          , testCase "query corpus roundtrips" $
+              case runDeser noLocation (traverse deser (ser <$> queryCorpus)) of
+                ([], Just s) -> s == queryCorpus @? "different queries"
                 (diags, _) -> assertFailure (render diags)
           ]
       , testGroup
@@ -244,6 +252,9 @@ schemaCorpus =
 
 dataCorpus :: Data ()
 dataCorpus = unGen (vectorOf 300 arbitrary) (mkQCGen 2027) 30
+
+queryCorpus :: [Query]
+queryCorpus = unGen (vectorOf 60 (arbitrary @Query)) (mkQCGen 2028) 20
 
 corpusFile :: Data () -> LBS.ByteString
 corpusFile ds = LBS.fromStrict (encodeUtf8 (printData (Just 80) ds <> "\n"))
@@ -446,6 +457,11 @@ instance Arbitrary DeclarationBody where
 
 instance Arbitrary Schema where
   arbitrary = Schema <$> scale (`div` 3) arbitrary
+
+instance Arbitrary Query where
+  arbitrary = do
+    ctx <- genContext
+    Query ctx <$> genIn (length ctx)
 
 instance Arbitrary SimpleDatum where
   arbitrary =

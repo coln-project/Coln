@@ -565,3 +565,34 @@ impl FromData for Schema {
         })
     }
 }
+
+
+// Queries
+//------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Query {
+    pub context: Bindings,
+    pub predicate: Prop
+}
+
+impl ToDatum for Query {
+    fn to_datum(&self) -> Datum {
+        let e = bindings_to_env(&self.context);
+        compound(vec![kw("query"), self.context.to_datum(), self.predicate.to_datum_in(&e)])
+    }
+}
+
+impl FromDatum for Query {
+    fn from_datum<L: Clone>(d: &Datum<L>) -> Result<Self, L> {
+        match headed(d, &["query"])?.1 {
+            [c, p] => {
+                let context = Bindings::from_datum(c)?;
+                let e = bindings_to_env(&context);
+                let predicate = Prop::from_datum_in(&e, p)?;
+                Ok(Query { context, predicate })
+            }
+            args => wrong_length(Some(d), "body of `query`", 2, args),
+        }
+    }
+}

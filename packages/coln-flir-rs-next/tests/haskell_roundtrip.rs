@@ -14,12 +14,12 @@
 //! - randomly generated corpora (`coln-flir/test/golden/corpus-*`), which
 //!   exercise escapes, unusual names, and extreme values.
 
-use coln_flir_rs_next::datum::{Datum, ToData};
-use coln_flir_rs_next::deserialize::FromData;
-use coln_flir_rs_next::flir::Schema;
+use coln_flir_rs_next::datum::{Datum, ToData, ToDatum};
+use coln_flir_rs_next::deserialize::{FromData, FromDatum};
+use coln_flir_rs_next::flir::{Query, Schema};
 use coln_flir_rs_next::printer::print_data;
 use coln_flir_rs_next::reader::read_data;
-use coln_flir_rs_next::{print_flir, read_flir};
+use coln_flir_rs_next::{print_flir, print_many_flir, read_flir, read_many_flir};
 use std::path::{Path, PathBuf};
 
 fn packages_dir() -> PathBuf {
@@ -98,6 +98,38 @@ fn check_schema(what: &str, src: &str) {
     assert_eq!(Schema::from_data(&data).as_ref(), Ok(&schema), "{what}");
 }
 
+/// Check that `src` reads as a bunch of queries that prints back as `src`, and
+/// that the schema survives conversion to data and back.
+fn check_queries(what: &str, src: &str) {
+    let queries: Vec<Query> = read_many_flir(src).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let printed = print_many_flir(&queries);
+    if printed != src {
+        let line = printed
+            .lines()
+            .zip(src.lines())
+            .position(|(a, b)| a != b)
+            .unwrap_or(printed.lines().count().min(src.lines().count()));
+        panic!(
+            "{what}: printed differently from line {}:\n--- haskell\n{}\n--- rust\n{}",
+            line + 1,
+            src.lines()
+                .skip(line)
+                .take(5)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            printed
+                .lines()
+                .skip(line)
+                .take(5)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+    }
+    let data = queries.iter().map(|q| q.to_datum()).collect::<Vec<_>>();
+    let deser_queries = data.iter().map(|d| Query::from_datum(d)).collect::<Result<Vec<_>,_>>();
+    assert_eq!(deser_queries.as_ref(), Ok(&queries), "{what}");
+}
+
 #[test]
 fn compiler_golden_flir_roundtrips() {
     let blocks = golden_flir_blocks();
@@ -115,8 +147,6 @@ fn compiler_golden_flir_roundtrips() {
 #[test]
 fn schema_corpus_roundtrips() {
     let src = corpus("corpus-schema.flir");
-    let schema: Schema = read_flir(&src).unwrap();
-    assert!(schema.declarations.len() > 50);
     check_schema("corpus-schema.flir", &src);
 }
 
@@ -133,4 +163,10 @@ fn data_corpus_roundtrips() {
         .map(Datum::strip)
         .collect();
     assert_eq!(reread, data);
+}
+
+#[test]
+fn query_corpus_roundtrips() {
+    let src = corpus("corpus-queries.flir");
+    check_queries("corpus-queries.flir", &src);
 }

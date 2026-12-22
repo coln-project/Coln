@@ -18,6 +18,7 @@ library
     Coln.FLIR.Law
     Coln.FLIR.Prop
     Coln.FLIR.Rule
+    Coln.FLIR.Query
     Coln.FLIR.Schema
     Coln.FLIR.Table
     Coln.FLIR.Term

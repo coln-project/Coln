@@ -37,8 +37,8 @@ mod letter_table;
 pub mod printer;
 pub mod reader;
 
-use datum::ToData;
-use deserialize::{DeserError, FromData};
+use datum::{ToData, ToDatum};
+use deserialize::{DeserError, FromData, FromDatum};
 use reader::{SExpError, Span};
 
 /// An error from [`read_flir`].
@@ -57,8 +57,20 @@ pub fn read_flir<T: FromData>(src: &str) -> Result<T, ReadError> {
     Ok(T::from_data(&data)?)
 }
 
+/// Read a bunch of FLIR from its textual representation
+pub fn read_many_flir<T: FromDatum>(src: &str) -> Result<Vec<T>, ReadError> {
+    let data = reader::read_data(src)?;
+    Ok(data.iter().map(T::from_datum).collect::<Result<Vec<T>, DeserError<Span>>>()?)
+}
+
 /// Print FLIR (for example a [`Schema`](flir::Schema)) as text, in the same
 /// way as the Haskell implementation.
 pub fn print_flir<T: ToData>(x: &T) -> String {
     printer::print_data(&x.to_data())
+}
+
+/// Print FLIR (for example a [`Schema`](flir::Schema)) as text, in the same
+/// way as the Haskell implementation.
+pub fn print_many_flir<T: ToDatum>(xs: &[T]) -> String {
+    printer::print_data(&xs.iter().map(|x| x.to_datum()).collect::<Vec<_>>())
 }

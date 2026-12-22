@@ -20,3 +20,6 @@ In this section, we give an overview of the basic abstract syntax trees that mak
 
 \subsection{Laws} \label{sec:laws}
 %include ../src/Coln/FLIR/Law.lhs
+
+\subsection{Queries} \label{sec:queries}
+%include ../src/Coln/FLIR/Query.lhs
