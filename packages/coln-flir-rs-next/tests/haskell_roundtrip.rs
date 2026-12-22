@@ -126,7 +126,10 @@ fn check_queries(what: &str, src: &str) {
         );
     }
     let data = queries.iter().map(|q| q.to_datum()).collect::<Vec<_>>();
-    let deser_queries = data.iter().map(|d| Query::from_datum(d)).collect::<Result<Vec<_>,_>>();
+    let deser_queries = data
+        .iter()
+        .map(Query::from_datum)
+        .collect::<Result<Vec<_>, _>>();
     assert_eq!(deser_queries.as_ref(), Ok(&queries), "{what}");
 }
 

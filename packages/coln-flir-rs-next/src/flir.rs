@@ -566,20 +566,23 @@ impl FromData for Schema {
     }
 }
 
-
 // Queries
 //------------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Query {
     pub context: Bindings,
-    pub predicate: Prop
+    pub predicate: Prop,
 }
 
 impl ToDatum for Query {
     fn to_datum(&self) -> Datum {
         let e = bindings_to_env(&self.context);
-        compound(vec![kw("query"), self.context.to_datum(), self.predicate.to_datum_in(&e)])
+        compound(vec![
+            kw("query"),
+            self.context.to_datum(),
+            self.predicate.to_datum_in(&e),
+        ])
     }
 }
 

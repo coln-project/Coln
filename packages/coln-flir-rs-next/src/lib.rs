@@ -60,7 +60,10 @@ pub fn read_flir<T: FromData>(src: &str) -> Result<T, ReadError> {
 /// Read a bunch of FLIR from its textual representation
 pub fn read_many_flir<T: FromDatum>(src: &str) -> Result<Vec<T>, ReadError> {
     let data = reader::read_data(src)?;
-    Ok(data.iter().map(T::from_datum).collect::<Result<Vec<T>, DeserError<Span>>>()?)
+    Ok(data
+        .iter()
+        .map(T::from_datum)
+        .collect::<Result<Vec<T>, DeserError<Span>>>()?)
 }
 
 /// Print FLIR (for example a [`Schema`](flir::Schema)) as text, in the same
