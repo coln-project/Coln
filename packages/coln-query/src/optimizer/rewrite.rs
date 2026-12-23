@@ -68,9 +68,10 @@ use crate::{
         stmt::{BlockStmt, ExprStmt, Stmt, StmtVisitorOwn, VarStmt},
     },
     relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-        EquiJoinExpr, FixedPointIterExpr, JoinVariable, MultiWayEquiJoinExpr, OutputExpr,
-        ProjectionExpr, RelExpr, RelExprVisitorOwn, RelKind, SelectionExpr, SourceExpr, UnionExpr,
+        Aggregate, AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr,
+        DifferenceExpr, DistinctExpr, EquiJoinExpr, ExtremumAggregate, FixedPointIterExpr,
+        JoinVariable, MultiWayEquiJoinExpr, OutputExpr, ProjectionExpr, RelExpr, RelExprVisitorOwn,
+        RelKind, SelectionExpr, SourceExpr, UnionExpr,
     },
 };
 
@@ -270,6 +271,33 @@ impl Rewriter<'_> {
         attributes
             .map(|attributes| self.attributes(attributes))
             .transpose()
+    }
+
+    fn aggregates(
+        &mut self,
+        aggregates: Vec<(String, Aggregate)>,
+    ) -> VisitorResult<Vec<(String, Aggregate)>> {
+        aggregates
+            .into_iter()
+            .map(|(name, aggregate)| Ok((name, self.aggregate(aggregate)?)))
+            .collect()
+    }
+
+    fn aggregate(&mut self, aggregate: Aggregate) -> VisitorResult<Aggregate> {
+        Ok(match aggregate {
+            Aggregate::Sum { argument, result } => Aggregate::Sum {
+                argument: self.child(argument)?,
+                result,
+            },
+            Aggregate::Extremum(extremum) => Aggregate::Extremum(ExtremumAggregate {
+                order: extremum
+                    .order
+                    .into_iter()
+                    .map(|(expr, direction)| Ok((self.child(expr)?, direction)))
+                    .collect::<VisitorResult<_>>()?,
+                yields: extremum.yields,
+            }),
+        })
     }
 
     fn join_variables(&mut self, on: Vec<JoinVariable>) -> VisitorResult<Vec<JoinVariable>> {
@@ -488,13 +516,22 @@ impl RelExprVisitorOwn<VisitorResult<Expr>, ()> for Rewriter<'_> {
         self.offer(expr.into(), Direction::BottomUp)
     }
 
+    fn visit_aggregate_expr(
+        &mut self,
+        mut expr: Box<AggregateExpr>,
+        _ctx: (),
+    ) -> VisitorResult<Expr> {
+        expr.relation = self.child(expr.relation)?;
+        expr.group_by = self.attributes(expr.group_by)?;
+        expr.aggregates = self.aggregates(expr.aggregates)?;
+        self.offer(expr.into(), Direction::BottomUp)
+    }
+
     fn visit_fixed_point_iter_expr(
         &mut self,
         mut expr: Box<FixedPointIterExpr>,
         _ctx: (),
     ) -> VisitorResult<Expr> {
-        // Named initializers are shaped like projection attributes.
-        expr.accumulators = self.attributes(expr.accumulators)?;
         expr.step.stmts = self.stmts(expr.step.stmts)?;
         self.offer(expr.into(), Direction::BottomUp)
     }

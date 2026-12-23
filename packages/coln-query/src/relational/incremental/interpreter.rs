@@ -4,6 +4,7 @@
 
 use super::super::relation::{Relation, RelationRef, TupleValue};
 use super::operators::{
+    aggregate::aggregate_helper,
     coalesce::coalesce_helper,
     projection::{ProjectionStrategy, projection_helper},
     reindex::reindex_helper,
@@ -26,9 +27,9 @@ use crate::{
     },
     relational::catalog::SourceSchemas,
     relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-        EquiJoinExpr, FixedPointIterExpr, OutputExpr, OutputKind, ProjectionExpr, RelExpr,
-        RelExprVisitor, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
+        AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
+        DistinctExpr, EquiJoinExpr, FixedPointIterExpr, OutputExpr, OutputKind, ProjectionExpr,
+        RelExpr, RelExprVisitor, SelectionExpr, SinkId, SourceExpr, SourceId, UnionExpr,
     },
     relational::incremental::dbsp::{
         DbspError, DbspInputs, DbspOutput, NestedCircuit, OrdIndexedNestedStream, RootCircuit,
@@ -696,6 +697,19 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
         )))
     }
 
+    fn visit_aggregate_expr(&mut self, expr: &AggregateExpr, ctx: VisitorCtx) -> ExprVisitorResult {
+        let relation = self
+            .visit_expr(&expr.relation, ctx)
+            .and_then(|value| assert_type!(value, Value::Relation))?;
+        let (schema, aggregated) = aggregate_helper(
+            relation.borrow().as_dbsp(),
+            expr,
+            ctx.environment,
+            self.engine.clone(),
+        )?;
+        Ok(Value::Relation(new_relation(schema, aggregated)))
+    }
+
     fn visit_fixed_point_iter_expr(
         &mut self,
         expr: &FixedPointIterExpr,
@@ -711,22 +725,13 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
             ));
         }
 
-        // Each accumulator's initial value, as the root stream seeding it and
-        // the schema it fixes for the accumulator. The values are coalesced,
-        // since the result is a union of each with what the step accumulates.
-        let seeds = expr
+        // Each accumulator's schema. An accumulator is fed back from the step,
+        // which yields coalesced relations, so it is coalesced, too.
+        let schemas: Vec<StreamSchema> = expr
             .accumulators
             .iter()
-            .map(|(_, init)| {
-                let init = self
-                    .visit_expr(init, ctx)
-                    .and_then(|value| assert_type!(value, Value::Relation))
-                    .map(coalesce_helper)?;
-                let init = init.borrow();
-                let init = init.as_dbsp();
-                Ok((init.stream().clone(), init.schema().clone()))
-            })
-            .collect::<Result<Vec<(StreamWrapper, StreamSchema)>, BuildError>>()?;
+            .map(|(_, schema)| StreamSchema::from(schema))
+            .collect();
 
         // A source or constant referenced inside the step needs no special
         // handling: Adding a root node once a nested circuit is under
@@ -751,29 +756,27 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
         // is closed.
         let mut step_error: Option<BuildError> = None;
         let root_circuit = self.root_circuit.clone();
-        // One recursive stream per accumulator, all of the same type, so their
-        // number need only be known at runtime.
+        // One recursive stream per accumulator, all of the same (Rust) type
+        // with the arity only known at runtime. DBSP starts every recursive
+        // stream out empty and feeds back what the step yields, after making
+        // it a set. That is exactly the semantics of a `FixedPointIterExpr`,
+        // so the accumulators are the recursive streams as they are.
         let accumulated = root_circuit
             .recursive_dynamic(
-                seeds.len(),
+                schemas.len(),
                 |nested_circuit, accs: Vec<OrdIndexedNestedStream>| {
                     // Enter the step: any outer relation the body reaches (an outer
                     // variable or a `SourceExpr`) is now `delta0`'d into this nested
-                    // circuit on first use — see `visit_var_expr`/`visit_source_expr`.
+                    // circuit on first use (see `visit_var_expr`/`visit_source_expr`).
                     self.step = Some(StepContext {
                         nested_circuit: nested_circuit.clone(),
                         imports: HashMap::new(),
                     });
-                    // The accumulators are the sole step-local bindings: each one's
-                    // initial value `delta0`'d in, plus its recursive feedback.
-                    // delta0 does not alter the schema.
-                    let accumulators: Vec<RelationRef> = seeds
+                    // The accumulators are the sole step-local bindings.
+                    let accumulators: Vec<RelationRef> = schemas
                         .iter()
                         .zip(&accs)
-                        .map(|((init, schema), acc)| {
-                            let accumulator = init.delta0(nested_circuit).plus(&acc.clone().into());
-                            new_relation(schema.clone(), accumulator)
-                        })
+                        .map(|(schema, acc)| new_relation(schema.clone(), acc.clone().into()))
                         .collect();
                     let result = self.visit_block(&expr.step.stmts, ctx, move |environment| {
                         // In declaration order, which is the order the resolver
@@ -785,12 +788,12 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
                     // Leave the step before propagating so the state is correct for
                     // any sibling code walked after this fixed point.
                     self.step = None;
-                    match result.and_then(|value| yield_step_streams(value, &seeds)) {
+                    match result.and_then(|value| yield_step_streams(value, &schemas)) {
                         Ok(streams) => Ok(streams),
                         Err(error) => {
                             // Stash the real cause and hand back the prior
-                            // accumulators as inert placeholders; we bail out right
-                            // after `recursive_dynamic` returns.
+                            // accumulators as inert placeholders; we bail out
+                            // right after `recursive_dynamic` returns.
                             step_error = Some(error);
                             Ok(accs)
                         }
@@ -804,51 +807,50 @@ impl<E: RowScalarEngine> RelExprVisitor<ExprVisitorResult, VisitorCtx<'_, '_>>
         }
 
         // Each accumulator's fixed point, in declaration order.
-        let fixed_points: Tuple = seeds
+        let fixed_points: Tuple = schemas
             .into_iter()
             .zip(accumulated)
-            .map(|((init, schema), accumulated)| {
-                Value::Relation(new_relation(schema, init.plus(&accumulated.into())))
-            })
+            .map(|(schema, accumulated)| Value::Relation(new_relation(schema, accumulated.into())))
             .collect();
         Ok(Value::from(fixed_points))
     }
 }
 
-/// Reduces the value a [`FixedPointIterExpr`]'s step evaluated to into the
-/// nested streams `recursive_dynamic` expects, one per accumulator, in order.
+/// Reduces the [value](Value) a [`FixedPointIterExpr`]'s step evaluated to into
+/// the nested streams DBSP's `recursive_dynamic` expects, one per accumulator,
+/// in order.
 ///
 /// The step has to produce exactly one relation per accumulator, each with as
-/// many columns as its accumulator: Its stream is fed back as that accumulator
-/// and unioned with that accumulator's seed. The relations are coalesced, since
-/// a union requires it.
+/// many columns as its accumulator, as its stream is fed back as that
+/// accumulator. The relations are coalesced, so that the accumulator's schema
+/// describes them.
 fn yield_step_streams(
     value: Option<Value>,
-    seeds: &[(StreamWrapper, StreamSchema)],
+    schemas: &[StreamSchema],
 ) -> Result<Vec<OrdIndexedNestedStream>, BuildError> {
     let value = value
         .ok_or_else(|| BuildError::new("Fixed point iteration body did not return a value."))?;
     let relations = assert_type!(value, Value::Tuple)?;
-    if relations.len() != seeds.len() {
+    if relations.len() != schemas.len() {
         return Err(BuildError::new(format!(
             "Fixed point iteration body evaluates to a {}-tuple, but there are {} accumulators.",
             relations.len(),
-            seeds.len()
+            schemas.len()
         )));
     }
     relations
         .into_iter()
-        .zip(seeds)
+        .zip(schemas)
         .enumerate()
-        .map(|(index, (relation, (_, seed_schema)))| {
+        .map(|(index, (relation, schema))| {
             let relation = assert_type!(relation, Value::Relation).map(coalesce_helper)?;
             let relation = relation.borrow();
             let relation = relation.as_dbsp();
-            let (columns, seed_columns) = (relation.schema().tuple.len(), seed_schema.tuple.len());
-            if columns != seed_columns {
+            let (columns, declared) = (relation.schema().tuple.len(), schema.tuple.len());
+            if columns != declared {
                 return Err(BuildError::new(format!(
                     "Fixed point iteration body yields {columns} columns for accumulator \
-                     {index}, but its initial value has {seed_columns}."
+                     {index}, but it is declared with {declared}."
                 )));
             }
             Ok(relation.stream().expect_nested().clone())

@@ -14,9 +14,9 @@ use crate::{
         variable::SCOPES_CAPACITY,
     },
     relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr, DistinctExpr,
-        EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr, OutputExpr, ProjectionExpr,
-        RelExpr, RelExprVisitorMut, SelectionExpr, SourceExpr, UnionExpr,
+        AggregateExpr, AliasExpr, AntiJoinExpr, CartesianProductExpr, ConstantExpr, DifferenceExpr,
+        DistinctExpr, EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr, OutputExpr,
+        ProjectionExpr, RelExpr, RelExprVisitorMut, SelectionExpr, SourceExpr, UnionExpr,
     },
 };
 use std::collections::{HashMap, HashSet};
@@ -453,6 +453,20 @@ impl RelExprVisitorMut<VisitorResult, VisitorCtx<'_, '_>> for Resolver {
             })
     }
 
+    fn visit_aggregate_expr(&mut self, expr: &mut AggregateExpr, ctx: VisitorCtx) -> VisitorResult {
+        // As for the multi way join: the fields are public, so the invariants
+        // are re-checked here rather than trusted.
+        expr.validate()?;
+        self.visit_expr(&mut expr.relation, ctx).and_then(|()| {
+            ctx.begin_tuple_context();
+            let ret = expr
+                .row_exprs_mut()
+                .try_for_each(|expr| self.visit_expr(expr, ctx));
+            ctx.end_tuple_context();
+            ret
+        })
+    }
+
     fn visit_fixed_point_iter_expr(
         &mut self,
         expr: &mut FixedPointIterExpr,
@@ -475,10 +489,6 @@ impl RelExprVisitorMut<VisitorResult, VisitorCtx<'_, '_>> for Resolver {
                 "Fixed point iteration declares the accumulator '{duplicate}' more than once"
             )));
         }
-        // The accumulators' initial values are resolved in the enclosing scope.
-        expr.accumulators
-            .iter_mut()
-            .try_for_each(|(_, init)| self.visit_expr(init, ctx))?;
         // Only the accumulators are step-local bindings. Any other relation the
         // step references (an outer variable or a `SourceExpr`) keeps its outer
         // resolution; the backend bridges it into the iteration. This is what

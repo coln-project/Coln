@@ -376,14 +376,18 @@ impl Lowerer {
         Ok(schema)
     }
 
-    /// A fixed point defines each accumulator as a recursive relation:
-    /// base rules from its initializer and rules from its element of the
-    /// step's result, all with the accumulator's relation as their head.
-    /// Relations the step names on the way become derived relations in the
-    /// same recursion. Several accumulators recurse together, each reading
-    /// the others, which is how mutually recursive views come out of the
-    /// FLIR frontend. Semi-naive evaluation in coln-batch then iterates all
-    /// of them to the fixpoint.
+    /// A fixed point defines each accumulator as a recursive relation, with
+    /// one rule per branch of its element of the step's result, all with the
+    /// accumulator's relation as their head. Relations the step names on the
+    /// way become derived relations in the same recursion. Several
+    /// accumulators recurse together, each reading the others, which is how
+    /// mutually recursive views come out of the FLIR frontend.
+    ///
+    /// Semi-naive evaluation in coln-batch then computes the least fixed
+    /// point of the step. That is what a [`FixedPointIterExpr`] evaluates to:
+    /// it iterates the step starting from empty accumulators, and the
+    /// operators this backend supports are all monotone, so the iteration only
+    /// ever grows until it reaches the least fixed point.
     ///
     /// Returns the accumulators' relations in order, the tuple the fixed
     /// point evaluates to. A single accumulator's relation is named after
@@ -398,9 +402,10 @@ impl Lowerer {
             _ => format!("{head}[{index}]"),
         };
         let mut infos = Vec::with_capacity(fixed_point.accumulators.len());
-        for (index, (_, init)) in fixed_point.accumulators.iter().enumerate() {
+        for (index, (accumulator, schema)) in fixed_point.accumulators.iter().enumerate() {
             let relation = relation(index);
-            let schema = self.push_rules_for(&relation, init)?;
+            let schema = batch_schema(schema)
+                .with_context(|| format!("in the schema of accumulator {accumulator}"))?;
             infos.push(RelInfo { relation, schema });
         }
 
@@ -455,7 +460,7 @@ impl Lowerer {
                 let step_schema = self.push_rules_for(&info.relation, step_expr)?;
                 if step_schema.types() != info.schema.types() {
                     bail!(
-                        "fixed point step for {} has schema {}, its base has {}",
+                        "fixed point step for {} has schema {}, but its accumulator is declared as {}",
                         info.relation,
                         describe(&step_schema),
                         describe(&info.schema)
@@ -566,6 +571,11 @@ impl Lowerer {
                 RelExpr::Output(_) => bail!("outputs cannot be nested inside other operators"),
                 RelExpr::MultiWayEquiJoin(join) => self.lower_multi_way(join, frame),
                 RelExpr::AntiJoin(_) => bail!("batch lowering does not support AntiJoin yet"),
+                // When adding support: this backend treats `Distinct` as a no-op
+                // (see above), so it computes sets. `Sum`, and so a count, counts
+                // multiplicities, so it needs multiplicities tracked here, or
+                // to be accepted only directly on top of a `Distinct`.
+                RelExpr::Aggregate(_) => bail!("batch lowering does not support Aggregate yet"),
                 RelExpr::Difference(_) => bail!("batch lowering does not support Difference yet"),
             },
             _ => bail!("batch lowering expects a relational expression here"),
@@ -1605,10 +1615,11 @@ mod tests {
         assert_eq!(result.get("both").unwrap().len(), 3);
     }
 
-    /// Step 13: the payoff. A fixed point lowers to a base rule plus a
-    /// recursive step rule, and coln-batch's semi-naive evaluation
-    /// computes the closure. This is the arithmetic-free shape of Leo's
-    /// `test_iteration`, translated end to end.
+    /// Step 13: the payoff. A fixed point whose step is the union of the
+    /// edges and the walks extended by an edge lowers to a base rule plus a
+    /// recursive rule, and coln-batch's semi-naive evaluation computes the
+    /// closure. This is the arithmetic-free shape of Leo's `test_iteration`,
+    /// translated end to end.
     #[test]
     fn s13_fixed_point_reaches_the_closure() {
         let plan = lower_plan(vec![
@@ -1616,24 +1627,29 @@ mod tests {
             let_rel(
                 "closure",
                 FixedPointIterExpr {
-                    accumulators: vec![("cur".to_string(), var("edges"))],
+                    accumulators: vec![("cur".to_string(), test_sources()[&src("edge")].clone())],
                     step: BlockStmt {
                         stmts: vec![Stmt::from(ExprStmt {
                             expr: Expr::from(TupleExpr {
-                                elements: vec![Expr::from(EquiJoinExpr {
-                                    left: Expr::from(AliasExpr {
-                                        relation: var("cur"),
-                                        alias: "walk".to_string(),
-                                    }),
-                                    right: Expr::from(AliasExpr {
-                                        relation: var("edges"),
-                                        alias: "step".to_string(),
-                                    }),
-                                    on: vec![(var("to"), var("from"))],
-                                    attributes: Some(named_columns(&[
-                                        ("from", "walk.from"),
-                                        ("to", "step.to"),
-                                    ])),
+                                elements: vec![Expr::from(UnionExpr {
+                                    relations: vec![
+                                        var("edges"),
+                                        Expr::from(EquiJoinExpr {
+                                            left: Expr::from(AliasExpr {
+                                                relation: var("cur"),
+                                                alias: "walk".to_string(),
+                                            }),
+                                            right: Expr::from(AliasExpr {
+                                                relation: var("edges"),
+                                                alias: "step".to_string(),
+                                            }),
+                                            on: vec![(var("to"), var("from"))],
+                                            attributes: Some(named_columns(&[
+                                                ("from", "walk.from"),
+                                                ("to", "step.to"),
+                                            ])),
+                                        }),
+                                    ],
                                 })],
                             }),
                         })],
@@ -2021,7 +2037,10 @@ mod tests {
                 let_rel(
                     "closure",
                     FixedPointIterExpr {
-                        accumulators: vec![("cur".to_string(), var("edges"))],
+                        accumulators: vec![(
+                            "cur".to_string(),
+                            test_sources()[&src("edge")].clone(),
+                        )],
                         step: BlockStmt {
                             stmts: vec![
                                 let_rel(
@@ -2044,7 +2063,9 @@ mod tests {
                                 ),
                                 Stmt::from(ExprStmt {
                                     expr: Expr::from(TupleExpr {
-                                        elements: vec![var("walked")],
+                                        elements: vec![Expr::from(UnionExpr {
+                                            relations: vec![var("edges"), var("walked")],
+                                        })],
                                     }),
                                 }),
                             ],
@@ -2087,9 +2108,9 @@ mod tests {
 
     /// Step 22: mutual recursion. A fixed point with two accumulators defines
     /// two relations that read each other: walks of odd length extend walks
-    /// of even length by an edge and the other way round. The even walks
-    /// start out empty, as the FLIR frontend seeds a member without a base
-    /// rule. The fixed point is a 2-tuple, read by index.
+    /// of even length by an edge and the other way round. Only the odd walks
+    /// have a base case, the edges themselves. The fixed point is a 2-tuple,
+    /// read by index.
     #[test]
     fn s22_two_accumulators_recurse_together() {
         let step = |walk: &str| {
@@ -2113,16 +2134,18 @@ mod tests {
                 "walks",
                 FixedPointIterExpr {
                     accumulators: vec![
-                        ("odd".to_string(), var("edges")),
-                        (
-                            "even".to_string(),
-                            Expr::from(ConstantExpr::empty(edge_schema)),
-                        ),
+                        ("odd".to_string(), edge_schema.clone()),
+                        ("even".to_string(), edge_schema),
                     ],
                     step: BlockStmt {
                         stmts: vec![Stmt::from(ExprStmt {
                             expr: Expr::from(TupleExpr {
-                                elements: vec![step("even"), step("odd")],
+                                elements: vec![
+                                    Expr::from(UnionExpr {
+                                        relations: vec![var("edges"), step("even")],
+                                    }),
+                                    step("odd"),
+                                ],
                             }),
                         })],
                     },
@@ -2147,10 +2170,8 @@ mod tests {
         ])
         .unwrap();
 
-        // The empty seed is a constant, which the runtime materializes
-        // alongside the sources (see s17).
         let result = run(&plan, {
-            let mut edb = constant_catalog(&plan);
+            let mut edb = Catalog::new();
             edb.insert(rel("edge", ["from", "to"], &[(0, 1), (1, 2), (2, 3)]));
             edb
         });
