@@ -440,13 +440,13 @@ impl RelExprVisitor<VisitorResult, VisitorCtx<'_, '_>> for TypeResolver<'_> {
         expr: &FixedPointIterExpr,
         ctx: VisitorCtx,
     ) -> VisitorResult {
-        // We steal each relation's type from its accumulator's type, and the
-        // node evaluates to a tuple of them.
+        // Each relation has its accumulator's declared schema, and the node
+        // evaluates to a tuple of them.
         let types = expr
             .accumulators
             .iter()
-            .map(|(_, init)| self.visit_expr(init, ctx))
-            .collect::<Result<Vec<ExprType>, _>>()?;
+            .map(|(_, schema)| ExprType::Relation(RelationType::from(schema)))
+            .collect::<Vec<ExprType>>();
         Ok(ExprType::Tuple(TupleType::from(types)))
     }
 }

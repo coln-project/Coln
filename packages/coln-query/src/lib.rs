@@ -43,6 +43,7 @@ mod test {
             },
             incremental::dbsp::{ZWeight, zset},
             relation::{TupleValue, ZRowInt},
+            schema::TableSchema,
         },
         scalarial::{ScalarType, ScalarTypedValue},
         test_utils::{
@@ -65,24 +66,31 @@ mod test {
         })
     }
 
-    /// A fixed point over the single accumulator `accumulator`, seeded with
-    /// `init`, whose step is the one expression `step`. Evaluates to the
-    /// accumulator's relation, read straight out of the 1-tuple the fixed point
-    /// evaluates to.
-    fn self_recursion(accumulator: &str, init: Expr, step: Expr) -> Expr {
+    /// A fixed point over the single accumulator `accumulator` with `schema`,
+    /// whose step is the union of `base` and `recursive`, the latter reading the
+    /// accumulator. Evaluates to the accumulator's relation, read straight out
+    /// of the 1-tuple the fixed point evaluates to.
+    fn self_recursion(accumulator: &str, schema: TableSchema, base: Expr, recursive: Expr) -> Expr {
         Expr::from(GetIndexExpr {
             target: Expr::from(FixedPointIterExpr {
-                accumulators: vec![(accumulator.to_string(), init)],
+                accumulators: vec![(accumulator.to_string(), schema)],
                 step: BlockStmt {
                     stmts: vec![Stmt::from(ExprStmt {
                         expr: Expr::from(TupleExpr {
-                            elements: vec![step],
+                            elements: vec![Expr::from(UnionExpr {
+                                relations: vec![base, recursive],
+                            })],
                         }),
                     })],
                 },
             }),
             index: Expr::from(LiteralExpr::from(0_u64)),
         })
+    }
+
+    /// The schema of a relation of `node: u64`, named `name`.
+    fn node_schema(name: &str) -> TableSchema {
+        table_schema(name, [("node", ScalarType::U64)], [])
     }
 
     // A function with two parameters which adds two values.
@@ -1040,6 +1048,16 @@ mod test {
                     // `edges` is referenced in the step below and is auto-bridged
                     // into the iteration — no explicit imports needed.
                     "accumulator",
+                    table_schema(
+                        "accumulator",
+                        [
+                            ("from", ScalarType::U64),
+                            ("to", ScalarType::U64),
+                            ("cumulated_weight", ScalarType::U64),
+                            ("hopcount", ScalarType::U64),
+                        ],
+                        [],
+                    ),
                     Expr::from(VarExpr::new("base")),
                     Expr::from(EquiJoinExpr {
                         left: Expr::from(AliasExpr {
@@ -1138,6 +1156,7 @@ mod test {
                 name: "reachable".to_string(),
                 initializer: Some(self_recursion(
                     "reachable",
+                    node_schema("reachable"),
                     Expr::from(VarExpr::new("base")),
                     Expr::from(EquiJoinExpr {
                         left: Expr::from(AliasExpr {
@@ -1199,6 +1218,7 @@ mod test {
                 name: "reachable".to_string(),
                 initializer: Some(self_recursion(
                     "reachable",
+                    node_schema("reachable"),
                     Expr::from(VarExpr::new("base")),
                     Expr::from(EquiJoinExpr {
                         left: Expr::from(AliasExpr {
@@ -1312,23 +1332,18 @@ mod test {
     /// Two-colouring a graph by mutual recursion, the plan twin of DBSP's
     /// `recursive_dynamic` example: the seed nodes in `plain` are red, the
     /// successors of a red node are blue, and those of a blue node are red.
-    /// `red` is seeded with the seed nodes, `blue` with nothing at all, since
-    /// only `red` can derive blue nodes.
+    /// The seed nodes are `seed`, which the step reads as an outer relation.
     ///
     /// `steps` are the step's statements, the last of which is to yield the
-    /// accumulators' next values. Read through a distinct so that a node both
-    /// seeded and derived red is reported once, as the incremental backend
-    /// counts derivations otherwise.
+    /// accumulators' next values. A fixed point yields sets, so a node both
+    /// seeded and derived red is reported once without a distinct.
     fn colouring_plan(steps: Vec<Stmt>) -> Vec<Stmt> {
-        let node = || table_schema("node", [("node", ScalarType::U64)], []);
         let colour = |name: &str, index: u64| {
             Stmt::from(VarStmt {
                 name: name.to_string(),
-                initializer: Some(Expr::from(DistinctExpr {
-                    relation: Expr::from(GetIndexExpr {
-                        target: Expr::from(VarExpr::new("colours")),
-                        index: Expr::from(LiteralExpr::from(index)),
-                    }),
+                initializer: Some(Expr::from(GetIndexExpr {
+                    target: Expr::from(VarExpr::new("colours")),
+                    index: Expr::from(LiteralExpr::from(index)),
                 })),
             })
         };
@@ -1344,8 +1359,8 @@ mod test {
                 name: "colours".to_string(),
                 initializer: Some(Expr::from(FixedPointIterExpr {
                     accumulators: vec![
-                        ("red".to_string(), Expr::from(VarExpr::new("seed"))),
-                        ("blue".to_string(), Expr::from(ConstantExpr::empty(node()))),
+                        ("red".to_string(), node_schema("red")),
+                        ("blue".to_string(), node_schema("blue")),
                     ],
                     step: BlockStmt { stmts: steps },
                 })),
@@ -1357,12 +1372,15 @@ mod test {
         ]
     }
 
-    /// The colouring's actual step: each colour is the successors of the other.
+    /// The colouring's actual step: each colour is the successors of the other,
+    /// and red holds the seed nodes, too.
     fn colouring_steps() -> Vec<Stmt> {
         vec![
             Stmt::from(VarStmt {
                 name: "next_red".to_string(),
-                initializer: Some(successors("blue")),
+                initializer: Some(Expr::from(UnionExpr {
+                    relations: vec![Expr::from(VarExpr::new("seed")), successors("blue")],
+                })),
             }),
             Stmt::from(VarStmt {
                 name: "next_blue".to_string(),
@@ -1433,7 +1451,6 @@ mod test {
         // so the step below reaches `blue` two tuples deep. Both are root values
         // the step reads only by indexing, so each element has to be bridged
         // into the step's nested circuit before the union may use it.
-        let node = table_schema("node", [("node", ScalarType::U64)], []);
         let index = |target: Expr, index: u64| {
             Expr::from(GetIndexExpr {
                 target,
@@ -1457,13 +1474,9 @@ mod test {
                 initializer: Some(Expr::from(DistinctExpr {
                     relation: self_recursion(
                         "reach",
-                        Expr::from(ConstantExpr::empty(node)),
-                        Expr::from(UnionExpr {
-                            relations: vec![
-                                index(index(Expr::from(VarExpr::new("nested")), 0), 1),
-                                successors("reach"),
-                            ],
-                        }),
+                        node_schema("reach"),
+                        index(index(Expr::from(VarExpr::new("nested")), 0), 1),
+                        successors("reach"),
                     ),
                 })),
             }),
@@ -1990,10 +2003,10 @@ mod test {
         ]
     }
 
-    /// The transitive closure of `edge` as a fixed point, read through a
-    /// distinct so both backends report a set: the batch backend always
-    /// does, the incremental one counts derivations otherwise.
-    fn closure_plan() -> Vec<Stmt> {
+    /// The transitive closure of `edge` over `ty` as a fixed point. It is
+    /// output without a distinct, because a fixed point yields a set: a pair
+    /// both an edge and a longer walk derive is reported once by both backends.
+    fn closure_plan(ty: ScalarType) -> Vec<Stmt> {
         vec![
             Stmt::from(VarStmt {
                 name: "edges".to_string(),
@@ -2003,36 +2016,29 @@ mod test {
                 name: "closure".to_string(),
                 initializer: Some(self_recursion(
                     "cur",
+                    typed_edge_schema(ty),
                     Expr::from(VarExpr::new("edges")),
-                    Expr::from(DistinctExpr {
-                        relation: Expr::from(EquiJoinExpr {
-                            left: Expr::from(AliasExpr {
-                                relation: Expr::from(VarExpr::new("cur")),
-                                alias: "walk".to_string(),
-                            }),
-                            right: Expr::from(AliasExpr {
-                                relation: Expr::from(VarExpr::new("edges")),
-                                alias: "step".to_string(),
-                            }),
-                            on: vec![(
-                                Expr::from(VarExpr::new("to")),
-                                Expr::from(VarExpr::new("from")),
-                            )],
-                            attributes: Some(vec![
-                                ("from".to_string(), Expr::from(VarExpr::new("walk.from"))),
-                                ("to".to_string(), Expr::from(VarExpr::new("step.to"))),
-                            ]),
+                    Expr::from(EquiJoinExpr {
+                        left: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("cur")),
+                            alias: "walk".to_string(),
                         }),
+                        right: Expr::from(AliasExpr {
+                            relation: Expr::from(VarExpr::new("edges")),
+                            alias: "step".to_string(),
+                        }),
+                        on: vec![(
+                            Expr::from(VarExpr::new("to")),
+                            Expr::from(VarExpr::new("from")),
+                        )],
+                        attributes: Some(vec![
+                            ("from".to_string(), Expr::from(VarExpr::new("walk.from"))),
+                            ("to".to_string(), Expr::from(VarExpr::new("step.to"))),
+                        ]),
                     }),
                 )),
             }),
-            Stmt::from(VarStmt {
-                name: "closure_set".to_string(),
-                initializer: Some(Expr::from(DistinctExpr {
-                    relation: Expr::from(VarExpr::new("closure")),
-                })),
-            }),
-            output_stmt("closure_set"),
+            output_stmt("closure"),
         ]
     }
 
@@ -2120,26 +2126,26 @@ mod test {
             let expected = typed_pairs_zset(ty, &closure_of(pairs));
 
             let mut batch = Pipeline::batch().runtime(&mut TestProgram::new(
-                closure_plan(),
+                closure_plan(ty),
                 [typed_edge_schema(ty)],
             ))?;
             assert!(batch.feed(&edge_id(), typed_edges(ty, pairs))?);
             batch.commit()?;
             assert_eq!(
-                batch.output(&SinkId::from("closure_set"))?.to_debug_zset(),
+                batch.output(&SinkId::from("closure"))?.to_debug_zset(),
                 expected,
                 "batch over {ty}"
             );
 
             let mut incremental = Pipeline::incremental().runtime(&mut TestProgram::new(
-                closure_plan(),
+                closure_plan(ty),
                 [typed_edge_schema(ty)],
             ))?;
             assert!(incremental.feed(&edge_id(), typed_edges(ty, pairs))?);
             incremental.commit()?;
             assert_eq!(
                 incremental
-                    .output(&SinkId::from("closure_set"))?
+                    .output(&SinkId::from("closure"))?
                     .debug_view(false)
                     .to_zset(),
                 expected,
@@ -2265,6 +2271,11 @@ mod test {
                     // `pred` is referenced in the step below and is auto-bridged
                     // into the iteration — no explicit imports needed.
                     "isCausallyReady",
+                    table_schema(
+                        "isCausallyReady",
+                        [("RepId", ScalarType::U64), ("Ctr", ScalarType::U64)],
+                        [],
+                    ),
                     Expr::from(VarExpr::new("isRoot")),
                     Expr::from(EquiJoinExpr {
                         left: Expr::from(AliasExpr {
@@ -2837,6 +2848,7 @@ mod test {
                 name: "chain".to_string(),
                 initializer: Some(self_recursion(
                     "chain",
+                    node_schema("chain"),
                     Expr::from(seed),
                     Expr::from(EquiJoinExpr {
                         left: Expr::from(AliasExpr {

@@ -171,50 +171,62 @@ impl<'a, L: Language> Translator<'a, L> {
             "verification rejects a component without a base case"
         );
 
+        // Non-recursive components take this branch ...
         if members.iter().all(|member| member.rec.is_empty()) {
             // Only a single predicate can read no member of its own component.
             let [member] = members.as_slice() else {
                 unreachable!("a component of several predicates is recursive");
             };
-            let (relation, stmts) = self.rules(member.predicate, &member.base);
+            let (refs, stmts) = self.rules(member.predicate, &member.base);
             self.ir.extend(stmts);
-            self.bind(member.predicate, relation);
+            self.bind(member.predicate, union(refs, true));
             return;
         }
 
+        // ... otherwise, we need a fixed point.
         self.fixed_point(&members, &mut names);
     }
 
     /// Emits a recursive component as one fixed point with an accumulator per
     /// member, so that mutually recursive predicates iterate together. Each
-    /// accumulator is named after its member and seeded with the union of the
-    /// member's base rules, which are emitted ahead of the fixed point.
-    /// A member without any base rule starts out empty, as only the other
-    /// members' rules can derive its rows.
+    /// accumulator is named after its member and declared with its columns.
+    ///
+    /// A fixed point's accumulators start out empty, and each iteration
+    /// replaces them with what the step yields. So the step yields all of a
+    /// member's rules every time: its base rules as well as its recursive
+    /// ones. The base rules read no member, so they are emitted ahead of the
+    /// fixed point, and the step reads them as outer relations: this way they
+    /// are computed once rather than in every iteration.
     ///
     /// The step binds every recursive rule of every member and evaluates to a
-    /// tuple of each member's union of them. The fixed point evaluates to a
-    /// tuple of each member's final relation in turn, which is bound to a
-    /// variable of its own, so that each member can be bound under its name.
+    /// tuple of each member's union of all of its rules. The fixed point
+    /// evaluates to a tuple of each member's final relation in turn, which is
+    /// bound to a variable of its own, so that each member can be bound under
+    /// its name.
     fn fixed_point(&mut self, members: &[MemberRules<'a, L>], names: &mut Names) {
         let accumulators = members
             .iter()
             .map(|member| {
-                let seed = match member.base.is_empty() {
-                    true => Expr::from(ConstantExpr::empty(table_schema(member.predicate))),
-                    false => {
-                        let (relation, stmts) = self.rules(member.predicate, &member.base);
-                        self.ir.extend(stmts);
-                        relation
-                    }
-                };
-                (member.predicate.id().to_string(), seed)
+                (
+                    member.predicate.id().to_string(),
+                    table_schema(member.predicate),
+                )
+            })
+            .collect();
+
+        let base_refs: Vec<Vec<Expr>> = members
+            .iter()
+            .map(|member| {
+                let (refs, stmts) = self.rules(member.predicate, &member.base);
+                self.ir.extend(stmts);
+                refs
             })
             .collect();
 
         let (steps, step_stmts): (Vec<Expr>, Vec<Vec<Stmt>>) = members
             .iter()
-            .map(|member| {
+            .zip(base_refs)
+            .map(|(member, base_ref)| {
                 // Every member of a recursive component reads one: A predicate
                 // reads itself, and in a component of several, each member is
                 // reached from the others only through its own rules.
@@ -222,12 +234,16 @@ impl<'a, L: Language> Translator<'a, L> {
                     !member.rec.is_empty(),
                     "every member of a recursive component has a recursive rule"
                 );
-                self.rules(member.predicate, &member.rec)
+                let (rec_refs, stmts) = self.rules(member.predicate, &member.rec);
+                let relations = base_ref.into_iter().chain(rec_refs).collect();
+                // The fixed point makes what its step yields a set, so the
+                // union needs no distinct of its own.
+                (union(relations, false), stmts)
             })
             .unzip();
         let mut step_stmts: Vec<Stmt> = step_stmts.into_iter().flatten().collect();
         // The step block evaluates to its last expression, which holds the
-        // union of each member's recursive rules in a tuple.
+        // union of each member's rules in a tuple.
         step_stmts.push(Stmt::from(ExprStmt {
             expr: Expr::from(TupleExpr { elements: steps }),
         }));
@@ -271,40 +287,30 @@ impl<'a, L: Language> Translator<'a, L> {
         }));
     }
 
-    /// Binds each rule to a statement of its own and unions those bindings.
-    ///
-    /// The union is what the predicate evaluates to; the statements have to be
-    /// emitted ahead of it, since it references them by name.
-    ///
-    /// The union of several rules is read through a distinct, as Datalog's
-    /// "or" is a set union. The union of Z-sets sums the weights instead, so
-    /// a row two rules derive would have weight two, counting derivations.
-    /// Incrementally, its weight then drops to one if one rule stops deriving
-    /// it, which reads as a retraction although the row still holds.
-    /// By applying the distinct a row's insertion and retraction is reported
-    /// once each, regardless of how often it is derived.
-    fn rules(&self, predicate: &Predicate<L>, rules: &[(String, &Rule<L>)]) -> (Expr, Vec<Stmt>) {
-        let mut relations: Vec<Expr> = Vec::with_capacity(rules.len());
-        let mut stmts: Vec<Stmt> = Vec::with_capacity(rules.len());
-        for (name, rule) in rules {
-            relations.push(Expr::from(VarExpr::new(name.clone())));
-            stmts.push(Stmt::from(VarStmt {
-                name: name.clone(),
-                initializer: Some(self.rule(predicate, rule)),
-            }));
-        }
-        let combined = match relations.len() {
-            // A lone rule is its own union, and `UnionExpr` wants two or more.
-            1 => relations.pop().expect("length checked"),
-            _ => Expr::from(DistinctExpr {
-                relation: Expr::from(UnionExpr { relations }),
-            }),
-        };
-        (combined, stmts)
+    /// Binds each rule (belonging to `predicate`) to a statement of its own and
+    /// and returns (1) a reference ([`VarExpr`]) to each binding, for the
+    /// caller to [`union`], and (2) the statements, which _have to be emitted
+    /// ahead of any reference to them_.
+    fn rules(
+        &self,
+        predicate: &Predicate<L>,
+        rules: &[(String, &Rule<L>)],
+    ) -> (Vec<Expr>, Vec<Stmt>) {
+        rules
+            .iter()
+            .map(|(name, rule)| {
+                let relation = Expr::from(VarExpr::new(name.clone()));
+                let stmt = Stmt::from(VarStmt {
+                    name: name.clone(),
+                    initializer: Some(self.rule(predicate, rule)),
+                });
+                (relation, stmt)
+            })
+            .unzip()
     }
 
-    /// One rule: its body as a conjunctive query, projected onto the columns
-    /// its predicate declares.
+    /// Translates a single rule of `predicate` into an [`Expr`]: The body is a
+    /// conjunctive query, projected onto the columns its predicate declares.
     fn rule(&self, predicate: &Predicate<L>, rule: &Rule<L>) -> Expr {
         let relation = self.conjunctive_query(rule.body());
 
@@ -567,6 +573,34 @@ fn antijoin_variables<I: Identifier>(negated: &[&I]) -> Vec<(Expr, Expr)> {
         .collect()
 }
 
+/// The union of the rules' `relations`, which is what their predicate evaluates
+/// to. There must be at least one relation.
+///
+/// If `distinct`, the union of several rules is read through a distinct, as
+/// Datalog's "or" is a set union. In contrast, the union of Z-sets sums the
+/// weights instead, so a row two rules derive would have weight two, counting
+/// derivations. Incrementally, its weight then drops to one if one rule stops
+/// deriving it, which reads as a retraction although the row still holds.
+/// By applying the distinct a row's insertion and retraction is reported once
+/// each, regardless of how often it is derived. A caller passes `false` only
+/// if what it does with the union later does not require making it a set (which
+/// is the case for a [fixed point](Translator::fixed_point)).
+fn union(mut relations: Vec<Expr>, distinct: bool) -> Expr {
+    match relations.len() {
+        0 => unreachable!("attempting to build a union of 0 relations"),
+        // A lone rule is its own union, and `UnionExpr` wants two or more.
+        1 => relations.pop().expect("length checked"),
+        _ => {
+            let union = Expr::from(UnionExpr { relations });
+            if distinct {
+                Expr::from(DistinctExpr { relation: union })
+            } else {
+                union
+            }
+        }
+    }
+}
+
 fn condition<L: Language>(condition: &Cond<L>) -> Expr {
     Expr::from(BinaryExpr {
         operator: condition.operator(),
@@ -592,9 +626,8 @@ fn equals(left: Expr, right: Expr) -> Expr {
     })
 }
 
-/// One member of a component, with its rules split as
-/// [`Translator::component`] splits them, each under the IR variable name
-/// minted for it.
+/// One member of a component, with its rules split as [`Translator::component`]
+/// splits them, each under the IR variable name minted for it.
 struct MemberRules<'a, L: Language> {
     predicate: &'a Predicate<L>,
     /// The rules reading no member of the component.
@@ -850,7 +883,7 @@ mod tests {
     }
 
     #[test]
-    fn a_member_without_a_base_case_starts_out_empty() {
+    fn the_step_yields_each_member_s_base_rules_along_with_its_recursive_ones() {
         // Only `red` has a base rule; `blue` is derived from `red` alone.
         let program = program(red_blue(false));
         let ir = program.prepare(
@@ -858,22 +891,49 @@ mod tests {
                 .verify()
                 .expect("a component needs a base case in one member only"),
         );
-
         let fixed_point = sole_fixed_point(&ir);
-        let [(_, red), (blue_name, blue)] = fixed_point.accumulators.as_slice() else {
-            panic!("there are not exactly two accumulators:\n{}", ir.to_tree());
+        let binds = |stmts: &[Stmt], name: &str| {
+            stmts
+                .iter()
+                .any(|stmt| matches!(stmt, Stmt::Var(var) if var.name == name))
         };
-        assert_eq!(blue_name, "blue");
+        let reads = |expr: &Expr| match expr {
+            Expr::Var(var) => var.name.clone(),
+            other => panic!("{other:?} is not a variable:\n{}", ir.to_tree()),
+        };
+
+        // The base rule reads no member, so it is bound ahead of the fixed
+        // point and computed once. The recursive rules are bound in the step.
+        assert!(binds(&ir, "red_base"), "{}", ir.to_tree());
         assert!(
-            matches!(blue, Expr::Relational(RelExpr::Constant(constant)) if constant.is_empty()),
-            "'blue' is not seeded with the empty relation:\n{}",
+            !binds(&fixed_point.step.stmts, "red_base"),
+            "{}",
             ir.to_tree()
         );
         assert!(
-            !matches!(red, Expr::Relational(RelExpr::Constant(_))),
-            "'red' is not seeded with its base rule:\n{}",
+            binds(&fixed_point.step.stmts, "red_step"),
+            "{}",
             ir.to_tree()
         );
+
+        // Each accumulator starts out empty and is replaced by what the step
+        // yields, so the step yields `red`'s base rule every time. The union
+        // has no distinct, as the fixed point makes what its step yields a set.
+        let Some(Stmt::Expr(last)) = fixed_point.step.stmts.last() else {
+            panic!("the step does not end in an expression:\n{}", ir.to_tree());
+        };
+        let Expr::Tuple(tuple) = &last.expr else {
+            panic!("the step does not yield a tuple:\n{}", ir.to_tree());
+        };
+        let [red, blue] = tuple.elements.as_slice() else {
+            panic!("the step does not yield a pair:\n{}", ir.to_tree());
+        };
+        let Expr::Relational(RelExpr::Union(union)) = red else {
+            panic!("'red' is not the union of its rules:\n{}", ir.to_tree());
+        };
+        let operands: Vec<String> = union.relations.iter().map(reads).collect();
+        assert_eq!(operands, ["red_base", "red_step"], "{}", ir.to_tree());
+        assert_eq!(reads(blue), "blue_step", "{}", ir.to_tree());
     }
 
     #[test]

@@ -495,17 +495,22 @@ impl RelExprVisitor<(), ()> for TreePrinter<'_> {
     }
 
     fn visit_fixed_point_iter_expr(&mut self, expr: &FixedPointIterExpr, ctx: ()) {
-        // Like a projection's attributes, each accumulator is labelled with the
-        // name it binds in the step body, in the same order the step's (last)
-        // tuple fills them.
+        // Each accumulator is labelled with the name it binds in the step body,
+        // in the same order the step's (last) tuple fills them, and shows its
+        // schema. A schema is not a `Node`, so the accumulators are emitted one
+        // by one rather than through `branches`.
         self.out.push_str("FixedPointIter");
-        let mut branches: Branches = expr
-            .accumulators
-            .iter()
-            .map(|(name, init)| (format!("init({name})"), Node::from(init)))
-            .collect();
-        branches.extend(sequence("step", &expr.step.stmts));
-        self.branches(branches);
+        let steps = sequence("step", &expr.step.stmts);
+        let last = expr.accumulators.len() + steps.len() - 1;
+        for (index, (name, schema)) in expr.accumulators.iter().enumerate() {
+            self.branch_with(&format!("accumulator({name})"), index == last, |printer| {
+                printer.out.push_str(&schema.to_string())
+            });
+        }
+        let offset = expr.accumulators.len();
+        for (index, (label, node)) in steps.into_iter().enumerate() {
+            self.branch(&label, node, offset + index == last);
+        }
     }
 }
 
@@ -558,7 +563,7 @@ mod tests {
     }
 
     /// The plan a transitive-closure lowering produces: a fixed point whose step
-    /// joins the accumulator against a source and unions the result back in.
+    /// unions the edges with the accumulator joined against them.
     fn transitive_closure() -> Vec<Stmt> {
         vec![
             Stmt::from(VarStmt {
@@ -568,21 +573,22 @@ mod tests {
             Stmt::from(VarStmt {
                 name: "fixpoint".to_string(),
                 initializer: Some(Expr::from(FixedPointIterExpr {
-                    accumulators: vec![("acc".to_string(), var("edge"))],
+                    accumulators: vec![(
+                        "acc".to_string(),
+                        table_schema("acc", [("x", ScalarType::U64), ("y", ScalarType::U64)], []),
+                    )],
                     step: BlockStmt {
                         stmts: vec![expr_stmt(Expr::from(TupleExpr {
-                            elements: vec![Expr::from(DistinctExpr {
-                                relation: Expr::from(UnionExpr {
-                                    relations: vec![
-                                        var("acc"),
-                                        Expr::from(EquiJoinExpr {
-                                            left: var("acc"),
-                                            right: var("edge"),
-                                            on: vec![(var("y"), var("x"))],
-                                            attributes: Some(attributes(&[("x", "x"), ("y", "y")])),
-                                        }),
-                                    ],
-                                }),
+                            elements: vec![Expr::from(UnionExpr {
+                                relations: vec![
+                                    var("edge"),
+                                    Expr::from(EquiJoinExpr {
+                                        left: var("acc"),
+                                        right: var("edge"),
+                                        on: vec![(var("y"), var("x"))],
+                                        attributes: Some(attributes(&[("x", "x"), ("y", "y")])),
+                                    }),
+                                ],
                             })],
                         }))],
                     },
@@ -670,19 +676,18 @@ VarStmt edge
 └─ init: Source \"edge\"
 VarStmt fixpoint
 └─ init: FixedPointIter
-   ├─ init(acc): Var edge (unresolved)
+   ├─ accumulator(acc): acc(x: u64, y: u64)
    └─ step(0): ExprStmt
       └─ expr: Tuple
-         └─ element(0): Distinct
-            └─ relation: Union
-               ├─ relation(0): Var acc (unresolved)
-               └─ relation(1): EquiJoin
-                  ├─ left: Var acc (unresolved)
-                  ├─ right: Var edge (unresolved)
-                  ├─ on(0 in left): Var y (unresolved)
-                  ├─ on(0 in right): Var x (unresolved)
-                  ├─ select(x): Var x (unresolved)
-                  └─ select(y): Var y (unresolved)
+         └─ element(0): Union
+            ├─ relation(0): Var edge (unresolved)
+            └─ relation(1): EquiJoin
+               ├─ left: Var acc (unresolved)
+               ├─ right: Var edge (unresolved)
+               ├─ on(0 in left): Var y (unresolved)
+               ├─ on(0 in right): Var x (unresolved)
+               ├─ select(x): Var x (unresolved)
+               └─ select(y): Var y (unresolved)
 VarStmt reach
 └─ init: GetIndex
    ├─ target: Var fixpoint (unresolved)
@@ -713,16 +718,15 @@ ExprStmt
             "\
 ExprStmt
 └─ expr: Tuple
-   └─ element(0): Distinct
-      └─ relation: Union
-         ├─ relation(0): Var acc (unresolved)
-         └─ relation(1): EquiJoin
-            ├─ left: Var acc (unresolved)
-            ├─ right: Var edge (unresolved)
-            ├─ on(0 in left): Var y (unresolved)
-            ├─ on(0 in right): Var x (unresolved)
-            ├─ select(x): Var x (unresolved)
-            └─ select(y): Var y (unresolved)"
+   └─ element(0): Union
+      ├─ relation(0): Var edge (unresolved)
+      └─ relation(1): EquiJoin
+         ├─ left: Var acc (unresolved)
+         ├─ right: Var edge (unresolved)
+         ├─ on(0 in left): Var y (unresolved)
+         ├─ on(0 in right): Var x (unresolved)
+         ├─ select(x): Var x (unresolved)
+         └─ select(y): Var y (unresolved)"
         );
     }
 

@@ -532,8 +532,6 @@ impl RelExprVisitorOwn<VisitorResult<Expr>, ()> for Rewriter<'_> {
         mut expr: Box<FixedPointIterExpr>,
         _ctx: (),
     ) -> VisitorResult<Expr> {
-        // Named initializers are shaped like projection attributes.
-        expr.accumulators = self.attributes(expr.accumulators)?;
         expr.step.stmts = self.stmts(expr.step.stmts)?;
         self.offer(expr.into(), Direction::BottomUp)
     }

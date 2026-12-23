@@ -901,26 +901,45 @@ pub struct ThetaJoinExpr {
 /// An enclosing scope reads them with a
 /// [`GetIndexExpr`](crate::host::expr::GetIndexExpr).
 ///
+/// **Semantics.** Every accumulator starts out empty. Each iteration evaluates
+/// the [`step`](Self::step) on the current accumulators, and what it yields
+/// becomes the next accumulators: `x_0 = ∅` and `x_i+1 = step(x_i)`. Once
+/// an iteration no longer changes the accumulators, the iteration stops and
+/// the [`FixedPointIterExpr`] evalutes to the (fixed) accumulators.
+/// Nothing is added to the accumulators besides what the step yields, so a
+/// step that should keep some rows in every iteration, e.g., a recursive
+/// view's base case, has to yield them every time.
+///
+/// **Sets.** What the step yields is implicitly made a set before it becomes
+/// the next accumulator, so every accumulator and the result are sets. A step
+/// thus needs _no_ [`DistinctExpr`] at its end.
+///
+/// **Termination** is the IR producer's responsibility. A step made of
+/// monotone operators reaches its least fixed point, as `∅ ⊆ step(∅) ⊆
+/// step(step(∅)) ⊆ …` grows until it stops changing, provided it is finite.
+/// A step that is not monotone, e.g., one that removes rows again, may never
+/// stop changing, and the expression is not converging but diverging.
+///
 /// The step statements may freely reference relations defined in the enclosing
 /// scope as well as [`SourceExpr`] leaves; the backend is responsible for
 /// bringing those into the iteration (in the DBSP backend, via `delta0`). This
-/// keeps the node declarative: it describes *what* is iterated, not *how* the
+/// keeps the node declarative: it describes _what_ is iterated, not _how_ the
 /// backend must wire outer relations in.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FixedPointIterExpr {
     /// Each accumulator is available as a variable named according to the
-    /// first pair element in the context of the child circuit, that is,
-    /// within the context of the [`step`](FixedPointIterExpr::step) statements.
-    /// The second pair element is the accumulator's initial value, evaluated
-    /// in the enclosing scope. It must evaluate to a relation and defines the
-    /// accumulator's schema.
+    /// first pair element in the context of the
+    /// [`step`](FixedPointIterExpr::step) statements.
+    /// The second pair element is the accumulator's [schema](TableSchema).
+    /// Its [`name`](TableSchema::name) is a diagnostic label only.
     ///
     /// There is at least one accumulator, and no two share a name.
-    pub accumulators: Vec<(String, Expr)>,
-    /// What to do in each iteration. Runs in the context of the child circuit.
-    /// The last statement must evaluate to a tuple of exactly as many relations
-    /// as there are [`accumulators`](FixedPointIterExpr::accumulators): its
-    /// `i`th element becomes the `i`th accumulator of the next iteration.
+    pub accumulators: Vec<(String, TableSchema)>,
+    /// What to do in each iteration. The last statement must evaluate to a
+    /// [tuple](crate::host::expr::TupleExpr) of exactly as many relations as
+    /// there are [`accumulators`](FixedPointIterExpr::accumulators): its `i`th
+    /// element becomes the `i`th accumulator of the next iteration and has to
+    /// match that accumulator's [schema](Self::accumulators).
     pub step: BlockStmt,
 }
 

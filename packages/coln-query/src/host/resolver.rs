@@ -489,10 +489,6 @@ impl RelExprVisitorMut<VisitorResult, VisitorCtx<'_, '_>> for Resolver {
                 "Fixed point iteration declares the accumulator '{duplicate}' more than once"
             )));
         }
-        // The accumulators' initial values are resolved in the enclosing scope.
-        expr.accumulators
-            .iter_mut()
-            .try_for_each(|(_, init)| self.visit_expr(init, ctx))?;
         // Only the accumulators are step-local bindings. Any other relation the
         // step references (an outer variable or a `SourceExpr`) keeps its outer
         // resolution; the backend bridges it into the iteration. This is what
