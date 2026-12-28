@@ -344,8 +344,14 @@ impl Lowerer {
     /// relation, one per branch of a union and one otherwise; returns the
     /// head's schema.
     fn push_rules_for(&mut self, head: &str, expr: &Expr) -> Result<Schema> {
-        let Expr::Relational(RelExpr::Union(union)) = expr else {
-            return self.push_rule_for(head, expr);
+        let union = match expr {
+            Expr::Relational(RelExpr::Union(union)) => union,
+            // The frontend wraps a union in a distinct, which is as free here
+            // as in `lower_rel`.
+            Expr::Relational(RelExpr::Distinct(distinct)) => {
+                return self.push_rules_for(head, &distinct.relation);
+            }
+            _ => return self.push_rule_for(head, expr),
         };
         let mut schema: Option<Schema> = None;
         for branch in &union.relations {
@@ -1571,7 +1577,8 @@ mod tests {
     }
 
     /// Step 12: a union is one rule per branch with the same head. Set
-    /// semantics deduplicate overlaps for free.
+    /// semantics deduplicate overlaps for free, also under the distinct the
+    /// frontend wraps a union in.
     #[test]
     fn s12_union_is_one_rule_per_branch() {
         let plan = lower_plan(vec![
@@ -1579,8 +1586,10 @@ mod tests {
             let_rel("right", SourceExpr::new(src("s"))),
             let_rel(
                 "both",
-                UnionExpr {
-                    relations: vec![var("left"), var("right")],
+                DistinctExpr {
+                    relation: Expr::from(UnionExpr {
+                        relations: vec![var("left"), var("right")],
+                    }),
                 },
             ),
             out("both"),
