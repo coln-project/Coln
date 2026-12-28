@@ -23,12 +23,13 @@
 //! joins on columns (chains are flattened into one n-ary rule body),
 //! multi-way equi joins (FLIR's native n-ary node, consumed directly),
 //! cartesian products, projections onto columns and literals, equality
-//! selections against literals, unions, distinct, outputs (also bound to a
-//! variable, as the FLIR frontend writes them), and fixed points, also
-//! with several accumulators for mutual recursion, whose step may name
-//! intermediate relations before its result. Everything that needs the scalar engine (computed columns,
-//! general conditions) and the remaining operators (anti join, difference)
-//! fail with a clear error instead of a wrong answer.
+//! selections against literals, unions, distinct, anti joins, outputs (also
+//! bound to a variable, as the FLIR frontend writes them), and fixed points,
+//! also with several accumulators for mutual recursion, whose step may name
+//! intermediate relations before its result. Everything that needs the
+//! scalar engine (computed columns, general conditions), anti joins without
+//! `on` columns, and difference fail with a clear error instead of a wrong
+//! answer.
 //!
 //! The tests at the bottom build up in difficulty and double as a guided
 //! tour of the translation.
@@ -39,7 +40,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result, bail};
 use coln_batch::query::{Atom, Term};
 use coln_batch::rule::{Program, Rule};
-use coln_batch::types::{Column, ScalarType, Schema, Value};
+use coln_batch::types::{Column, ScalarType, Schema, Value, Weight};
 
 use super::values::{batch_schema, engine_value};
 use crate::host::QueryIr;
@@ -48,8 +49,8 @@ use crate::host::operator::Operator;
 use crate::host::stmt::{Stmt, VarStmt};
 use crate::relational::catalog::SourceSchemas;
 use crate::relational::expr::{
-    ConstantExpr, EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr, Multiplicity, OutputKind,
-    RelExpr, SinkId, SourceExpr,
+    AntiJoinExpr, ConstantExpr, EquiJoinExpr, FixedPointIterExpr, MultiWayEquiJoinExpr,
+    Multiplicity, OutputKind, RelExpr, SinkId, SourceExpr,
 };
 use crate::relational::relation::Tuple;
 
@@ -112,7 +113,7 @@ pub fn lower(ir: &QueryIr, sources: &SourceSchemas) -> Result<LoweredPlan> {
         schemas.insert(constant.name.clone(), constant.schema.clone());
     }
     Ok(LoweredPlan {
-        program: Program::new(lowerer.rules),
+        program: lowerer.program,
         sources: lowerer.sources,
         constants: lowerer
             .constants
@@ -194,7 +195,7 @@ impl Scope {
 
 /// One rule body under construction: the variables (each with its type)
 /// and the atoms.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Frame {
     var_types: Vec<ScalarType>,
     atoms: Vec<Atom>,
@@ -240,7 +241,7 @@ impl Frame {
 
 #[derive(Default)]
 struct Lowerer {
-    rules: Vec<Rule>,
+    program: Program,
     /// All base tables the catalog offers (id, schema).
     available_sources: HashMap<String, Schema>,
     /// The subset of `available_sources` the plan actually uses.
@@ -255,6 +256,8 @@ struct Lowerer {
     /// through an index, never as a relation itself.
     tuples: HashMap<String, Vec<RelInfo>>,
     outputs: HashMap<String, String>,
+    /// How many anti joins were lowered so far, to name the next one.
+    anti_joins: usize,
 }
 
 impl Lowerer {
@@ -344,8 +347,14 @@ impl Lowerer {
     /// relation, one per branch of a union and one otherwise; returns the
     /// head's schema.
     fn push_rules_for(&mut self, head: &str, expr: &Expr) -> Result<Schema> {
-        let Expr::Relational(RelExpr::Union(union)) = expr else {
-            return self.push_rule_for(head, expr);
+        let union = match expr {
+            Expr::Relational(RelExpr::Union(union)) => union,
+            // The frontend wraps a union in a distinct, which is as free here
+            // as in `lower_rel`.
+            Expr::Relational(RelExpr::Distinct(distinct)) => {
+                return self.push_rules_for(head, &distinct.relation);
+            }
+            _ => return self.push_rule_for(head, expr),
         };
         let mut schema: Option<Schema> = None;
         for branch in &union.relations {
@@ -371,9 +380,7 @@ impl Lowerer {
     fn push_rule_for(&mut self, head: &str, expr: &Expr) -> Result<Schema> {
         let mut frame = Frame::default();
         let scope = self.lower_rel(expr, &mut frame)?;
-        let schema = scope.schema(&frame);
-        self.push_rule(head, frame, &scope)?;
-        Ok(schema)
+        self.push_rule(head, frame, &scope, 1)
     }
 
     /// A fixed point defines each accumulator as a recursive relation:
@@ -565,7 +572,7 @@ impl Lowerer {
                 }
                 RelExpr::Output(_) => bail!("outputs cannot be nested inside other operators"),
                 RelExpr::MultiWayEquiJoin(join) => self.lower_multi_way(join, frame),
-                RelExpr::AntiJoin(_) => bail!("batch lowering does not support AntiJoin yet"),
+                RelExpr::AntiJoin(anti_join) => self.lower_anti_join(anti_join, frame),
                 RelExpr::Difference(_) => bail!("batch lowering does not support Difference yet"),
             },
             _ => bail!("batch lowering expects a relational expression here"),
@@ -677,32 +684,7 @@ impl Lowerer {
         let left = self.lower_rel(&join.left, frame)?;
         let mut right = self.lower_rel(&join.right, frame)?;
         let mut left = left;
-
-        for (left_expr, right_expr) in &join.on {
-            let left_name = Self::column_name(left_expr)?;
-            let right_name = Self::column_name(right_expr)?;
-            let left_bind = left.resolve(left_name)?;
-            let right_bind = right.resolve(right_name)?;
-            frame.check_same_type(
-                &left_bind,
-                &right_bind,
-                &format!("join condition {left_name} = {right_name}"),
-            )?;
-            match (&left_bind, &right_bind) {
-                (Bind::Var(l), _) => {
-                    frame.substitute(*l, &right_bind);
-                    left.substitute(*l, &right_bind);
-                }
-                (Bind::Lit(_), Bind::Var(r)) => {
-                    frame.substitute(*r, &left_bind);
-                    right.substitute(*r, &left_bind);
-                }
-                (Bind::Lit(a), Bind::Lit(b)) if a == b => {}
-                (Bind::Lit(a), Bind::Lit(b)) => {
-                    bail!("join condition compares two different literals, {a} and {b}")
-                }
-            }
-        }
+        Self::unify_on(&join.on, &mut left, &mut right, frame)?;
 
         let mut names = left.names.clone();
         for (name, bind) in &right.names {
@@ -745,6 +727,42 @@ impl Lowerer {
             names.insert(name.clone(), Some(bind.clone()));
         }
         Ok(Scope { columns, names })
+    }
+
+    /// Unify the two columns of every `on` pair, `left` and `right` both
+    /// being lowered into `frame`.
+    fn unify_on(
+        on: &[(Expr, Expr)],
+        left: &mut Scope,
+        right: &mut Scope,
+        frame: &mut Frame,
+    ) -> Result<()> {
+        for (left_expr, right_expr) in on {
+            let left_name = Self::column_name(left_expr)?;
+            let right_name = Self::column_name(right_expr)?;
+            let left_bind = left.resolve(left_name)?;
+            let right_bind = right.resolve(right_name)?;
+            frame.check_same_type(
+                &left_bind,
+                &right_bind,
+                &format!("join condition {left_name} = {right_name}"),
+            )?;
+            match (&left_bind, &right_bind) {
+                (Bind::Var(l), _) => {
+                    frame.substitute(*l, &right_bind);
+                    left.substitute(*l, &right_bind);
+                }
+                (Bind::Lit(_), Bind::Var(r)) => {
+                    frame.substitute(*r, &left_bind);
+                    right.substitute(*r, &left_bind);
+                }
+                (Bind::Lit(a), Bind::Lit(b)) if a == b => {}
+                (Bind::Lit(a), Bind::Lit(b)) => {
+                    bail!("join condition compares two different literals, {a} and {b}")
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The n-ary join FLIR emits, consumed natively: every participant
@@ -871,6 +889,50 @@ impl Lowerer {
         Ok(Scope { columns, names })
     }
 
+    /// An anti join keeps the left rows that match no right row on the `on`
+    /// columns. The engine has no such operator, but a rule can subtract (see
+    /// [`Rule::weight`]): one rule adds every left row, a second one takes
+    /// away those that join the right side. A recursion cannot subtract, so
+    /// the engine refuses an anti join that takes part in one.
+    fn lower_anti_join(&mut self, anti_join: &AntiJoinExpr, frame: &mut Frame) -> Result<Scope> {
+        let on = &anti_join.on;
+        if on.is_empty() {
+            bail!("batch lowering does not support an anti join without `on` columns yet");
+        }
+        let name = format!("__anti{}", self.anti_joins);
+        self.anti_joins += 1;
+
+        // The right side as the set of its `on` columns, so that a left row
+        // goes once, however many right rows it matches.
+        let mut body = Frame::default();
+        let mut right = self.lower_rel(&anti_join.right, &mut body)?;
+        right.columns = on
+            .iter()
+            .map(|(_, column)| {
+                let column = Self::column_name(column)?;
+                Ok((column.to_string(), right.resolve(column)?))
+            })
+            .collect::<Result<_>>()?;
+        let relation = format!("{name}_right");
+        let schema = self.push_rule(&relation, body, &right, 1)?;
+        self.program.distinct.insert(relation.clone());
+        let right = RelInfo { relation, schema };
+
+        // Every left row, minus those that join the right side.
+        let mut body = Frame::default();
+        let mut left = self.lower_rel(&anti_join.left, &mut body)?;
+        let schema = self.push_rule(&name, body.clone(), &left, 1)?;
+        let mut right = self.scope_from_atom(&right, &mut body);
+        Self::unify_on(on, &mut left, &mut right, &mut body)?;
+        self.push_rule(&name, body, &left, -1)?;
+
+        let kept = RelInfo {
+            relation: name,
+            schema,
+        };
+        Ok(self.scope_from_atom(&kept, frame))
+    }
+
     /// The attributes this slice supports: a column reference or a
     /// literal. Computed attributes arrive with the scalar engine.
     fn lower_attribute(&self, attribute: &Expr, scope: &Scope) -> Result<Bind> {
@@ -924,8 +986,16 @@ impl Lowerer {
         Ok(())
     }
 
-    /// Compact the frame's variables to a dense range and emit the rule.
-    fn push_rule(&mut self, head_relation: &str, frame: Frame, scope: &Scope) -> Result<()> {
+    /// Compact the frame's variables to a dense range and emit the rule with
+    /// the given [`Rule::weight`]; returns the head's schema.
+    fn push_rule(
+        &mut self,
+        head_relation: &str,
+        frame: Frame,
+        scope: &Scope,
+        weight: Weight,
+    ) -> Result<Schema> {
+        let schema = scope.schema(&frame);
         // Insertion order is the compaction: a variable's position in the set
         // is the dense index it is rewritten to.
         let body_vars: IndexSet<usize> = frame
@@ -964,16 +1034,16 @@ impl Lowerer {
                     .with_context(|| format!("column {name}"))
             })
             .collect::<Result<Vec<_>>>()?;
-        self.rules.push(Rule {
+        self.program.rules.push(Rule {
             var_names: (0..body_vars.len()).map(|i| format!("v{i}")).collect(),
             head: Atom {
                 relation: head_relation.to_string(),
                 terms: head_terms,
             },
             body,
-            weight: 1,
+            weight,
         });
-        Ok(())
+        Ok(schema)
     }
 
     fn lookup(&self, name: &str) -> Result<&RelInfo> {
@@ -1029,7 +1099,7 @@ mod tests {
     use crate::host::expr::{BinaryExpr, GetIndexExpr, Literal, LiteralExpr, TupleExpr, VarExpr};
     use crate::host::stmt::{BlockStmt, ExprStmt, VarStmt};
     use crate::relational::expr::{
-        AliasExpr, AntiJoinExpr, CartesianProductExpr, DistinctExpr, JoinVariable, OutputExpr,
+        AliasExpr, CartesianProductExpr, DifferenceExpr, DistinctExpr, JoinVariable, OutputExpr,
         ProjectionExpr, SelectionExpr, SinkId, SourceId, UnionExpr,
     };
     use crate::relational::relation::TupleValue;
@@ -1571,7 +1641,8 @@ mod tests {
     }
 
     /// Step 12: a union is one rule per branch with the same head. Set
-    /// semantics deduplicate overlaps for free.
+    /// semantics deduplicate overlaps for free, also under the distinct the
+    /// frontend wraps a union in.
     #[test]
     fn s12_union_is_one_rule_per_branch() {
         let plan = lower_plan(vec![
@@ -1579,8 +1650,10 @@ mod tests {
             let_rel("right", SourceExpr::new(src("s"))),
             let_rel(
                 "both",
-                UnionExpr {
-                    relations: vec![var("left"), var("right")],
+                DistinctExpr {
+                    relation: Expr::from(UnionExpr {
+                        relations: vec![var("left"), var("right")],
+                    }),
                 },
             ),
             out("both"),
@@ -1691,15 +1764,25 @@ mod tests {
     #[test]
     fn s14_unsupported_features_fail_loudly() {
         let err = lower_plan(vec![let_rel(
+            "difference",
+            Expr::from(DifferenceExpr {
+                left: Expr::from(SourceExpr::new(src("r"))),
+                right: Expr::from(SourceExpr::new(src("s"))),
+            }),
+        )])
+        .unwrap_err();
+        assert!(err.to_string().contains("Difference"));
+
+        let err = lower_plan(vec![let_rel(
             "anti",
             Expr::from(AntiJoinExpr {
                 left: Expr::from(SourceExpr::new(src("r"))),
                 right: Expr::from(SourceExpr::new(src("s"))),
-                on: vec![(var("a"), var("c"))],
+                on: vec![],
             }),
         )])
         .unwrap_err();
-        assert!(err.to_string().contains("AntiJoin"));
+        assert!(err.to_string().contains("anti join without `on` columns"));
 
         let err = lower_plan(vec![let_rel(
             "computed",
@@ -2160,5 +2243,70 @@ mod tests {
             vec![vec![0, 1], vec![0, 3], vec![1, 2], vec![2, 3]]
         );
         assert_eq!(walks("even_walks"), vec![vec![0, 2], vec![1, 3]]);
+    }
+
+    /// Step 23: an anti join is a rule that adds every left row and one that
+    /// takes the matched ones away. Row 1 of `r` goes once, although it matches
+    /// two rows of `s`. An anti join over another is how the frontend writes a
+    /// rule body with two negated atoms.
+    #[test]
+    fn s23_an_anti_join_subtracts_the_matched_rows() {
+        let anti_join = |left: Expr, right: &str, column: &str| {
+            Expr::from(AntiJoinExpr {
+                left,
+                right: Expr::from(SourceExpr::new(src(right))),
+                on: vec![(var("a"), var(column))],
+            })
+        };
+        let not_in_s = anti_join(Expr::from(SourceExpr::new(src("r"))), "s", "c");
+        let plan = lower_plan(vec![
+            let_rel("kept", anti_join(not_in_s, "edge", "from")),
+            out("kept"),
+        ])
+        .unwrap();
+
+        let result = run(&plan, {
+            let mut edb = Catalog::new();
+            edb.insert(rel("r", ["a", "b"], &[(1, 10), (2, 20), (3, 30)]));
+            edb.insert(rel("s", ["c", "d"], &[(1, 100), (1, 101)]));
+            edb.insert(rel("edge", ["from", "to"], &[(3, 0)]));
+            edb
+        });
+        assert_eq!(rows(result.get("kept").unwrap()), vec![vec![2, 20]]);
+    }
+
+    /// Step 24: a recursion cannot subtract. An anti join that takes part in
+    /// one lowers like any other, but the engine refuses to run the program.
+    #[test]
+    fn s24_an_anti_join_in_a_recursion_is_refused() {
+        let plan = lower_plan(vec![
+            let_rel("edges", SourceExpr::new(src("edge"))),
+            let_rel(
+                "walks",
+                FixedPointIterExpr {
+                    accumulators: vec![("cur".to_string(), var("edges"))],
+                    step: BlockStmt {
+                        stmts: vec![Stmt::from(ExprStmt {
+                            expr: Expr::from(TupleExpr {
+                                elements: vec![Expr::from(AntiJoinExpr {
+                                    left: var("cur"),
+                                    right: Expr::from(SourceExpr::new(src("r"))),
+                                    on: vec![(var("from"), var("a"))],
+                                })],
+                            }),
+                        })],
+                    },
+                },
+            ),
+        ])
+        .unwrap();
+
+        let mut edb = Catalog::new();
+        edb.insert(rel("edge", ["from", "to"], &[(0, 1)]));
+        edb.insert(rel("r", ["a", "b"], &[(0, 0)]));
+        let error = fixpoint::semi_naive(&plan.program, &edb, generic_join::execute as Exec)
+            .err()
+            .expect("the engine must not run this");
+        assert!(error.to_string().contains("cannot take rows away"));
     }
 }

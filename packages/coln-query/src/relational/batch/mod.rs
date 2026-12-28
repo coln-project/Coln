@@ -45,7 +45,6 @@ mod lowering;
 #[cfg(test)]
 mod realm_tests;
 mod values;
-pub mod views;
 
 use self::lowering::{LoweredPlan, lower};
 use self::values::{engine_value, pipeline_value};
