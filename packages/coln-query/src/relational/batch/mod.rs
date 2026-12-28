@@ -69,6 +69,7 @@ use coln_batch::{
     rule::Program,
     types::{Dictionary, Key, Schema},
 };
+#[cfg(feature = "incremental")]
 use dbsp::{OrdZSet, utils::Tup2};
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
@@ -221,6 +222,7 @@ impl Snapshot {
 
     /// The snapshot as a z-set with every weight `+1`, for set-level
     /// comparison against the incremental backend's consolidated output.
+    #[cfg(feature = "incremental")]
     pub fn to_debug_zset(&self) -> OrdZSet<TupleValue> {
         let keys = self
             .rows

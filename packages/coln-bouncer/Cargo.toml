@@ -6,11 +6,26 @@ description.workspace = true
 homepage.workspace = true
 repository.workspace = true
 
+[features]
+# A plain `cargo build -p coln-bouncer` builds for this machine with the
+# incremental engine. The browser build turns it off with Cargo's
+# --no-default-features flag:
+# cargo build -p coln-bouncer --target wasm32-unknown-unknown --no-default-features
+default = ["incremental"]
+# The incremental query engine. Without it, coln-query runs on the batch
+# engine, and the bouncer builds for WebAssembly.
+incremental = ["coln-query/incremental"]
+# Store's REPL, which does not build for WebAssembly. Off by default, as the
+# bouncer uses the store only as a library.
+native = ["coln-store/native"]
+
 [dependencies]
 anyhow = { workspace = true }
 coln-flir-rs = { path = "../coln-flir-rs" }
-coln-query = { path = "../coln-query" }
-coln-store = { path = "../coln-store" }
+# Their own defaults stay off here. Our `default` above turns `incremental`
+# back on, so that --no-default-features can turn it off again.
+coln-query = { path = "../coln-query", default-features = false }
+coln-store = { path = "../coln-store", default-features = false }
 thiserror = { workspace = true }
 
 [dev-dependencies]

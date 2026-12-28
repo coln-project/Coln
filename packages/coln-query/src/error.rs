@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+#[cfg(feature = "incremental")]
 use crate::relational::incremental::dbsp::DbspError;
 use std::fmt;
 use thiserror::Error;
@@ -237,6 +238,7 @@ impl BuildError {
     }
 }
 
+#[cfg(feature = "incremental")]
 impl From<DbspError> for BuildError {
     fn from(value: DbspError) -> Self {
         Self {
@@ -261,6 +263,7 @@ impl RuntimeError {
     }
 }
 
+#[cfg(feature = "incremental")]
 impl From<DbspError> for RuntimeError {
     fn from(value: DbspError) -> Self {
         Self {

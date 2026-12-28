@@ -18,6 +18,17 @@ check-haskell: (check "coln-compiler") (check "coln-cli") (check "coln-repl") (c
 
 check-rust: (check "coln-store") (check "coln-query") (check "coln-batch") (check "coln-flir-rs") (check "coln-bouncer")
 
+# Clippy for one target: native (this machine, the default) or wasm
+lint target="native":
+    just lint-{{ target }}
+
+lint-native:
+    cargo clippy --workspace --all-targets -- -D warnings
+
+# Browser build: coln-bouncer and every crate it pulls in, without Incremental (DBSP)
+lint-wasm:
+    cargo clippy -p coln-bouncer --lib --no-default-features --target wasm32-unknown-unknown -- -D warnings
+
 check-typescript: (check "coln-js-runtime")
 
 check-licenses:

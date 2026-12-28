@@ -22,19 +22,18 @@ use subenum::subenum;
 #[subenum(ScalarTypedValue(
     doc = "Stores a scalar value plus its type. These are the kinds of values that\n\
            can be assumed in a relation's column (or a tuple's field).",
-    derive(
-        PartialEq,
-        Eq,
-        PartialOrd,
-        Ord,
-        Hash,
-        size_of::SizeOf,
-        rkyv::Archive,
-        rkyv::Serialize,
-        rkyv::Deserialize,
-        feldera_macros::OrdRepr,
-    ),
-    archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))
+    derive(PartialEq, Eq, PartialOrd, Ord, Hash),
+    cfg_attr(
+        feature = "incremental",
+        derive(
+            size_of::SizeOf,
+            rkyv::Archive,
+            rkyv::Serialize,
+            rkyv::Deserialize,
+            feldera_macros::OrdRepr,
+        ),
+        archive_attr(derive(Ord, Eq, PartialEq, PartialOrd))
+    )
 ))]
 #[derive(Clone, Debug)]
 pub enum Value {
