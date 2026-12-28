@@ -52,6 +52,6 @@ pub mod row;
 pub mod scalar;
 
 pub use column::ColumnScalarEngine;
-#[cfg(feature = "incremental")]
+#[allow(unused_imports, reason = "Only the incremental engine uses them")]
 pub use row::{RowScalarEngine, TreeWalk};
 pub use scalar::{ScalarType, ScalarTypedValue};
