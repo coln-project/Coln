@@ -4,19 +4,16 @@
 
 module Coln.MIR.Top where
 
-import Control.Arrow ((***))
 import Data.Map.Ordered qualified as OMap
-import Data.Traversable (mapAccumL)
 
 import Coln.Common
 import Coln.Core.Globals qualified as Core
-import Coln.Core.Memoed qualified as Core
 import Coln.Core.Params
-import Coln.Core.Readback
+import Coln.Core.Syntax qualified as S
 import Coln.MIR.Interpret
 import Coln.MIR.Layout
 import Coln.MIR.Memoed qualified as M
-import Coln.MIR.Params (SMLevel (..))
+import Coln.MIR.Params (LevelCoerce (levelCoerce), SMLevel (..))
 import Coln.MIR.Realm as MIR
 import Coln.MIR.Value qualified as V
 
@@ -37,34 +34,38 @@ toNominative = \case
   V.Cons fields -> V.Cons $ descriptionToNominative <$> fields
 
 interpGlobals :: Core.Globals -> V.Globals
-interpGlobals g = foldl go OMap.empty $ OMap.assocs g.definitions
+interpGlobals g = globals
  where
-  interp' :: V.Globals -> Name -> Core.Definition Global -> Match SMLevel (V.El N)
-  interp' acc _ def = case interp acc BwdNil def.body.stx of
-    Pair l v -> Pair l (descriptionToNominative v)
-  go :: V.Globals -> (Name, Core.Definition Global) -> V.Globals
-  go acc (x, def) = acc OMap.>| (x, interp' acc x def)
+  globals = fmap (interpret . Core.globalBody) g.entries
+  interpret body = case interp globals BwdNil body of
+    Pair level value -> Pair level (descriptionToNominative value)
 
 coreToMIR :: V.Globals -> Core.Realm -> MIR.Realm
-coreToMIR g r = do
-  let rTy = interpAt STheory g BwdNil r.rootType.stx
-  let (rootgens, rootbody) = layoutTop rTy
-  let go :: (Int, V.Locals) -> (Name, Core.Definition Local) -> ((Int, V.Locals), (Name, (Trie Generator, RealmDefinition)))
-      go (n, ls) (x, def) = do
-        let ty = interpAt STheory g ls $ readb n def.ty
-        let bodyD = interpAt STheory g ls def.body.stx
-        let (gens, body) = declareEvaluation (BwdNil :> "init" :> x) emptyScope bodyD
-        let l' = Pair STheory body.val
-        let def' =
-              RealmDefinition
-                { body = body
-                , ty = ty
-                }
-        ((n + 1, ls :> l'), (x, (gens, def')))
-  let (gens, defs) = fromList *** OMap.fromList $ unzip $ fmap (\(x, (y, z)) -> ((x, y), (x, z))) $ snd $ mapAccumL go (1, BwdNil :> Pair STheory rootbody.val) $ OMap.assocs r.realmDefinitions
-  MIR.Realm
-    { root = rootbody.val
-    , rootType = rTy
-    , generators = Node $ fromList $ [("root", rootgens), ("init", Node gens)]
-    , realmDefinitions = defs
-    }
+coreToMIR g (Core.Realm sig) = case interpRecordType g BwdNil sig of
+  Pair rootLevel rootTy -> do
+    let rootTyAsThy = levelCoerce rootLevel STheory rootTy
+        (rootgens, rootbody) = layoutTop rootTyAsThy
+        rootValue = levelCoerce STheory rootLevel rootbody.val
+
+        go _ [] = []
+        go locals (S.Fields names _ : rest) =
+          go (foldl (\vs x -> vs :> Pair rootLevel (V.proj rootValue x)) locals names) rest
+        go locals (S.Definition x _ member : rest) =
+          case interp g locals member.typ of
+            -- Top-level helpers can be used by later members without becoming outputs.
+            Pair STop _ -> go (locals :> interp g locals member.helperApplication) rest
+            Pair level ty ->
+              let rhs = interpAt STheory g locals member.rhs
+                  (gens, body) = declareEvaluation (BwdNil :> "init" :> x) emptyScope rhs
+                  def = RealmDefinition body (levelCoerce level STheory ty)
+               in (x, (gens, def)) : go (locals :> Pair STheory body.val) rest
+
+        definitions = go BwdNil sig.entries
+        initgens = fromList (map (fmap fst) definitions)
+        realmDefs = OMap.fromList (map (fmap snd) definitions)
+    MIR.Realm
+      { root = rootbody.val
+      , rootType = rootTyAsThy
+      , generators = Node $ fromList [("root", rootgens), ("init", Node initgens)]
+      , realmDefinitions = realmDefs
+      }

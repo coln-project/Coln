@@ -7,12 +7,9 @@ def Outer (P : Prop) (Q : Prop) : Prop := sig
   direct : Q
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   P : X -> Prop
   Q : X -> Prop
   make : (x : X) -> Outer (P x) (Q x)
-end
-
-realm TRealm @ T
 end

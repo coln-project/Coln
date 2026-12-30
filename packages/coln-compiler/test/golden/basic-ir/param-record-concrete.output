@@ -17,7 +17,7 @@ type: Theory
 value: sig
   boxed : Box Payload -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.boxed := [a.value.name : String]

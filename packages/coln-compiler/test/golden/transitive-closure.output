@@ -14,35 +14,42 @@ value: G => sig
   refl : (v : G.V) -> connected v v
   snoc : (v0 v1 v2 : G.V) -> connected v0 v1 -> G.E v1 v2 -> connected v0 v2
 end
-realm named TransitiveClosureRealm
+global entry named TransitiveClosure
+in mode: Inductive
+type: Theory
+value: sig
+  graph : Graph
+  def trans-closure : TransExt graph := init (TransExt graph)
+end
+root theory named TransitiveClosure
 lowered: flatrealm
   entities
-    table root.V := []
-    table root.E := [a : root.V, b : root.V]
-    view init.trans-closure.connected := [a : root.V, b : root.V] primarykey [
-      a,
-      b
-    ]
+    table root.graph.V := []
+    table root.graph.E := [a : root.graph.V, b : root.graph.V]
+    view init.trans-closure.connected := [
+      a : root.graph.V,
+      b : root.graph.V
+    ] primarykey [a, b]
   end
   definitions
-    chased init.trans-closure.refl v := v ∈ root.V [] ⊢ init.trans-closure.connected [
+    chased init.trans-closure.refl v := v ∈ root.graph.V [] ⊢ init.trans-closure.connected [
       a ↦ v,
       b ↦ v
     ]
-    chased init.trans-closure.snoc v0 v1 v2 b := v0 ∈ root.V [] ∧ v1 ∈ root.V [] ∧ v2 ∈ root.V [] ∧ init.trans-closure.connected [
+    chased init.trans-closure.snoc v0 v1 v2 b := v0 ∈ root.graph.V [] ∧ v1 ∈ root.graph.V [] ∧ v2 ∈ root.graph.V [] ∧ init.trans-closure.connected [
       a ↦ v0,
       b ↦ v1
-    ] ∧ b ∈ root.E [a ↦ v1, b ↦ v2] ⊢ init.trans-closure.connected [
+    ] ∧ b ∈ root.graph.E [a ↦ v1, b ↦ v2] ⊢ init.trans-closure.connected [
       a ↦ v0,
       b ↦ v2
     ]
   end
   rules
-    enforced root.V.foreignKey := root.V [] ⊢ ⊤
-    enforced root.E.foreignKey a b := root.E [
+    enforced root.graph.V.foreignKey := root.graph.V [] ⊢ ⊤
+    enforced root.graph.E.foreignKey a b := root.graph.E [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.V [] ∧ b ∈ root.V []
+    ] ⊢ a ∈ root.graph.V [] ∧ b ∈ root.graph.V []
   end
 end
 

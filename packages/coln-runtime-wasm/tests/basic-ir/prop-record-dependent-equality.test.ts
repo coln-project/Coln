@@ -4,7 +4,7 @@
 
 import test from "node:test";
 
-import * as PropRecordDependentEqualityRealm from "../../../coln-compiler/test/golden/basic-ir/prop-record-dependent-equality.ts.output/TRealm.ts";
+import * as PropRecordDependentEqualityRealm from "../../../coln-compiler/test/golden/basic-ir/prop-record-dependent-equality.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("prop-record-dependent-equality retains evidence used by a later equality field", { expectFailure: true }, () => {

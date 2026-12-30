@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ProofRecordStructuralEqualityRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-structural-equality.ts.output/TRealm.ts";
+import * as ProofRecordStructuralEqualityRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-structural-equality.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record-structural-equality exposes its equality field", { expectFailure: true }, () => {

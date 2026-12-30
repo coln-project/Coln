@@ -35,7 +35,8 @@ theory TransitiveExtension (^i G : Graph) := sig
   snoc : (v0 : G.V) -> (v1 : G.V) -> (v2 : G.V) -> t v0 v1 -> G.E v1 v2 -> t v0 v2
 end
 
-realm GraphOfGraphsRealm @ GraphOfGraphs
-  def total : Graph := TotalGraph root
-  ind def connection : TransitiveExtension total := init (TransitiveExtension total)
+ind root theory TotalGraphs := sig
+  graphs : GraphOfGraphs
+  def total : Graph := TotalGraph graphs
+  def connection : TransitiveExtension total := init (TransitiveExtension total)
 end

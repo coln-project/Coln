@@ -1,12 +1,18 @@
 -- elaborated
-global entry named Graph
+global entry named Triangle
 in mode: Conjunctive
 type: Theory
 value: sig
   V : Set
   E : V -> V -> Set
+  def triangle : Set := sig
+    a b c : V
+    f : E a b
+    g : E b c
+    h : E a c
+  end
 end
-realm named TriangleRealm
+root theory named Triangle
 lowered: flatrealm
   entities
     table root.V := []

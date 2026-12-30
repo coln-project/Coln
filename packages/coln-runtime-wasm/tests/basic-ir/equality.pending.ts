@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as EqualityRealm from "../../../coln-compiler/test/golden/basic-ir/equality.ts.output/TRealm.ts";
+import * as EqualityRealm from "../../../coln-compiler/test/golden/basic-ir/equality.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("equality produces a proof for equal values", () => {

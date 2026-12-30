@@ -4,7 +4,7 @@
 
 import test from "node:test";
 
-import * as EqualityPropRealm from "../../../coln-compiler/test/golden/basic-ir/equality-prop.ts.output/TRealm.ts";
+import * as EqualityPropRealm from "../../../coln-compiler/test/golden/basic-ir/equality-prop.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("equality-prop compares erased proof operands", () => {

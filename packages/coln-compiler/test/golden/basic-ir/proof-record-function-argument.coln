@@ -5,10 +5,7 @@ def EqualTriple (X : Set) : Set := sig
   trailing : X
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   Accepted : EqualTriple X -> Prop
-end
-
-realm TRealm @ T
 end

@@ -1,0 +1,33 @@
+-- elaborated
+global entry named Wrapper
+in mode: Conjunctive
+type: Theory
+value: sig
+  A : Set
+end
+global entry named Structured
+in mode: Conjunctive
+type: Theory
+value: sig
+  def wrapper : Wrapper := [
+    A := sig
+      def Inner : Set := sig
+        value : Int
+      end
+    end
+  ]
+end
+global entry named structured
+in mode: Conjunctive
+type: Structured
+value: []
+global entry named structured-wrapper
+in mode: Conjunctive
+type: Structured.wrapper.A
+value: []
+global entry named inner-type
+in mode: Conjunctive
+type: Set
+value: Structured.wrapper.A.Inner
+
+-- messages

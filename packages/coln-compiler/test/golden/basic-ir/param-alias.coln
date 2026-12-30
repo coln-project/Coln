@@ -10,10 +10,7 @@ def Box (X : Set) (M : Alias) (Y : Set) : Set := sig
   value : Y
 end
 
-theory T := sig
+root theory T := sig
   model : Alias
   boxed : Box Int model String -> Set
-end
-
-realm TRealm @ T
 end

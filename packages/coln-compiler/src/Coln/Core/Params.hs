@@ -112,6 +112,11 @@ functionMLevelFor v1 v2 = case (v1, v2) of
   (Theory, _) -> pure TheoryTop
   (Top, _) -> Nothing
 
+functionVariantFor :: Mode -> Level -> Level -> Maybe FunctionVariant
+functionVariantFor m dom cod = do
+  l <- functionMLevelFor dom.mlevel cod.mlevel
+  pure (FunctionVariant l cod.hlevel m)
+
 data FunctionVariant = FunctionVariant
   { mlevel :: FunctionVariantMLevel
   , hlevel :: HLevel
@@ -123,11 +128,7 @@ instance Pretty FunctionVariant where
   pretty = pretty . show
 
 instance LevelOf FunctionVariant where
-  levelOf v = Level mlevel v.hlevel
-   where
-    mlevel = case v.mlevel of
-      SetTheory -> Theory
-      TheoryTop -> Top
+  levelOf v = Level (codOf v) v.hlevel
 
 class HasCodomain a b | a -> b where
   codOf :: a -> b
@@ -226,7 +227,5 @@ data Attr = AttrExpectedError Text
 instance DPretty Attr where
   dpretty (AttrExpectedError e) = "expected-error" <+> pretty e
 
--- Definition scope
---------------------------------------------------------------------------------
-
-type data DefinitionScope = Local | Global
+newtype DefinitionId = DefinitionId Path
+  deriving (Eq, Ord, Show)

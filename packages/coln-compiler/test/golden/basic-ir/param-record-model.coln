@@ -7,10 +7,7 @@ def Box (M : Model) (Y : Set) : Set := sig
   value : Y
 end
 
-theory T := sig
+root theory T := sig
   model : Model
   boxed : Box model String -> Set
-end
-
-realm TRealm @ T
 end

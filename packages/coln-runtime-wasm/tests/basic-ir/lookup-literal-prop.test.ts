@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as LookupLiteralPropRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-literal-prop.ts.output/TRealm.ts";
+import * as LookupLiteralPropRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-literal-prop.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 const intIndex = { tag: "int", value: 19 } as const;

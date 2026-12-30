@@ -4,10 +4,7 @@ theory Expr (V: Set) := sig
   plus: t -> t -> t
 end
 
-theory Main := sig
+root theory Main := sig
   v0: Set
   exprs: Expr v0
-end
-
-realm ExprRealm @ Main
 end

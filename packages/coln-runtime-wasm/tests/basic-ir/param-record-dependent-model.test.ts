@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ParamRecordDependentModelRealm from "../../../coln-compiler/test/golden/basic-ir/param-record-dependent-model.ts.output/TRealm.ts";
+import * as ParamRecordDependentModelRealm from "../../../coln-compiler/test/golden/basic-ir/param-record-dependent-model.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("param-record-dependent-model", { expectFailure: true }, () => {

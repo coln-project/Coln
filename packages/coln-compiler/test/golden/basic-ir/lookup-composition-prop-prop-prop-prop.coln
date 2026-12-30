@@ -1,4 +1,4 @@
-theory T := sig
+root theory T := sig
   A : Prop
   B : Prop
   C : Prop
@@ -6,7 +6,4 @@ theory T := sig
   first : A -> B
   second : B -> C
   edge : (x : A) -> E (second (first x))
-end
-
-realm TRealm @ T
 end

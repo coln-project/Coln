@@ -536,10 +536,8 @@ impl QueryEngineCols {
     }
 }
 
-/// A Coln theory source file contains theory definitions and (multiple) realm
-/// definitions. Each realm corresponds will be compiled to one IR file,
-/// this struct stores which realm the IR is referring to. It is stored as
-/// literal string and uninterpreted in the root commit of the store.
+/// The source text and name of the root theory compiled into this store's IR.
+/// Both strings are stored verbatim in the root commit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ColnDef {
     pub theory: String,

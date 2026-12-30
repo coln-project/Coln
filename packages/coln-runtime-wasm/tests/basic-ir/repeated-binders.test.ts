@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as RepeatedBindersRealm from "../../../coln-compiler/test/golden/basic-ir/repeated-binders.ts.output/TRealm.ts";
+import * as RepeatedBindersRealm from "../../../coln-compiler/test/golden/basic-ir/repeated-binders.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("repeated-binders", () => {

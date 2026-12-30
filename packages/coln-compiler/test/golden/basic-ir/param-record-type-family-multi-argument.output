@@ -14,7 +14,7 @@ value: sig
   R : X -> Y -> Set
   cells : (x : X) -> (y : Y) -> Cell X Y R x y -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

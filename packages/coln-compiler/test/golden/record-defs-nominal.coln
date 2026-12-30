@@ -1,0 +1,118 @@
+# Different members with identical bodies have distinct types.
+theory Members := sig
+  def A : Set := sig
+    value : Int
+  end
+  def B : Set := sig
+    value : Int
+  end
+end
+
+def members : Members := struct
+end
+
+attr expected-error "E0318"
+assert_eq members.A = members.B
+
+# The enclosing theory distinguishes members with the same name.
+theory Other := sig
+  def A : Set := sig
+    value : Int
+  end
+end
+
+def other : Other := struct
+end
+
+attr expected-error "E0318"
+assert_eq members.A = other.A
+
+# An alias preserves the original declaration path.
+theory Renamed := Members
+
+def renamed : Renamed := members
+
+assert_eq members.A = renamed.A
+
+# Only fields preceding the declaration contribute to identity.
+theory Fields := sig
+  before : Int
+  def A : Set := sig
+  end
+  after : Int
+end
+
+def model (x y : Int) : Fields := struct
+  before := x
+  after := y
+end
+
+attr expected-error "E0318"
+assert_eq (model 1 7).A = (model 2 7).A
+
+assert_eq (model 1 7).A = (model 1 8).A
+
+# Explicit arguments contribute to identity even when the body ignores them.
+theory Families := sig
+  def Family (n : Int) : Set := sig
+  end
+end
+
+def families : Families := struct
+end
+
+attr expected-error "E0318"
+assert_eq families.Family 3 = families.Family 4
+
+# Nested members capture the fields of their enclosing records.
+theory Outer := sig
+  seed : Int
+  def Box : Set := sig
+    value : Int
+    def Inner : Set := sig
+    end
+  end
+  box : Box
+end
+
+def original : Outer := struct
+  seed := 1
+  box := struct
+    value := 7
+  end
+end
+
+# Rebuild the model under a binder, changing only the field before Inner.
+def update (m : Outer) (value : Int) : Outer := struct
+  seed := m.seed
+  box := struct
+    value := value
+  end
+end
+
+# The nested member captures its own preceding field.
+attr expected-error "E0318"
+assert_eq original.box.Inner = (update original 8).box.Inner
+
+# A helper can capture either of two equal empty records.
+theory Empty := sig
+end
+
+def first : Empty := struct
+end
+
+def second : Empty := struct
+end
+
+theory Eta (m : Empty) := sig
+  def A : Set := sig
+  end
+end
+
+def eta-first : Eta first := struct
+end
+
+def eta-second : Eta second := struct
+end
+
+assert_eq eta-first.A = eta-second.A

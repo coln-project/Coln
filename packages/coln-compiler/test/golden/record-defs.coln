@@ -1,0 +1,59 @@
+# Basic usage
+
+theory Example := sig
+  def X : Set := Int
+  value : X
+  def copy : X := value
+end
+
+def example : Example := struct
+  value := 7
+end
+
+assert_eq example.copy = 7
+
+# Aliases
+
+theory Aliases (prefix : Int) := sig
+  x : Int
+  def first : Int := x
+  def shadow (first : Int) : Int := first
+  def captured (x : Int) : Int := first
+  def parameter : Int := prefix
+end
+
+def aliases : Aliases 23 := struct
+  x := 17
+end
+
+assert_eq aliases.shadow 31 = 31
+assert_eq aliases.captured 99 = 17
+assert_eq aliases.parameter = 23
+
+# Parameterized types
+
+theory Boxes := sig
+  def Box (X : Set) : Set := sig
+    value : X
+  end
+  box : Box Int
+  def unbox : Int := box.value
+end
+
+def boxes : Boxes := struct
+  box := struct
+    value := 7
+  end
+end
+
+assert_eq boxes.unbox = 7
+
+# A member can shadow a parameter of the enclosing theory.
+theory Shadow (x : Int) := sig
+  def x : Int := x
+end
+
+def shadow : Shadow 7 := struct
+end
+
+assert_eq shadow.x = 7

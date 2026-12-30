@@ -23,7 +23,7 @@ value: sig
   E : String -> Set
   edge : (x : X) -> E (payload (key x .rank) (slot x) .name)
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

@@ -21,7 +21,7 @@ value: sig
   point : PointAt (E key) (f key)
   boxed : Box Key key E f point -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.Key := []

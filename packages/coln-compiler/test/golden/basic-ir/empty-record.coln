@@ -1,9 +1,6 @@
 def Unit : Set := sig
 end
 
-theory T := sig
+root theory T := sig
   unit : Unit
-end
-
-realm TRealm @ T
 end

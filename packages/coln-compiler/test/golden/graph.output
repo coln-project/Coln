@@ -1,12 +1,20 @@
 -- elaborated
-global entry named Graph
+global entry named GraphViews
 in mode: Conjunctive
 type: Theory
 value: sig
   V : Set
   E : V -> V -> Set
+  def outgoing-edges : (v : V) -> Set := v => sig
+    into : V
+    has-edge : E v into
+  end
+  def incoming-edges : (v : V) -> Set := v => sig
+    outof : V
+    has-edge : E outof v
+  end
 end
-realm named GraphRealm
+root theory named GraphViews
 lowered: flatrealm
   entities
     table root.V := []

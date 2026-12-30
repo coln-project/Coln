@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as EqualityRecordNestedRealm from "../../../coln-compiler/test/golden/basic-ir/equality-record-nested.ts.output/TRealm.ts";
+import * as EqualityRecordNestedRealm from "../../../coln-compiler/test/golden/basic-ir/equality-record-nested.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("equality-record-nested compares empty, stored, and proof fields", () => {

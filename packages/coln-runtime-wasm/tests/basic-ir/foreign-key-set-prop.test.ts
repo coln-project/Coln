@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as ForeignKeySetPropRealm from "../../../coln-compiler/test/golden/basic-ir/foreign-key-set-prop.ts.output/TRealm.ts";
+import * as ForeignKeySetPropRealm from "../../../coln-compiler/test/golden/basic-ir/foreign-key-set-prop.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("foreign-key-set-prop", () => {

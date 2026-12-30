@@ -1,0 +1,39 @@
+import type * as Runtime from "@coln-project/interface";
+
+export function createRealm(runtime: typeof Runtime) {
+  return class T {
+    root: {
+      A: Runtime.MutableSet<Runtime.RowId<"root.A">>,
+      B: (a: Runtime.RowId<"root.A">) => Runtime.MutableSet<Runtime.RowId<"root.B">>,
+      f: (a: Runtime.RowId<"root.A">) => Runtime.MutableRef<Runtime.RowId<"root.B">>
+    };
+
+    constructor(mbouncer: Runtime.ManagedBouncer) {
+      this.root = {
+        A: (new runtime.BaseSet(mbouncer, "root.A", [])),
+        B: (a: Runtime.RowId<"root.A">) => {
+          return (new runtime.BaseSet(mbouncer, "root.B", [a]));
+        },
+        f: (a: Runtime.RowId<"root.A">) => {
+          return (new runtime.BaseTableRef(
+            mbouncer,
+            "root.f",
+            [a],
+            [1, 2],
+            {
+              flatten: (a: Runtime.RowId<"root.B">) => {
+                return [a];
+              },
+              reconstruct: (result: Runtime.PublicTuple) => {
+                return (new runtime.RowId(
+                  { type: "Existing", value: result[0] as Runtime.PublicRowId },
+                  "root.B"
+                ));
+              }
+            }
+          ));
+        }
+      };
+    }
+  };
+}

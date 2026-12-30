@@ -1,8 +1,5 @@
-theory T := sig
+root theory T := sig
   A : Set
   B : A -> Set
   R : (a : A) -> B a -> Prop
-end
-
-realm TRealm @ T
 end

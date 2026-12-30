@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as LookupFieldProjectionPropPropSetRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-field-projection-prop-prop-set.ts.output/TRealm.ts";
+import * as LookupFieldProjectionPropPropSetRealm from "../../../coln-compiler/test/golden/basic-ir/lookup-field-projection-prop-prop-set.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("lookup-field-projection-prop-prop-set", () => {

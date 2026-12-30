@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as BuiltinRealm from "../../../coln-compiler/test/golden/basic-ir/builtin.ts.output/TRealm.ts";
+import * as BuiltinRealm from "../../../coln-compiler/test/golden/basic-ir/builtin.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("builtin", () => {

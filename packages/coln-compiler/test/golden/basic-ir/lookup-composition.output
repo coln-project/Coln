@@ -11,7 +11,7 @@ value: sig
   second : B -> C
   edge : (x : A) -> E (second (first x))
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.A := []

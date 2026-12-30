@@ -19,57 +19,70 @@ value: G => sig
   red/trans : (v0 : G.red) -> (v1 : G.red) -> (w0 : G.blue) -> (w1 : G.blue) -> G.red-blue v0 w0 -> blue-blue w0 w1 -> G.blue-red w1 v1 -> red-red v0 v1
   blue/trans : (v0 : G.blue) -> (v1 : G.blue) -> (w0 : G.red) -> (w1 : G.red) -> G.blue-red v0 w0 -> red-red w0 w1 -> G.red-blue w1 v1 -> blue-blue v0 v1
 end
-realm named BipartiteGraphRealm
+global entry named BipartiteClosure
+in mode: Inductive
+type: Theory
+value: sig
+  graph : BipartiteGraph
+  def connection-info : BipartiteConnection graph := init (BipartiteConnection graph)
+end
+root theory named BipartiteClosure
 lowered: flatrealm
   entities
-    table root.red := []
-    table root.blue := []
-    table root.red-blue := [a : root.red, b : root.blue]
-    table root.blue-red := [a : root.blue, b : root.red]
+    table root.graph.red := []
+    table root.graph.blue := []
+    table root.graph.red-blue := [a : root.graph.red, b : root.graph.blue]
+    table root.graph.blue-red := [a : root.graph.blue, b : root.graph.red]
     view init.connection-info.red-red := [
-      a : root.red,
-      b : root.red
+      a : root.graph.red,
+      b : root.graph.red
     ] primarykey [a, b]
     view init.connection-info.blue-blue := [
-      a : root.blue,
-      b : root.blue
+      a : root.graph.blue,
+      b : root.graph.blue
     ] primarykey [a, b]
   end
   definitions
-    chased init.connection-info.red/refl v := v ∈ root.red [] ⊢ init.connection-info.red-red [
+    chased init.connection-info.red/refl v := v ∈ root.graph.red [] ⊢ init.connection-info.red-red [
       a ↦ v,
       b ↦ v
     ]
-    chased init.connection-info.blue/refl v := v ∈ root.blue [] ⊢ init.connection-info.blue-blue [
+    chased init.connection-info.blue/refl v := v ∈ root.graph.blue [] ⊢ init.connection-info.blue-blue [
       a ↦ v,
       b ↦ v
     ]
-    chased init.connection-info.red/trans v0 v1 w0 w1 a c := v0 ∈ root.red [] ∧ v1 ∈ root.red [] ∧ w0 ∈ root.blue [] ∧ w1 ∈ root.blue [] ∧ a ∈ root.red-blue [
+    chased init.connection-info.red/trans v0 v1 w0 w1 a c := v0 ∈ root.graph.red [] ∧ v1 ∈ root.graph.red [] ∧ w0 ∈ root.graph.blue [] ∧ w1 ∈ root.graph.blue [] ∧ a ∈ root.graph.red-blue [
       a ↦ v0,
       b ↦ w0
-    ] ∧ init.connection-info.blue-blue [a ↦ w0, b ↦ w1] ∧ c ∈ root.blue-red [
+    ] ∧ init.connection-info.blue-blue [
+      a ↦ w0,
+      b ↦ w1
+    ] ∧ c ∈ root.graph.blue-red [
       a ↦ w1,
       b ↦ v1
     ] ⊢ init.connection-info.red-red [a ↦ v0, b ↦ v1]
-    chased init.connection-info.blue/trans v0 v1 w0 w1 a c := v0 ∈ root.blue [] ∧ v1 ∈ root.blue [] ∧ w0 ∈ root.red [] ∧ w1 ∈ root.red [] ∧ a ∈ root.blue-red [
+    chased init.connection-info.blue/trans v0 v1 w0 w1 a c := v0 ∈ root.graph.blue [] ∧ v1 ∈ root.graph.blue [] ∧ w0 ∈ root.graph.red [] ∧ w1 ∈ root.graph.red [] ∧ a ∈ root.graph.blue-red [
       a ↦ v0,
       b ↦ w0
-    ] ∧ init.connection-info.red-red [a ↦ w0, b ↦ w1] ∧ c ∈ root.red-blue [
+    ] ∧ init.connection-info.red-red [
+      a ↦ w0,
+      b ↦ w1
+    ] ∧ c ∈ root.graph.red-blue [
       a ↦ w1,
       b ↦ v1
     ] ⊢ init.connection-info.blue-blue [a ↦ v0, b ↦ v1]
   end
   rules
-    enforced root.red.foreignKey := root.red [] ⊢ ⊤
-    enforced root.blue.foreignKey := root.blue [] ⊢ ⊤
-    enforced root.red-blue.foreignKey a b := root.red-blue [
+    enforced root.graph.red.foreignKey := root.graph.red [] ⊢ ⊤
+    enforced root.graph.blue.foreignKey := root.graph.blue [] ⊢ ⊤
+    enforced root.graph.red-blue.foreignKey a b := root.graph.red-blue [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.red [] ∧ b ∈ root.blue []
-    enforced root.blue-red.foreignKey a b := root.blue-red [
+    ] ⊢ a ∈ root.graph.red [] ∧ b ∈ root.graph.blue []
+    enforced root.graph.blue-red.foreignKey a b := root.graph.blue-red [
       a ↦ a,
       b ↦ b
-    ] ⊢ a ∈ root.blue [] ∧ b ∈ root.red []
+    ] ⊢ a ∈ root.graph.blue [] ∧ b ∈ root.graph.red []
   end
 end
 

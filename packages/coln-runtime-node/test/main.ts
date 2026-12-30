@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// Tests of the node runtime through `Coln`, against TransitiveClosureRealm.
+// Tests of the node runtime through `Coln`, against TransitiveClosure.
 // Run from `dist/test` after `just test` has generated the realm's IR there.
 
 import { test } from "node:test"
@@ -11,12 +11,12 @@ import { readFileSync } from "node:fs"
 import { NodeBouncer } from "../src/typescript/index.js"
 import { Coln, type ColnDef, type CommitHash, type Fragment } from "@coln-project/interface"
 import * as runtime from "@coln-project/interface"
-import { createRealm } from "./bindings/TransitiveClosureRealm.js"
+import { createRealm } from "./bindings/TransitiveClosure.js"
 
-const ir = readFileSync(new URL("./TransitiveClosureRealm.json", import.meta.url), "utf8")
+const ir = readFileSync(new URL("./TransitiveClosure.json", import.meta.url), "utf8")
 const colnDef: ColnDef = {
   theory: readFileSync(new URL("../../test/definitions.coln", import.meta.url), "utf8"),
-  realm: "TransitiveClosureRealm",
+  realm: "TransitiveClosure",
 }
 
 const Realm = createRealm(runtime)
@@ -38,7 +38,7 @@ function replicate(db: Db) {
 
 /** Commit a write that adds one vertex; returns the commit's hash. */
 function addVertex(db: Db): CommitHash {
-  return db.write(({ root }) => root.V.add()).asPublic().commit
+  return db.write(({ root }) => root.graph.V.add()).asPublic().commit
 }
 
 /** Heads compared as a set: their order is not part of the contract. */
@@ -167,21 +167,21 @@ test("applyChunkBytes rejects bytes that are not a commit", () => {
 
 // TODO convert to Coln once the bouncer implements all_proj, all_row_id,
 // one_proj and exists: read through the realm inside `db.write` (e.g.
-// `root.V.values()`) instead of scan_table on the bare bouncer and txn.
+// `root.graph.V.values()`) instead of scan_table on the bare bouncer and txn.
 test("a write transaction reads committed rows, not its own", () => {
   const bouncer = NodeBouncer.fromIr(ir, colnDef)
   const first = bouncer.write((txn) => {
-    txn.add("root.V", [])
+    txn.add("root.graph.V", [])
   }).row_ids[0]
 
   bouncer.write((txn) => {
-    assert.deepEqual(txn.scan_table("root.V"), [[first]])
-    txn.add("root.V", [])
+    assert.deepEqual(txn.scan_table("root.graph.V"), [[first]])
+    txn.add("root.graph.V", [])
     // The row just added is not visible until the transaction commits.
-    assert.deepEqual(txn.scan_table("root.V"), [[first]])
+    assert.deepEqual(txn.scan_table("root.graph.V"), [[first]])
   })
 
-  assert.equal(bouncer.scan_table("root.V")!.length, 2)
+  assert.equal(bouncer.scan_table("root.graph.V")!.length, 2)
 })
 
 // writes
@@ -190,7 +190,7 @@ test("a realm write commits its rows and returns their ids", () => {
   const db = fresh()
   const [root] = db.heads()
 
-  const [v0, v1, v2] = db.write(({ root: g }) => {
+  const [v0, v1, v2] = db.write(({ root: { graph: g } }) => {
     const vs = [g.V.add(), g.V.add(), g.V.add()]
     g.E(vs[0])(vs[1]).add()
     g.E(vs[1])(vs[2]).add()

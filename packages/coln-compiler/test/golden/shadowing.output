@@ -1,0 +1,75 @@
+-- elaborated
+global entry named parameter_shadowing
+in mode: Conjunctive
+type: (x : Int) -> (x : Int) -> Int
+value: x => x => x
+global entry named lambda_shadowing
+in mode: Conjunctive
+type: (x : Int) -> (y : Int) -> Int
+value: x => x => x
+global entry named PiShadowing
+in mode: Conjunctive
+type: Theory
+value: (x : Int) -> (x : Int) -> Set
+global entry named FieldArgumentShadowing
+in mode: Conjunctive
+type: (x : Int) -> Theory
+value: x => sig
+  x : Int
+end
+global entry named top
+in mode: Conjunctive
+type: Int
+value: 19
+global entry named param_top_shadowing
+in mode: Conjunctive
+type: (top : Int) -> Int
+value: top => 34
+global entry named ParamTopTheory
+in mode: Conjunctive
+type: (top : Int) -> Theory
+value: top => sig
+end
+global entry named Pair
+in mode: Conjunctive
+type: Set
+value: sig
+  x : Int
+  y : Int
+end
+global entry named PairMembers
+in mode: Conjunctive
+type: Theory
+value: sig
+  def member : Int := 38
+  def def_arg : (member : Int) -> Int := member => 23
+end
+global entry named Nasty
+in mode: Conjunctive
+type: Theory
+value: sig
+  B : Set
+  E : B -> Set
+  n : (b : B) -> (b : E b) -> Int
+end
+global entry named NastyParam
+in mode: Conjunctive
+type: (b : Int) -> Theory
+value: b => sig
+  E : Int -> Set
+  b : E b
+end
+
+-- messages
+
+expected error[E0208]: duplicate definition of Pair
+42 | def Pair : Set := sig
+42 |     ^^^^
+
+expected error[E0208]: duplicate definition of Pair
+48 | theory Pair := sig
+48 |        ^^^^
+
+expected error[E0209]: duplicate record member x
+54 |   x := 2
+54 |   ^

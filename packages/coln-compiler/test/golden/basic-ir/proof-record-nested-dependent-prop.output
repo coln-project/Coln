@@ -19,7 +19,7 @@ value: sig
   P : Int -> Prop
   package : Package P
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.P := [a : Int] primarykey [a]

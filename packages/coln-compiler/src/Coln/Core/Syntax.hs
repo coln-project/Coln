@@ -26,19 +26,11 @@ data MultiAbs (f :: Case -> Type) (c :: Case) = MultiAbs
 
 deriving instance (Show (f c)) => Show (MultiAbs f c)
 
-data MemoedGlobal = MemoedGlobal
-  { name :: Name
-  , value :: V.El N
-  }
-
-instance Show MemoedGlobal where
-  show mg = show mg.name
-
 -- * Elements and types
 
 data El :: Case -> Type where
   LocalVar :: BId -> El N
-  GlobalVar :: MemoedGlobal -> El N
+  GlobalVar :: V.MemoedGlobal -> El N
   Code :: Universe -> Ty c -> El c
   Lam :: FunctionVariant -> Ty N -> Abs El c -> El c
   App :: FunctionVariant -> El N -> El N -> El N
@@ -58,12 +50,26 @@ data FunctionType ty = FunctionType
 
 deriving instance (Show (ty N)) => Show (FunctionType ty)
 
-data RecordType ty = RecordType
-  { level :: Level
-  , fieldTypes :: MultiDict (ty N)
+data RecordEntry el ty
+  = Fields [Name] (ty N)
+  | Definition Name Mode (RecordDefinition el ty)
+
+deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordEntry el ty)
+
+data RecordDefinition el ty = RecordDefinition
+  { typ :: ty N
+  , rhs :: el D
+  , helperApplication :: el N
   }
 
-deriving instance (Show (ty N)) => Show (RecordType ty)
+deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordDefinition el ty)
+
+data RecordType el ty = RecordType
+  { level :: Level
+  , entries :: [RecordEntry el ty]
+  }
+
+deriving instance (Show (ty N), Show (el N), Show (el D)) => Show (RecordType el ty)
 
 data EqualityType el ty = EqualityType
   { at :: ty N
@@ -77,7 +83,7 @@ data Ty :: Case -> Type where
   U :: Universe -> Ty N
   Decode :: Universe -> El N -> Ty N
   Function :: FunctionType Ty -> Ty N
-  Record :: RecordType Ty -> Ty D
+  Record :: RecordType El Ty -> Ty D
   Eq :: EqualityType El Ty -> Ty N
   BuiltinTy :: BuiltinTy -> Ty N
   IsTy :: Ty N -> Ty D
@@ -87,7 +93,13 @@ deriving instance Show (Ty c)
 data TypeBehavior
   = LikeU Universe
   | LikeFunction (FunctionType Ty)
-  | LikeRecord (RecordType Ty)
+  | LikeRecord (RecordType El Ty)
   | LikeInductive (El N)
   | LikeBuiltinTy BuiltinTy
   | NoRules
+
+data ClosedDefinition = ClosedDefinition
+  { typ :: Ty N
+  , body :: El D
+  }
+  deriving (Show)

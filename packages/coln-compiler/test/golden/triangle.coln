@@ -1,13 +1,11 @@
-theory Graph := sig
+root theory Triangle := sig
   V : Set
   E : V -> V -> Set
-end
 
-realm TriangleRealm @ Graph
   def triangle : Set := sig
-    a b c : root.V
-    f : root.E a b
-    g : root.E b c
-    h : root.E a c
+    a b c : V
+    f : E a b
+    g : E b c
+    h : E a c
   end
 end

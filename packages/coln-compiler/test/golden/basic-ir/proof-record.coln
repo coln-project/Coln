@@ -2,10 +2,7 @@ def Witness (X : Set) (x : X) : Set := sig
   proof : x = x
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   witness : (^c x : X) -> Witness X x
-end
-
-realm TRealm @ T
 end

@@ -14,7 +14,7 @@ value: sig
   f : Key -> Key
   boxed : Box Key f String -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.Key := []

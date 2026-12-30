@@ -6,6 +6,11 @@ theory Pi := sig
   fux : (x y : Int) -> F x
   fuy : (x y : Int) -> F y
 
+  assert_eq ((^c x y : Int) -> F y) = ((^c x : Int) -> (^c y : Int) -> F y)
+  assert_eq ((^c x : Int) -> (^c y : Int) -> F y) = ((^c x y : Int) -> F y)
+  assert_eq ((^c x y : Int) -> (z : F y) -> F x) = ((^c x : Int) -> (^c y : Int) -> (z : F y) -> F x)
+  assert_eq ((^c x : Int) -> (^c y : Int) -> (z : F y) -> F x) = ((^c x y : Int) -> (z : F y) -> F x)
+
   B : Set
   E : B -> Set
   dn : (b : B) -> (x : E b) -> (y : E b) -> Int
@@ -18,6 +23,8 @@ end
 
 def use-x (x y : Int) : Int := x
 def use-y (x y : Int) : Int := y
+assert_eq use-x 1 2 = 1
+assert_eq use-y 1 2 = 2
 
 def use-x-dep (B : Set) (E : B -> Set) (b : B) (x y : E b) : E b := x
 def use-y-dep (B : Set) (E : B -> Set) (b : B) (x y : E b) : E b := y
@@ -35,16 +42,14 @@ theory ParamDep (B : Set) (E : B -> Set) (b : B) (x y : E b) := sig
 end
 
 def eq-single-2 : (x : Int) -> (y : Int) -> Int := x => y => 19
-def eq-multi-2-eq : (x y : Int) -> Int := eq-single-2
-
 def eq-multi-2 : (x y : Int) -> Int := x => y => 19
-def eq-single-2-eq : (x : Int) -> (y : Int) -> Int := eq-multi-2
+assert_eq eq-single-2 = eq-multi-2
+assert_eq eq-multi-2 = eq-single-2
 
 def eq-single-3 : (x : Int) -> (y : Int) -> (z : Int) -> Int := x => y => z => 19
-def eq-multi-3-eq : (x y z : Int) -> Int := eq-single-3
-
 def eq-multi-3 : (x y z : Int) -> Int := x => y => z => 19
-def eq-single-3-eq : (x : Int) -> (y : Int) -> (z : Int) -> Int := eq-multi-3
+assert_eq eq-single-3 = eq-multi-3
+assert_eq eq-multi-3 = eq-single-3
 
 theory Anon := sig
   fn : (x : Int) -> Int -> (y : Int) -> Int
@@ -63,24 +68,14 @@ theory Anon := sig
   duy : (b : B) -> (_ x _ y _ : E b) -> G b y
 end
 
-def eq-mixed-3 : (x y : Int) -> (z : Int) -> Int := eq-multi-3
-def eq-anon-grouped : (_ x _ : Int) -> Int := eq-single-3
-def eq-anon-nested : Int -> (x : Int) -> Int -> Int := eq-anon-grouped
+assert_eq ((x y : Int) -> (z : Int) -> Int) = ((x y z : Int) -> Int)
+assert_eq ((_ x _ : Int) -> Int) = ((x : Int) -> (y : Int) -> (z : Int) -> Int)
+assert_eq (Int -> (x : Int) -> Int -> Int) = ((_ x _ : Int) -> Int)
 def eq-partially-applied : (y : Int) -> Int := eq-multi-2 19
 
-def eq-dep-arg-forward (F : Int -> Set) (f : (^c x y : Int) -> F y) : (^c x : Int) -> (^c y : Int) -> F y := f
-def eq-dep-arg-backward (F : Int -> Set) (f : (^c x : Int) -> (^c y : Int) -> F y) : (^c x y : Int) -> F y := f
+# Changing the arity changes the type.
+attr expected-error "E0318"
+assert_eq ((x : Int) -> Int) = ((x y : Int) -> Int)
 
-def eq-dep-tail-forward (F : Int -> Set) (f : (^c x y : Int) -> (z : F y) -> F x) : (^c x : Int) -> (^c y : Int) -> (z : F y) -> F x := f
-def eq-dep-tail-backward (F : Int -> Set) (f : (^c x : Int) -> (^c y : Int) -> (z : F y) -> F x) : (^c x y : Int) -> (z : F y) -> F x := f
-
-
-## Bad cases:
-
-def eq-multi-2 : (x y : Int) -> Int := x => y => 19
-
-attr expected-error "E0300"
-def eq-too-few : (x : Int) -> Int := eq-multi-2
-
-attr expected-error "E0300"
-def eq-too-many : (x y z : Int) -> Int := eq-multi-2
+attr expected-error "E0318"
+assert_eq ((x y z : Int) -> Int) = ((x y : Int) -> Int)

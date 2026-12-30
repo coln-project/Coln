@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as DependentFunctionPropSetRealm from "../../../coln-compiler/test/golden/basic-ir/dependent-function-prop-set.ts.output/TRealm.ts";
+import * as DependentFunctionPropSetRealm from "../../../coln-compiler/test/golden/basic-ir/dependent-function-prop-set.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("dependent-function-prop-set", () => {

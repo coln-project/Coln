@@ -35,6 +35,7 @@ library
     Coln.Elaborator.Diagnostics
     Coln.Elaborator.Environment
     Coln.Elaborator.Judgment
+    Coln.Elaborator.RecordDefinition
     Coln.Elaborator.Rules.Builtin
     Coln.Elaborator.Rules.Equality
     Coln.Elaborator.Rules.Function

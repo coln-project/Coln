@@ -11,7 +11,7 @@ value: sig
   X : Set
   trivial : (x : X) -> Truth
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

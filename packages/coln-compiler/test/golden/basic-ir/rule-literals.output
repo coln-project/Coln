@@ -9,7 +9,7 @@ value: sig
   countIs19 : (x : X) -> count x = 19
   labelIsZombocom : (x : X) -> label x = "zombocom"
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

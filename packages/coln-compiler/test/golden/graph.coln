@@ -1,16 +1,14 @@
-theory Graph := sig
+root theory GraphViews := sig
   V : Set
   E : V -> V -> Set
-end
 
-realm GraphRealm @ Graph
-  def outgoing-edges (v : root.V) : Set := sig
-    into : root.V
-    has-edge : root.E v into
+  def outgoing-edges (v : V) : Set := sig
+    into : V
+    has-edge : E v into
   end
 
-  def incoming-edges (v : root.V) : Set := sig
-    outof : root.V
-    has-edge : root.E outof v
+  def incoming-edges (v : V) : Set := sig
+    outof : V
+    has-edge : E outof v
   end
 end

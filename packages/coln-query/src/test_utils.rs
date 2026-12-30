@@ -556,7 +556,7 @@ pub mod flir {
     pub struct TransitiveClosureRealm;
 
     impl JsonFlir for TransitiveClosureRealm {
-        const NAME: &'static str = "TransitiveClosureRealm";
+        const NAME: &'static str = "TransitiveClosure";
     }
 
     /// The realm of `bipartite-trans-closure.coln`: `red-red` and `blue-blue`

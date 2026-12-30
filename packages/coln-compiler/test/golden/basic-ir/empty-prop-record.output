@@ -10,7 +10,7 @@ type: Theory
 value: sig
   truth : Truth
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
   end

@@ -7,7 +7,7 @@ value: sig
   B : A -> Set
   f : (a : A) -> B a
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.A := []

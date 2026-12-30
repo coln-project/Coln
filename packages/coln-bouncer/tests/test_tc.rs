@@ -22,7 +22,7 @@ use coln_store::store::{
 };
 use rstest::{fixture, rstest};
 
-static TC_IR: &str = include_str!("../../coln-flir-rs/tests/data/TransitiveClosureRealm.json");
+static TC_IR: &str = include_str!("../../coln-flir-rs/tests/data/TransitiveClosure.json");
 
 #[fixture]
 fn ir() -> FlatRealm {
@@ -33,7 +33,7 @@ fn ir() -> FlatRealm {
 fn coln_def() -> ColnDef {
     ColnDef {
         theory: String::new(),
-        realm: "TransitiveClosureRealm".into(),
+        realm: "TransitiveClosure".into(),
     }
 }
 

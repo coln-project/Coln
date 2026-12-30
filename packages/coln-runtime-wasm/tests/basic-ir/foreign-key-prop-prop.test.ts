@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ForeignKeyPropPropRealm from "../../../coln-compiler/test/golden/basic-ir/foreign-key-prop-prop.ts.output/TRealm.ts";
+import * as ForeignKeyPropPropRealm from "../../../coln-compiler/test/golden/basic-ir/foreign-key-prop-prop.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("foreign-key-prop-prop", () => {

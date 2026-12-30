@@ -1,0 +1,409 @@
+{
+  "entities": [
+    {
+      "path": "root.v0",
+      "value": {
+        "entityVariant": {
+          "tag": "table"
+        },
+        "columns": [],
+        "primaryKey": null
+      }
+    },
+    {
+      "path": "root.exprs.t",
+      "value": {
+        "entityVariant": {
+          "tag": "table"
+        },
+        "columns": [],
+        "primaryKey": null
+      }
+    },
+    {
+      "path": "root.exprs.vars",
+      "value": {
+        "entityVariant": {
+          "tag": "table"
+        },
+        "columns": [
+          {
+            "path": "a",
+            "type": {
+              "tag": "rowId",
+              "path": "root.v0"
+            }
+          },
+          {
+            "path": "b",
+            "type": {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          }
+        ],
+        "primaryKey": [
+          0
+        ]
+      }
+    },
+    {
+      "path": "root.exprs.plus",
+      "value": {
+        "entityVariant": {
+          "tag": "table"
+        },
+        "columns": [
+          {
+            "path": "a",
+            "type": {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          },
+          {
+            "path": "b",
+            "type": {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          },
+          {
+            "path": "c",
+            "type": {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          }
+        ],
+        "primaryKey": [
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "definitions": [],
+  "rules": [
+    {
+      "path": "root.v0.foreignKey",
+      "value": {
+        "ruleVariant": "enforced",
+        "vars": [],
+        "antecedents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.v0",
+              "rowId": null,
+              "values": []
+            }
+          }
+        ],
+        "consequents": []
+      }
+    },
+    {
+      "path": "root.exprs.t.foreignKey",
+      "value": {
+        "ruleVariant": "enforced",
+        "vars": [],
+        "antecedents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": null,
+              "values": []
+            }
+          }
+        ],
+        "consequents": []
+      }
+    },
+    {
+      "path": "root.exprs.vars.foreignKey",
+      "value": {
+        "ruleVariant": "enforced",
+        "vars": [
+          [
+            "a",
+            {
+              "tag": "rowId",
+              "path": "root.v0"
+            }
+          ],
+          [
+            "b",
+            {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          ]
+        ],
+        "antecedents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.vars",
+              "rowId": null,
+              "values": [
+                {
+                  "column": 0,
+                  "term": {
+                    "tag": "var",
+                    "index": 0
+                  }
+                },
+                {
+                  "column": 1,
+                  "term": {
+                    "tag": "var",
+                    "index": 1
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "consequents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.v0",
+              "rowId": {
+                "tag": "var",
+                "index": 0
+              },
+              "values": []
+            }
+          },
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": {
+                "tag": "var",
+                "index": 1
+              },
+              "values": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "path": "root.exprs.vars.total",
+      "value": {
+        "ruleVariant": "monitored",
+        "vars": [
+          [
+            "a",
+            {
+              "tag": "rowId",
+              "path": "root.v0"
+            }
+          ]
+        ],
+        "antecedents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.v0",
+              "rowId": {
+                "tag": "var",
+                "index": 0
+              },
+              "values": []
+            }
+          }
+        ],
+        "consequents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.vars",
+              "rowId": null,
+              "values": [
+                {
+                  "column": 0,
+                  "term": {
+                    "tag": "var",
+                    "index": 0
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "path": "root.exprs.plus.foreignKey",
+      "value": {
+        "ruleVariant": "enforced",
+        "vars": [
+          [
+            "a",
+            {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          ],
+          [
+            "b",
+            {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          ],
+          [
+            "c",
+            {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          ]
+        ],
+        "antecedents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.plus",
+              "rowId": null,
+              "values": [
+                {
+                  "column": 0,
+                  "term": {
+                    "tag": "var",
+                    "index": 0
+                  }
+                },
+                {
+                  "column": 1,
+                  "term": {
+                    "tag": "var",
+                    "index": 1
+                  }
+                },
+                {
+                  "column": 2,
+                  "term": {
+                    "tag": "var",
+                    "index": 2
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "consequents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": {
+                "tag": "var",
+                "index": 0
+              },
+              "values": []
+            }
+          },
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": {
+                "tag": "var",
+                "index": 1
+              },
+              "values": []
+            }
+          },
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": {
+                "tag": "var",
+                "index": 2
+              },
+              "values": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "path": "root.exprs.plus.total",
+      "value": {
+        "ruleVariant": "monitored",
+        "vars": [
+          [
+            "a",
+            {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          ],
+          [
+            "b",
+            {
+              "tag": "rowId",
+              "path": "root.exprs.t"
+            }
+          ]
+        ],
+        "antecedents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": {
+                "tag": "var",
+                "index": 0
+              },
+              "values": []
+            }
+          },
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.t",
+              "rowId": {
+                "tag": "var",
+                "index": 1
+              },
+              "values": []
+            }
+          }
+        ],
+        "consequents": [
+          {
+            "tag": "atom",
+            "atom": {
+              "entity": "root.exprs.plus",
+              "rowId": null,
+              "values": [
+                {
+                  "column": 0,
+                  "term": {
+                    "tag": "var",
+                    "index": 0
+                  }
+                },
+                {
+                  "column": 1,
+                  "term": {
+                    "tag": "var",
+                    "index": 1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

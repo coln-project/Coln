@@ -19,7 +19,7 @@ value: sig
   model : Model
   boxed : Box model String -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.model.X := []

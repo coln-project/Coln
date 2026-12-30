@@ -11,10 +11,7 @@ def Box (X : Set) (p : PointOf X) (Y : Set) : Set := sig
   value : Y
 end
 
-theory T := sig
+root theory T := sig
   pointed : PointOf Key
   boxed : Box Key pointed String -> Set
-end
-
-realm TRealm @ T
 end

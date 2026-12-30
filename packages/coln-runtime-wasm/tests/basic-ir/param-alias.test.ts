@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ParamAliasRealm from "../../../coln-compiler/test/golden/basic-ir/param-alias.ts.output/TRealm.ts";
+import * as ParamAliasRealm from "../../../coln-compiler/test/golden/basic-ir/param-alias.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("param-alias", { expectFailure: true }, () => {

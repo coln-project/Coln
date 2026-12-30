@@ -18,7 +18,7 @@ value: sig
   model : Model
   pointed : PointOf model
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.model.X := []

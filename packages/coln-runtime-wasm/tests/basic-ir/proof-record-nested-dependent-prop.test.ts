@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as ProofRecordNestedDependentPropRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-nested-dependent-prop.ts.output/TRealm.ts";
+import * as ProofRecordNestedDependentPropRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-nested-dependent-prop.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record-nested-dependent-prop", { expectFailure: true }, () => {

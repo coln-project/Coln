@@ -14,7 +14,7 @@ value: sig
   R : X -> Y -> Set
   slices : (x : X) -> (y : Y) -> Slice Y (R x) y -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

@@ -6,7 +6,7 @@ value: sig
   V : Prop
   E : V -> Set
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.V := [] primarykey []

@@ -10,13 +10,13 @@ use coln_store::store::txn::ReadTxnable;
 #[test]
 fn plain_replay_preserves_commits_without_materializing_derived_rows() {
     let ir: FlatRealm = serde_json::from_str(include_str!(
-        "../../coln-flir-rs/tests/data/TransitiveClosureRealm.json"
+        "../../coln-flir-rs/tests/data/TransitiveClosure.json"
     ))
     .expect("transitive closure IR");
     assert!(!ir.definitions.is_empty());
     let coln_def = ColnDef {
         theory: String::new(),
-        realm: "TransitiveClosureRealm".into(),
+        realm: "TransitiveClosure".into(),
     };
     let source = Store::try_from_ir(&ir, coln_def.clone()).expect("source store");
     let target = Store::try_from_ir(&ir, coln_def).expect("target store");

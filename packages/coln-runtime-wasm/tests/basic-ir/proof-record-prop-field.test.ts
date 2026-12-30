@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as ProofRecordPropFieldRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-prop-field.ts.output/TRealm.ts";
+import * as ProofRecordPropFieldRealm from "../../../coln-compiler/test/golden/basic-ir/proof-record-prop-field.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("proof-record-prop-field", { expectFailure: true }, () => {

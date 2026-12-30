@@ -15,7 +15,7 @@ value: sig
   second : Pair X
   same : first = second
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

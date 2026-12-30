@@ -1,6 +1,3 @@
-theory T := sig
+root theory T := sig
   V : Prop
-end
-
-realm TRealm @ T
 end

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ParamRecordRealm from "../../../coln-compiler/test/golden/basic-ir/param-record.ts.output/TRealm.ts";
+import * as ParamRecordRealm from "../../../coln-compiler/test/golden/basic-ir/param-record.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("param-record", { expectFailure: true }, () => {

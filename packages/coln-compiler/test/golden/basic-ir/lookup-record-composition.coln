@@ -6,7 +6,7 @@ def Payload : Set := sig
   name : String
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   key : X -> Key
   PayloadAt : Int -> Set
@@ -14,7 +14,4 @@ theory T := sig
   payload : (rank : Int) -> PayloadAt rank -> Payload
   E : String -> Set
   edge : (x : X) -> E (payload (key x .rank) (slot x) .name)
-end
-
-realm TRealm @ T
 end

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ParamRecordTypeFamilyMultiArgumentRealm from "../../../coln-compiler/test/golden/basic-ir/param-record-type-family-multi-argument.ts.output/TRealm.ts";
+import * as ParamRecordTypeFamilyMultiArgumentRealm from "../../../coln-compiler/test/golden/basic-ir/param-record-type-family-multi-argument.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("param-record-type-family-multi-argument", { expectFailure: true }, () => {

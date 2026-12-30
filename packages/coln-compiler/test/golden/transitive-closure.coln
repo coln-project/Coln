@@ -9,6 +9,7 @@ theory TransExt (^i G : Graph) := sig
   snoc : (v0 v1 v2 : G.V) -> connected v0 v1 -> G.E v1 v2 -> connected v0 v2
 end
 
-realm TransitiveClosureRealm @ Graph
-  ind def trans-closure : TransExt root := init (TransExt root)
+ind root theory TransitiveClosure := sig
+  graph : Graph
+  def trans-closure : TransExt graph := init (TransExt graph)
 end

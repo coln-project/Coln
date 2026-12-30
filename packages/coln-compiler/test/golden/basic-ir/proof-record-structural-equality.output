@@ -21,7 +21,7 @@ value: sig
   X : Set
   comparison : Comparison X
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []

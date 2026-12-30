@@ -13,7 +13,7 @@ value: sig
   point : Set
   payload : point -> Payload
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.point := []

@@ -3,11 +3,8 @@ def Payload (X : Set) : Set := sig
   second : X
 end
 
-theory T := sig
+root theory T := sig
   X : Set
   E : X -> Set
   r : (p : Payload X) -> E p.second
-end
-
-realm TRealm @ T
 end

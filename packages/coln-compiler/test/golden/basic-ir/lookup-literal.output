@@ -8,7 +8,7 @@ value: sig
   intEdge : IntEdge 19
   stringEdge : StringEdge "zombocom"
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.IntEdge := [a : Int]

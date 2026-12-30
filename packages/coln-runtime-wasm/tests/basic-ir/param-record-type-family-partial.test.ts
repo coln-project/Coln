@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import * as ParamRecordTypeFamilyPartialRealm from "../../../coln-compiler/test/golden/basic-ir/param-record-type-family-partial.ts.output/TRealm.ts";
+import * as ParamRecordTypeFamilyPartialRealm from "../../../coln-compiler/test/golden/basic-ir/param-record-type-family-partial.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("param-record-type-family-partial", { expectFailure: true }, () => {

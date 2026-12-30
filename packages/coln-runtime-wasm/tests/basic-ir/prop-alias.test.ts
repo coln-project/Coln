@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { valueEqual } from "@coln-project/runtime";
-import * as PropAliasRealm from "../../../coln-compiler/test/golden/basic-ir/prop-alias.ts.output/TRealm.ts";
+import * as PropAliasRealm from "../../../coln-compiler/test/golden/basic-ir/prop-alias.ts.output/T.ts";
 import { beginRealm } from "./helpers.ts";
 
 test("prop-alias canonicalizes proofs", { expectFailure: true }, () => {

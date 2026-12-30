@@ -7,7 +7,7 @@ value: sig
   Y : Set
   next : X -> Y
 end
-realm named TRealm
+root theory named T
 lowered: flatrealm
   entities
     table root.X := []
